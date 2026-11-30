@@ -523,6 +523,7 @@ Other bas methods:
 \code{\link[=confint.coef.bas]{confint.coef.bas()}},
 \code{\link[=confint.pred.bas]{confint.pred.bas()}},
 \code{\link[=diagnostics]{diagnostics()}},
+\code{\link[=extract_model]{extract_model()}},
 \code{\link[=fitted.bas]{fitted.bas()}},
 \code{\link[=force.heredity.bas]{force.heredity.bas()}},
 \code{\link[=image.bas]{image.bas()}},

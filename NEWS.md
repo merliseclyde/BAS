@@ -1,5 +1,13 @@
 # BAS (development version)
 
+## New Features
+
+* `extract_model()` returns a `bas` or `basglm` object for a single model: the highest probability model, median
+probability model or best predictive model (`"HPM"`, `"MPM"` or `"BPM"`), or a model given by a formula, column names
+or a 0/1 vector. The model is refit with the same prior distributions and other arguments as the original object, so
+that `coef()`, `confint()`, `predict()`, `summary()` and other methods give inference conditional on that model.
+GitHub issue #53
+
 ## Bug Fixes
 
 * `bas.glm()` and `bas.lm()` with `method = "MCMC"` (and `bas.lm()` with `method = "AMCMC"`) failed with
