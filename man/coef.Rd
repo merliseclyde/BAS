@@ -20,8 +20,11 @@ coef the default is to use all models.  To extract summaries for the Highest
 Probability Model, use n.models=1 or estimator="HPM".}
 
 \item{estimator}{return summaries for a selected model, rather than using
-BMA.  Options are 'HPM' (highest posterior probability model) ,'MPM' (median
-probability model), and 'BMA'}
+BMA.  Options are 'HPM' (highest posterior probability model), 'MPM' (median
+probability model), 'BPM' (best predictive model, whose fitted values are
+closest to the BMA fitted values for the data used in fitting), and 'BMA'.
+The MPM and BPM are refit with \code{\link{extract_model}}, as they may
+not have been sampled.}
 
 \item{...}{other optional arguments}
 
@@ -103,6 +106,7 @@ Other bas methods:
 \code{\link[=confint.coef.bas]{confint.coef.bas()}},
 \code{\link[=confint.pred.bas]{confint.pred.bas()}},
 \code{\link[=diagnostics]{diagnostics()}},
+\code{\link[=extract_model]{extract_model()}},
 \code{\link[=fitted.bas]{fitted.bas()}},
 \code{\link[=force.heredity.bas]{force.heredity.bas()}},
 \code{\link[=image.bas]{image.bas()}},

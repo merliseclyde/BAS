@@ -23,8 +23,11 @@
 #' coef the default is to use all models.  To extract summaries for the Highest
 #' Probability Model, use n.models=1 or estimator="HPM".
 #' @param estimator return summaries for a selected model, rather than using
-#' BMA.  Options are 'HPM' (highest posterior probability model) ,'MPM' (median
-#' probability model), and 'BMA'
+#' BMA.  Options are 'HPM' (highest posterior probability model), 'MPM' (median
+#' probability model), 'BPM' (best predictive model, whose fitted values are
+#' closest to the BMA fitted values for the data used in fitting), and 'BMA'.
+#' The MPM and BPM are refit with \code{\link{extract_model}}, as they may
+#' not have been sampled.
 #' @param digits number of significant digits to print
 #' @param ... other optional arguments
 #' @return \code{coefficients} returns an object of class coef.bas with the
@@ -78,40 +81,17 @@
 #' @family bas methods
 #' @export
 coef.bas <- function(object, n.models, estimator = "BMA", ...) {
-  if (estimator == "BPM") {
-    stop("Extracting coefficients for the BPM is not implemented yet")
+  if (!(estimator %in% c("BMA", "HPM", "MPM", "BPM"))) {
+    stop("Estimator must be one of 'BMA', 'BPM', 'HPM', or 'MPM'.")
   }
-  if (estimator == "MPM") {
-    nvar <- object$n.vars - 1
-    bestmodel <- (0:nvar)[object$probne0 > .5]
-    best <- 1
-    models <- rep(0, nvar + 1)
-    models[bestmodel + 1] <- 1
-    if (sum(models) > 1) {
-      
-      # fix for issue #39 and #56 
-      modelform = as.formula(eval(object$call$formula, parent.frame()))
-      environment(modelform) = environment()
-      data = eval(object$call$data, parent.frame())
-      # weights may be a variable in the data frame (as in lm)
-      weights = eval(object$call$weights, data, parent.frame())
-      object <- bas.lm(
-        formula=modelform,
-        data = data,
-        weights = weights,
-        n.models = 1,
-        alpha = object$g,
-        initprobs = object$probne0,
-        prior = object$prior,
-        modelprior = object$modelprior,
-        update = NULL,
-        bestmodel = models,
-        prob.local = 0.0
-      )
-    }
+  if (estimator == "MPM" | estimator == "BPM") {
+    # refit the single model with the same arguments as object, so that
+    # this works for bas.glm and when the MPM or BPM was not sampled
+    # (GitHub issues #49 and #53)
+    object <- .extract_model(object, estimator, env = parent.frame())
   }
   postprobs <- object$postprobs
-  if (estimator == "MPM" | estimator == "HPM") {
+  if (estimator != "BMA") {
     n.models <- 1
   }
   if (missing(n.models)) {

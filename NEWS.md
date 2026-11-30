@@ -1,5 +1,46 @@
 # BAS (development version)
 
+## New Features
+
+* `extract_model()` returns a `bas` or `basglm` object for a single model: the highest probability model, median
+probability model or best predictive model (`"HPM"`, `"MPM"` or `"BPM"`), or a model given by a formula, column names
+or a 0/1 vector. The model is refit with the same prior distributions and other arguments as the original object, so
+that `coef()`, `confint()`, `predict()`, `summary()` and other methods give inference conditional on that model.
+GitHub issue #53
+
+* `predict()` has a new argument `bpm` for `estimator = "BPM"` with `newdata`. With `bpm = "newdata"` (the default and
+the previous behaviour) the best predictive model is the model whose predictions are closest to the BMA predictions at
+`newdata`, so it may depend on `newdata`; with `bpm = "insample"` it is the model whose fitted values are closest to
+the BMA fitted values for the data used in fitting, as for `coef()` and `extract_model()`, and predictions at `newdata`
+are from that model. GitHub issue #49
+
+## Bug Fixes
+
+* `coef()` with `estimator = "BPM"` now returns the coefficients of the best predictive model instead of an error.
+GitHub issue #49
+
+* `coef()` and `predict()` with `estimator = "MPM"` now refit the median probability model with `extract_model()`,
+using all of the arguments of the original call. Previously the model was refit with `bas.lm()` using only some of
+them, so that `predict()` failed for `bas.glm()` objects, `coef()` returned results from a linear model for
+`bas.glm()` objects, and results ignored the value of `alpha` for the g-prior and arguments such as `include.always`.
+When the median probability model was the null model, `coef()` returned the coefficients of the highest probability
+model. GitHub issue #49
+
+* `bas.glm()` and `bas.lm()` with `method = "MCMC"` (and `bas.lm()` with `method = "AMCMC"`) failed with
+`n.models = 1` and `bestmodel`, used to fit a single model, with errors such as
+`attempt to set index 1/1 in SET_VECTOR_ELT`. The growable samplers wrote past the end of their output when `n.models`
+was small, as the initial size did not leave room beyond `bestmodel` and `(int) (expand * n.models)` did not increase
+small sizes (e.g. `1.05 * 2`). The samplers with `GROW = FALSE` stopped before any iterations, giving `NaN` for the
+MCMC estimates of the inclusion probabilities. A single model (`n.models = 1`) is now fit with `method = "BAS"` for
+`method = "MCMC"`, `"MCMC+BAS"` and `"AMCMC"`, as repeated MCMC sampling at one model adds no information, and
+`object$call$method` is set to `"BAS"`. The growable samplers now always have room for new models, so results for
+other values of `n.models` are unchanged.
+GitHub issue #107 reported by @vandenman; added the example as a unit test in `test-single-model.R`.
+
+* The default `expand` in `bas.lm()` is now 1.25, as documented and as in `bas.glm()` (previously 1.05), so that the
+output of the MCMC samplers grows in fewer steps. Each expansion is also capped at the number of unique models that
+can still be added in the remaining iterations, so the output is not expanded past what can be used.
+
 # BAS 2.1.0
 
 ## Bug Fixes

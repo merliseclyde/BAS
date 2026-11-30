@@ -26,10 +26,21 @@
 #' options include: \cr 'HPM' the highest probability model \cr 'BMA' Bayesian
 #' model averaging, using optionally only the 'top' models \cr 'MPM' the median
 #' probability model of Barbieri and Berger. \cr 'BPM' the model that is
-#' closest to BMA predictions under squared error loss. BMA may be computed
-#' using only the 'top' models if supplied
+#' closest to BMA predictions under squared error loss, chosen as described
+#' for \code{bpm}. BMA may be computed
+#' using only the 'top' models if supplied.  The MPM, and the BPM with
+#' \code{bpm = "insample"}, are refit with \code{\link{extract_model}}.
 #' @param na.action  function determining what should be done with missing values in newdata.
 #' The default is to predict NA.
+#' @param bpm for \code{estimator = "BPM"} with \code{newdata}, the data
+#' used to choose the best predictive model: \code{"newdata"} (the default)
+#' chooses the model whose predictions are closest to the BMA predictions at
+#' \code{newdata}, so the model may depend on \code{newdata}, while
+#' \code{"insample"} chooses the model whose fitted values are closest to
+#' the BMA fitted values for the data used in fitting, as in
+#' \code{\link{coef.bas}} and \code{\link{extract_model}}, and then predicts
+#' at \code{newdata} with that model.  The two are the same when
+#' \code{newdata} is missing.
 #' @param ... optional extra arguments
 #' @return a list of
 #'  \item{fit}{predictions using BMA or other estimators}
@@ -73,6 +84,7 @@ predict.basglm <- function(object,
                            top = NULL,
                            estimator = "BMA",
                            na.action = na.pass,
+                           bpm = c("newdata", "insample"),
                            ...) {
   #    browser()
   if (estimator == "HPM") {
@@ -87,6 +99,7 @@ predict.basglm <- function(object,
     top = top,
     estimator = estimator,
     na.action = na.action,
+    bpm = bpm,
     ...
   )
 
@@ -182,10 +195,21 @@ predict.basglm <- function(object,
 #' options include: \cr 'HPM' the highest probability model \cr 'BMA' Bayesian
 #' model averaging, using optionally only the 'top' models \cr 'MPM' the median
 #' probability model of Barbieri and Berger. \cr 'BPM' the model that is
-#' closest to BMA predictions under squared error loss. BMA may be computed
-#' using only the 'top' models if supplied
+#' closest to BMA predictions under squared error loss, chosen as described
+#' for \code{bpm}. BMA may be computed
+#' using only the 'top' models if supplied.  The MPM, and the BPM with
+#' \code{bpm = "insample"}, are refit with \code{\link{extract_model}}.
 #' @param na.action  function determining what should be done with missing values in newdata.
 #' The default is to predict NA.
+#' @param bpm for \code{estimator = "BPM"} with \code{newdata}, the data
+#' used to choose the best predictive model: \code{"newdata"} (the default)
+#' chooses the model whose predictions are closest to the BMA predictions at
+#' \code{newdata}, so the model may depend on \code{newdata}, while
+#' \code{"insample"} chooses the model whose fitted values are closest to
+#' the BMA fitted values for the data used in fitting, as in
+#' \code{\link{coef.bas}} and \code{\link{extract_model}}, and then predicts
+#' at \code{newdata} with that model.  The two are the same when
+#' \code{newdata} is missing.
 #' @param ... optional extra arguments
 #' @return a list of
 #' \item{fit}{fitted values based on the selected estimator}
@@ -257,14 +281,36 @@ predict.bas <- function(object,
                         top = NULL,
                         estimator = "BMA",
                         na.action = na.pass,
+                        bpm = c("newdata", "insample"),
                         ...) {
   if (!(estimator %in% c("BMA", "HPM", "MPM", "BPM"))) {
     stop("Estimator must be one of 'BMA', 'BPM', 'HPM', or 'MPM'.")
   }
 
+  bpm <- match.arg(bpm)
+  if (missing(newdata)) {
+    newdata <- NULL
+  }
+  # The MPM, and the BPM for the data used in fitting when predicting at
+  # newdata, are refit with the same arguments as object (previously the
+  # MPM was refit with bas.lm, which failed for bas.glm) and predictions
+  # are from the single model (GitHub issues #49 and #53)
+  if (estimator == "MPM" ||
+      (estimator == "BPM" && bpm == "insample" && !is.null(newdata))) {
+    single <- .extract_model(object, estimator, env = parent.frame(),
+                             top = top)
+    pred <- predict.bas(single,
+      newdata = newdata, se.fit = se.fit, type = type,
+      estimator = "HPM", na.action = na.action, ...
+    )
+    attr(pred$fit, "estimator") <- estimator
+    pred$estimator <- estimator
+    return(pred)
+  }
+
   tt <- terms(object)
 
-  if (missing(newdata) || is.null(newdata)) {
+  if (is.null(newdata)) {
     newdata <- object$X
     insample <- TRUE
   }
@@ -305,141 +351,75 @@ predict.bas <- function(object,
   df <- object$df
 
 
-  if (estimator == "MPM") {
-    nvar <- object$n.vars - 1
-    bestmodel <- (0:nvar)[object$probne0 > .5]
-    newX <- cbind(1, newdata)
-    best <- 1
-    models <- rep(0, nvar + 1)
-    models[bestmodel + 1] <- 1
-    if (sum(models) > 1) {
-      # weights may be a variable in the data frame (as in lm)
-      mpm.data <- eval(object$call$data, parent.frame())
-      mpm.weights <- eval(object$call$weights, mpm.data, parent.frame())
-      if (is.null(mpm.weights)) {
-        object <- bas.lm(
-          eval(object$call$formula),
-          data = mpm.data,
-          n.models = 1,
-          alpha = object$g,
-          initprobs = object$probne0,
-          prior = object$prior,
-          modelprior = object$modelprior,
-          update = NULL,
-          bestmodel = models,
-          prob.local = .0
-        )
-      }
-      else {
-        object <- bas.lm(
-          eval(object$call$formula),
-          data = mpm.data,
-          weights = mpm.weights,
-          n.models = 1,
-          alpha = object$g,
-          initprobs = object$probne0,
-          prior = object$prior,
-          modelprior = object$modelprior,
-          update = NULL,
-          bestmodel = models,
-          prob.local = .0
-        )
-      }
-      best <- which.max(object$postprobs)
-      fit <-
-        as.vector(newX[, object$which[[best]] + 1, drop = FALSE] %*% object$mle[[best]]) * object$shrinkage[[best]]
-      fit <- fit + (1 - object$shrinkage[[best]]) * (object$mle[[best]])[1]
-      # degrees of freedom from the refitted median probability model
-      df <- object$df[best]
+  if (estimator == "HPM") {
+    top <- 1
+  }
+  postprobs <- object$postprobs
+  best <- order(-postprobs)
+  if (!is.null(top)) {
+    best <- best[1:top]
+  }
+  models <- object$which[best]
+  beta <- object$mle[best]
+  gg <- object$shrinkage[best]
+  intercept <- object$intercept[best]
+  postprobs <- postprobs[best]
+  postprobs <- postprobs / sum(postprobs)
+  M <- length(postprobs)
+  Ypred <- matrix(0, M, n)
+  # lm case
+  if (is.null(intercept)) {
+    for (i in 1:M) {
+      beta.m <- beta[[i]]
+      model.m <- models[[i]]
+      Ypred[i, ] <-
+        (newdata[, model.m[-1], drop = FALSE] %*% beta.m[-1]) * gg[i] + beta.m[1]
     }
-    else {
-      # median probability model is the null model
-      best <- which(object$size == 1)[1]
-      fit <- rep(as.numeric(object$mle[[best]])[1], nrow(newX))
-      df <- object$df[best]
+  }
+  else {
+    for (i in 1:M) {
+      beta.m <- beta[[i]]
+      model.m <- models[[i]]
+      Ypred[i, ] <-
+        (newdata[, model.m[-1], drop = FALSE] %*% beta.m[-1]) * gg[i] + intercept[i]
     }
-    models <- bestmodel
+  }
+
+
+  df <- df[best]
+  Ybma <- t(Ypred) %*% postprobs
+  fit <- as.vector(Ybma)
+  if (estimator == "HPM") {
+    models <- unlist(object$which[best])
     attributes(fit) <- list(
       model = models,
       best = best,
       estimator = estimator
     )
-
-    Ybma <- fit
-    Ypred <- NULL
-    postprobs <- NULL
-    best <- NULL
   }
-  else {
-    if (estimator == "HPM") {
-      top <- 1
-    }
-    postprobs <- object$postprobs
-    best <- order(-postprobs)
-    if (!is.null(top)) {
-      best <- best[1:top]
-    }
-    models <- object$which[best]
-    beta <- object$mle[best]
-    gg <- object$shrinkage[best]
-    intercept <- object$intercept[best]
-    postprobs <- postprobs[best]
-    postprobs <- postprobs / sum(postprobs)
-    M <- length(postprobs)
-    Ypred <- matrix(0, M, n)
-    # lm case
-    if (is.null(intercept)) {
-      for (i in 1:M) {
-        beta.m <- beta[[i]]
-        model.m <- models[[i]]
-        Ypred[i, ] <-
-          (newdata[, model.m[-1], drop = FALSE] %*% beta.m[-1]) * gg[i] + beta.m[1]
+  if (estimator == "BPM") {
+    #    browser()
+    dis <- apply(
+      sweep(Ypred, 2, Ybma),
+      1,
+      FUN = function(x) {
+        x[is.na(x)] <- 0 # ignore NA's in finding closest model
+        sum(x^2)
       }
-    }
-    else {
-      for (i in 1:M) {
-        beta.m <- beta[[i]]
-        model.m <- models[[i]]
-        Ypred[i, ] <-
-          (newdata[, model.m[-1], drop = FALSE] %*% beta.m[-1]) * gg[i] + intercept[i]
-      }
-    }
-
-
-    df <- df[best]
-    Ybma <- t(Ypred) %*% postprobs
-    fit <- as.vector(Ybma)
-    if (estimator == "HPM") {
-      models <- unlist(object$which[best])
-      attributes(fit) <- list(
-        model = models,
-        best = best,
-        estimator = estimator
-      )
-    }
-    if (estimator == "BPM") {
-      #    browser()
-      dis <- apply(
-        sweep(Ypred, 2, Ybma),
-        1,
-        FUN = function(x) {
-          x[is.na(x)] <- 0 # ignore NA's in finding closest model
-          sum(x^2)
-        }
-      )
-      bestBPM <- which.min(dis)
-      fit <- as.vector(Ypred[bestBPM, ])
-      models <- unlist(object$which[best[bestBPM]])
-      best <- best[bestBPM]
-      # df has already been subset and reordered by best
-      df <- df[bestBPM]
-      attributes(fit) <- list(
-        model = models,
-        best = best,
-        estimator = estimator
-      )
-    }
+    )
+    bestBPM <- which.min(dis)
+    fit <- as.vector(Ypred[bestBPM, ])
+    models <- unlist(object$which[best[bestBPM]])
+    best <- best[bestBPM]
+    # df has already been subset and reordered by best
+    df <- df[bestBPM]
+    attributes(fit) <- list(
+      model = models,
+      best = best,
+      estimator = estimator
+    )
   }
+
   # browser()
   se <- list(
     se.fit = NULL,
