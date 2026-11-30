@@ -21,7 +21,7 @@ bas.glm(
   include.always = ~1,
   method = "MCMC",
   update = NULL,
-  bestmodel = NULL,
+  bestmodel = deprecated(),
   initial_model = NULL,
   prob.rw = 0.5,
   burnin.iterations = NULL,
@@ -139,8 +139,9 @@ algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
 
-\item{bestmodel}{deprecated name for \code{initial_model}; it still works,
-with a message the first time it is used in an R session.}
+\item{bestmodel}{`r lifecycle::badge("deprecated")` Use
+\code{initial_model} instead; \code{bestmodel} is the old name of that
+argument.}
 
 \item{initial_model}{optional binary (0/1) vector giving the model used to
 start sampling, with one entry for each column of the design matrix (the
@@ -150,7 +151,7 @@ starts with the null model (the intercept and any variables in
 With \code{method = "BAS"} the initial model is the first model sampled, so
 \code{n.models = 1} fits just that model, and with the MCMC methods it is the
 starting state of the Markov chain, e.g. to restart sampling at the highest
-probability model from an earlier run (with \code{n.models = 1} the MCMC
+probability model from an earlier run. With \code{n.models = 1} the MCMC
 methods fit just the initial model using \code{method = "BAS"}).  It is never
 used with \code{method = "deterministic"}, which enumerates models in order of
 their probability under \code{initprobs}: the first model includes the
@@ -159,7 +160,6 @@ variables with \code{initprobs} greater than 0.5, and a warning is given if
 initial model that violates the heredity constraints is replaced by the null
 model.  See \code{\link{extract_model}} to fit a single model such as the
 median probability model.}
-
 
 \item{prob.rw}{For any of the MCMC methods, probability of using the
 random-walk proposal; otherwise use a random "flip" move to propose a new

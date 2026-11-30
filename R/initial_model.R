@@ -1,9 +1,10 @@
-# Package state, e.g. whether a message has been shown in this session
-.bas_state <- new.env(parent = emptyenv())
+#' @importFrom lifecycle deprecated
+NULL
 
 # Resolve the model used to start sampling (GitHub issue #42).  The argument
-# 'bestmodel' is renamed 'initial_model': 'bestmodel' still works, with a
-# message the first time it is used in a session.  method = "deterministic"
+# 'bestmodel' is renamed 'initial_model'; bas.lm and bas.glm signal the
+# deprecation of 'bestmodel' with lifecycle::deprecate_soft() and pass its
+# value here (NULL if it was not supplied).  method = "deterministic"
 # enumerates models in order of their probability under initprobs and does
 # not use an initial model, so a warning is given if one is supplied.
 .initial.model <- function(initial_model, bestmodel, method) {
@@ -11,12 +12,6 @@
     if (!is.null(initial_model)) {
       stop("use 'initial_model' rather than both 'initial_model' and ",
            "'bestmodel'")
-    }
-    if (!isTRUE(.bas_state$bestmodel_message)) {
-      message("The argument 'bestmodel' has been renamed 'initial_model' ",
-              "and will be deprecated in a future version of BAS; please ",
-              "use 'initial_model'.")
-      .bas_state$bestmodel_message <- TRUE
     }
     initial_model <- bestmodel
   }

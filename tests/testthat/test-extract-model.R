@@ -39,7 +39,7 @@ test_that("HPM, MPM and BPM for linear models", {
   mpm <- as.numeric(hald_bic$probne0 > 0.5)
   hald_mpm_manual <- bas.lm(Y ~ ., data = Hald, prior = "BIC",
                             modelprior = uniform(), n.models = 1,
-                            bestmodel = mpm)
+                            initial_model = mpm)
   hald_mpm <- extract_model(hald_bic, "MPM")
   expect_equal(hald_mpm$mle, hald_mpm_manual$mle)
   expect_equal(hald_mpm$logmarg, hald_mpm_manual$logmarg)

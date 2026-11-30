@@ -44,7 +44,7 @@ test_that("bas.glm with method = 'MCMC' and n.models = 1 (issue #107)", {
   # works with method = "BAS"
   fit_bas <- bas.glm(y ~ x1 + x2 + x3,
     data = d, family = binomial(),
-    method = "BAS", n.models = 1, bestmodel = best
+    method = "BAS", n.models = 1, initial_model = best
   )
   expect_equal(fit_bas$which, list(c(0, 1)))
 
@@ -52,7 +52,7 @@ test_that("bas.glm with method = 'MCMC' and n.models = 1 (issue #107)", {
   expect_no_error(
     fit_mcmc <- bas.glm(y ~ x1 + x2 + x3,
       data = d, family = binomial(),
-      method = "MCMC", n.models = 1, bestmodel = best
+      method = "MCMC", n.models = 1, initial_model = best
     )
   )
   expect_same_single_model(fit_mcmc, fit_bas)
@@ -63,13 +63,13 @@ test_that("bas.glm: every sampling method fits a single model", {
   best <- c(1, 1, 0, 0)
   ref <- bas.glm(y ~ x1 + x2 + x3,
     data = d, family = binomial(),
-    method = "BAS", n.models = 1, bestmodel = best
+    method = "BAS", n.models = 1, initial_model = best
   )
   for (method in c("MCMC", "MCMC+BAS")) {
     for (GROW in c(TRUE, FALSE)) {
       fit <- bas.glm(y ~ x1 + x2 + x3,
         data = d, family = binomial(),
-        method = method, n.models = 1, bestmodel = best, GROW = GROW
+        method = method, n.models = 1, initial_model = best, GROW = GROW
       )
       expect_same_single_model(fit, ref)
     }
@@ -77,7 +77,7 @@ test_that("bas.glm: every sampling method fits a single model", {
   # the single model is fit with method = "BAS"
   fit <- bas.glm(y ~ x1 + x2 + x3,
     data = d, family = binomial(),
-    method = "MCMC", n.models = 1, bestmodel = best
+    method = "MCMC", n.models = 1, initial_model = best
   )
   expect_equal(fit$call$method, "BAS")
 })
@@ -87,25 +87,25 @@ test_that("bas.lm: every sampling method fits a single model", {
   best <- c(1, 1, 0, 0)
   ref <- bas.lm(yc ~ x1 + x2 + x3,
     data = d,
-    method = "BAS", n.models = 1, bestmodel = best
+    method = "BAS", n.models = 1, initial_model = best
   )
   for (method in c("MCMC", "MCMC+BAS", "AMCMC")) {
     fit <- bas.lm(yc ~ x1 + x2 + x3,
       data = d,
-      method = method, n.models = 1, bestmodel = best
+      method = method, n.models = 1, initial_model = best
     )
     expect_same_single_model(fit, ref)
   }
   fit <- bas.lm(yc ~ x1 + x2 + x3,
     data = d,
     method = "AMCMC", importance.sampling = TRUE,
-    n.models = 1, bestmodel = best
+    n.models = 1, initial_model = best
   )
   expect_same_single_model(fit, ref)
   for (method in c("BAS", "AMCMC")) {
     fit <- bas.lm(yc ~ x1 + x2 + x3,
       data = d,
-      method = method, GROW = FALSE, n.models = 1, bestmodel = best
+      method = method, GROW = FALSE, n.models = 1, initial_model = best
     )
     expect_same_single_model(fit, ref)
   }
@@ -116,27 +116,27 @@ test_that("single model with include.always and force.heredity", {
   # columns: (Intercept), x1, x2, x3, x1:x2
   best <- c(1, 1, 1, 1, 1)
   ref <- bas.lm(yc ~ x1 * x2 + x3,
-    data = d, method = "BAS", n.models = 1, bestmodel = best,
+    data = d, method = "BAS", n.models = 1, initial_model = best,
     include.always = ~ x3, force.heredity = TRUE
   )
   expect_equal(ref$which, list(0:4))
   for (method in c("MCMC", "MCMC+BAS", "AMCMC")) {
     fit <- bas.lm(yc ~ x1 * x2 + x3,
-      data = d, method = method, n.models = 1, bestmodel = best,
+      data = d, method = method, n.models = 1, initial_model = best,
       include.always = ~ x3, force.heredity = TRUE
     )
     expect_same_single_model(fit, ref)
   }
   ref <- bas.glm(y ~ x1 * x2 + x3,
     data = d, family = binomial(),
-    method = "BAS", n.models = 1, bestmodel = best,
+    method = "BAS", n.models = 1, initial_model = best,
     include.always = ~ x3, force.heredity = TRUE
   )
   expect_equal(ref$which, list(0:4))
   for (method in c("MCMC", "MCMC+BAS")) {
     fit <- bas.glm(y ~ x1 * x2 + x3,
       data = d, family = binomial(),
-      method = method, n.models = 1, bestmodel = best,
+      method = method, n.models = 1, initial_model = best,
       include.always = ~ x3, force.heredity = TRUE
     )
     expect_same_single_model(fit, ref)
@@ -153,12 +153,12 @@ test_that("MCMC with a small n.models > 1 grows the output", {
       set.seed(1)
       fit_k <- bas.lm(yc ~ x1 + x2 + x3,
         data = d,
-        method = method, n.models = k, bestmodel = best
+        method = method, n.models = k, initial_model = best
       )
       set.seed(1)
       fit <- bas.lm(yc ~ x1 + x2 + x3,
         data = d,
-        method = method, bestmodel = best
+        method = method, initial_model = best
       )
       expect_equal(fit_k$n.models, fit$n.models)
       expect_equal(fit_k$probne0, fit$probne0)
@@ -166,12 +166,12 @@ test_that("MCMC with a small n.models > 1 grows the output", {
     set.seed(1)
     fit_k <- bas.glm(y ~ x1 + x2 + x3,
       data = d, family = binomial(),
-      method = "MCMC", n.models = k, bestmodel = best
+      method = "MCMC", n.models = k, initial_model = best
     )
     set.seed(1)
     fit <- bas.glm(y ~ x1 + x2 + x3,
       data = d, family = binomial(),
-      method = "MCMC", bestmodel = best
+      method = "MCMC", initial_model = best
     )
     expect_equal(fit_k$n.models, fit$n.models)
     expect_equal(fit_k$probne0, fit$probne0)

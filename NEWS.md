@@ -3,8 +3,9 @@
 ## Changes
 
 * The argument `bestmodel` of `bas.lm()` and `bas.glm()` is renamed `initial_model`, as it is the model used to start
-sampling (and to fit a single model with `n.models = 1`) rather than a "best" model. `bestmodel` still works, with a
-message the first time it is used in a session, and will be deprecated in a future version; giving both is an error.
+sampling (and to fit a single model with `n.models = 1`) rather than a "best" model. `bestmodel` still works but is
+deprecated (with `lifecycle::deprecate_soft()`, which warns once per session when `bestmodel` is used directly, but not
+when it is used by another package, such as JASP); giving both is an error. BAS now imports the lifecycle package.
 The help pages and vignette describe how the initial model is used, with examples of restarting MCMC at the highest
 probability model and fitting a single model. GitHub issue #42
 

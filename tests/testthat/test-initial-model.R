@@ -12,7 +12,7 @@ test_that("initial_model and bestmodel give the same results", {
   fit_new <- bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
                     initial_model = start)
   expect_equal(fit_new$which, list(c(0, 1, 2)))
-  fit_old <- suppressMessages(
+  fit_old <- suppressWarnings(
     bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
            bestmodel = start)
   )
@@ -24,7 +24,7 @@ test_that("initial_model and bestmodel give the same results", {
   mcmc_new <- bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC",
                      MCMC.iterations = 500, initial_model = start)
   set.seed(42)
-  mcmc_old <- suppressMessages(
+  mcmc_old <- suppressWarnings(
     bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC",
            MCMC.iterations = 500, bestmodel = start)
   )
@@ -39,7 +39,7 @@ test_that("initial_model and bestmodel give the same results", {
                      betaprior = bic.prior(), method = "MCMC",
                      MCMC.iterations = 500, initial_model = glm_start)
   set.seed(42)
-  glm_old <- suppressMessages(
+  glm_old <- suppressWarnings(
     bas.glm(type ~ ., data = Pima.tr, family = binomial(),
             betaprior = bic.prior(), method = "MCMC",
             MCMC.iterations = 500, bestmodel = glm_start)
@@ -48,27 +48,37 @@ test_that("initial_model and bestmodel give the same results", {
   expect_equal(glm_old$which, glm_new$which)
 })
 
-test_that("bestmodel gives a message once per session", {
+test_that("bestmodel is deprecated", {
   data(Hald, package = "BAS")
-  assign("bestmodel_message", FALSE, envir = BAS:::.bas_state)
-  expect_message(
+  lifecycle::expect_deprecated(
     bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
            bestmodel = c(1, 1, 0, 0, 0)),
-    "renamed 'initial_model'"
-  )
-  expect_silent(
-    bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
-           bestmodel = c(1, 1, 0, 0, 0))
-  )
-  expect_error(
-    bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
-           bestmodel = c(1, 1, 0, 0, 0), initial_model = c(1, 1, 0, 0, 0)),
-    "rather than both"
+    "initial_model"
   )
   data(Pima.tr, package = "MASS")
-  expect_error(
+  lifecycle::expect_deprecated(
     bas.glm(type ~ ., data = Pima.tr, family = binomial(),
-            bestmodel = rep(1, 8), initial_model = rep(1, 8)),
+            betaprior = bic.prior(), n.models = 1, method = "BAS",
+            bestmodel = rep(1, 8)),
+    "initial_model"
+  )
+  # no deprecation warning without bestmodel
+  expect_silent(
+    bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
+           initial_model = c(1, 1, 0, 0, 0))
+  )
+  expect_error(
+    suppressWarnings(
+      bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
+             bestmodel = c(1, 1, 0, 0, 0), initial_model = c(1, 1, 0, 0, 0))
+    ),
+    "rather than both"
+  )
+  expect_error(
+    suppressWarnings(
+      bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+              bestmodel = rep(1, 8), initial_model = rep(1, 8))
+    ),
     "rather than both"
   )
 })
@@ -127,13 +137,16 @@ test_that("deterministic: initial_model is not used, with a warning", {
     "not used with method = \"deterministic\""
   )
   expect_equal(det_init$which, det$which)
-  expect_warning(
-    suppressMessages(
+  # also when the old name is used (deprecation warning turned off)
+  local({
+    op <- options(lifecycle_verbosity = "quiet")
+    on.exit(options(op))
+    expect_warning(
       bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "deterministic",
-             n.models = 1, bestmodel = c(1, 1, 1, 0, 0))
-    ),
-    "not used with method = \"deterministic\""
-  )
+             n.models = 1, bestmodel = c(1, 1, 1, 0, 0)),
+      "not used with method = \"deterministic\""
+    )
+  })
 
   data(Pima.tr, package = "MASS")
   expect_warning(
@@ -156,7 +169,7 @@ test_that("deterministic enumeration of all models agrees with BAS", {
 
 test_that("extract_model uses initial_model for objects fit with bestmodel", {
   data(Hald, package = "BAS")
-  fit <- suppressMessages(
+  fit <- suppressWarnings(
     bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC",
            MCMC.iterations = 500, bestmodel = c(1, 1, 1, 0, 0))
   )

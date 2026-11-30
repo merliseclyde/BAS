@@ -339,7 +339,7 @@ test_that("initialize with null model MCMC+BAS", {
   hald.mcmc = bas.lm(Y ~ .,
                      prior = "BIC", method = "MCMC+BAS", 
                      MCMC.iterations = 1000, n.models=2^4,
-                     #                    bestmodel=best,  # default is null
+                     #                    initial_model=best,  # default is null
                      modelprior = uniform(), data = Hald)
   
   best = as.integer(c(1, rep(0, 4)))
@@ -349,7 +349,7 @@ test_that("initialize with null model MCMC+BAS", {
   hald.mcmcbest    = bas.lm(Y ~ .,
                             prior = "BIC", method = "MCMC+BAS", 
                             MCMC.iterations = 1000, n.models=2^4,
-                            bestmodel=best,
+                            initial_model=best,
                             modelprior = uniform(), data = Hald)
   
   # should be equal and order  
@@ -369,14 +369,14 @@ test_that("MCMC+BAS equiv to BAS w/ MCMC.it = 0 and burnin.it = 0", {
   hald.bas    = bas.lm(Y ~ .,
                        prior = "BIC", method = "BAS", burnin.iterations = 0,
                        MCMC.iterations = 0, n.models=2^4,
-                       bestmodel=best,  update=8,
+                       initial_model=best,  update=8,
                        modelprior = uniform(), data = Hald)
   
   set.seed(42)
   hald.mcmcbas    = bas.lm(Y ~ .,
                            prior = "BIC", method = "MCMC+BAS", burnin.iterations = 0,
                            MCMC.iterations = 0, n.models=2^4,
-                           bestmodel=best, update=8,
+                           initial_model=best, update=8,
                            modelprior = uniform(), data = Hald)
   
   expect_equal(hald.bas$postprobs, hald.mcmcbas$postprobs)
@@ -390,7 +390,7 @@ test_that("initialize with Full model  MCMC and BAS", {
   best = rep(1, 5)
   expect_no_error(bas.lm(Y ~ .,
                      prior = "BIC", 
-                     bestmodel = best,
+                     initial_model = best,
                      modelprior = uniform(), data = Hald
   ))
   
@@ -398,13 +398,13 @@ test_that("initialize with Full model  MCMC and BAS", {
   expect_no_error(bas.lm(Y ~ .,
                                prior = "BIC",
                                method = "MCMC",
-                               bestmodel=best, thin = 2,
+                               initial_model=best, thin = 2,
                                modelprior = uniform(), data = Hald))
   
  expect_no_error(bas.lm(Y ~ .,
                          prior = "BIC",
                          method = "MCMC+BAS",
-                         bestmodel=best,
+                         initial_model=best,
                          modelprior = uniform(), data = Hald))
 })
 
@@ -422,7 +422,7 @@ test_that("initialize with Full model MCMC+BAS", {
   hald.mcmc    = bas.lm(Y ~ .,
                         prior = "BIC", method = "MCMC", burnin.iterations = it.mcmc,
                         MCMC.iterations = it.mcmc,
-                        bestmodel=best, 
+                        initial_model=best, 
                         modelprior = uniform(), data = Hald)
   
   
@@ -430,7 +430,7 @@ test_that("initialize with Full model MCMC+BAS", {
   hald.mcmcbas    = bas.lm(Y ~ .,
                            prior = "BIC", method = "MCMC+BAS", burnin.iterations = it.mcmc,
                            MCMC.iterations = it.mcmc,  n.models = hald.mcmc$n.models,
-                           bestmodel=best, 
+                           initial_model=best, 
                            modelprior = uniform(), data = Hald)
 
   # compare only quantities that do not depend on MC frequencies
@@ -441,7 +441,7 @@ test_that("initialize with Full model MCMC+BAS", {
   expect_no_error(bas.lm(Y ~ .,
                          prior = "BIC", method = "BAS", 
                          n.models=2^4,
-                         bestmodel=best, update=8,
+                         initial_model=best, update=8,
                          modelprior = uniform(), data = Hald))
   
   set.seed(42)
@@ -451,7 +451,7 @@ expect_no_error(
                  bas.lm(Y ~ .,
                         prior = "BIC", method = "MCMC+BAS", 
                          MCMC.iterations = 1000, n.models=2^4,
-                         bestmodel=best, update=8,
+                         initial_model=best, update=8,
                        modelprior = uniform(), data = Hald)
     )
   set.seed(42)
@@ -460,7 +460,7 @@ expect_no_error(
 expect_no_error(bas.lm(Y ~ .,
                          prior = "BIC", method = "MCMC+BAS", 
                          MCMC.iterations = 0, n.models=2^4,
-                         bestmodel=best,
+                         initial_model=best,
                          modelprior = uniform(), data = Hald))
 
 })
@@ -479,14 +479,14 @@ test_that("MCMC with initial prior probabilities returning 0", {
                 bas.lm(Y ~ .,
                         prior = "BIC", method = "MCMC", 
                         MCMC.iterations = it.mcmc, n.models=2^4,
-                        bestmodel = best,
+                        initial_model = best,
                         modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
       )
  expect_error(
               bas.lm(Y ~ .,
                      prior = "BIC", method = "MCMC+BAS", 
                      MCMC.iterations = it.mcmc, n.models=2^4,
-                     bestmodel = best,
+                     initial_model = best,
                      modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
  )
  
@@ -495,7 +495,7 @@ test_that("MCMC with initial prior probabilities returning 0", {
                  bas.lm(Y ~ .,
                         prior = "BIC", method = "BAS", 
                         n.models=2^4,
-                        bestmodel = best,
+                        initial_model = best,
                         modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
  )
  
@@ -514,14 +514,14 @@ test_that("MCMC with prior probabilities returning 0", {
     bas.lm(Y ~ .,
            prior = "BIC", method = "MCMC", 
            MCMC.iterations = it.mcmc, n.models=2^4,
-           bestmodel = best, thin = 2,
+           initial_model = best, thin = 2,
            modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
   )
   expect_no_error(
     bas.lm(Y ~ .,
            prior = "BIC", method = "MCMC+BAS", 
            MCMC.iterations = it.mcmc, n.models=2^4,
-           bestmodel = best, thin=2,
+           initial_model = best, thin=2,
            modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
   )
   
@@ -530,7 +530,7 @@ test_that("MCMC with prior probabilities returning 0", {
     bas.lm(Y ~ .,
            prior = "BIC", method = "BAS", 
            n.models=2^4,
-           bestmodel = best,
+           initial_model = best,
            modelprior = tr.poisson(lambda=4, tr=2), data = Hald)
   )
   
