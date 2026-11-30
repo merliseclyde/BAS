@@ -8,7 +8,23 @@ or a 0/1 vector. The model is refit with the same prior distributions and other 
 that `coef()`, `confint()`, `predict()`, `summary()` and other methods give inference conditional on that model.
 GitHub issue #53
 
+* `predict()` has a new argument `bpm` for `estimator = "BPM"` with `newdata`. With `bpm = "newdata"` (the default and
+the previous behaviour) the best predictive model is the model whose predictions are closest to the BMA predictions at
+`newdata`, so it may depend on `newdata`; with `bpm = "insample"` it is the model whose fitted values are closest to
+the BMA fitted values for the data used in fitting, as for `coef()` and `extract_model()`, and predictions at `newdata`
+are from that model. GitHub issue #49
+
 ## Bug Fixes
+
+* `coef()` with `estimator = "BPM"` now returns the coefficients of the best predictive model instead of an error.
+GitHub issue #49
+
+* `coef()` and `predict()` with `estimator = "MPM"` now refit the median probability model with `extract_model()`,
+using all of the arguments of the original call. Previously the model was refit with `bas.lm()` using only some of
+them, so that `predict()` failed for `bas.glm()` objects, `coef()` returned results from a linear model for
+`bas.glm()` objects, and results ignored the value of `alpha` for the g-prior and arguments such as `include.always`.
+When the median probability model was the null model, `coef()` returned the coefficients of the highest probability
+model. GitHub issue #49
 
 * `bas.glm()` and `bas.lm()` with `method = "MCMC"` (and `bas.lm()` with `method = "AMCMC"`) failed with
 `n.models = 1` and `bestmodel`, used to fit a single model, with errors such as

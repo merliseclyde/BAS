@@ -12,6 +12,7 @@
   top = NULL,
   estimator = "BMA",
   na.action = na.pass,
+  bpm = c("newdata", "insample"),
   ...
 )
 }
@@ -41,11 +42,23 @@ based on posterior probabilities.}
 options include: \cr 'HPM' the highest probability model \cr 'BMA' Bayesian
 model averaging, using optionally only the 'top' models \cr 'MPM' the median
 probability model of Barbieri and Berger. \cr 'BPM' the model that is
-closest to BMA predictions under squared error loss. BMA may be computed
-using only the 'top' models if supplied}
+closest to BMA predictions under squared error loss, chosen as described
+for \code{bpm}. BMA may be computed
+using only the 'top' models if supplied.  The MPM, and the BPM with
+\code{bpm = "insample"}, are refit with \code{\link{extract_model}}.}
 
 \item{na.action}{function determining what should be done with missing values in newdata.
 The default is to predict NA.}
+
+\item{bpm}{for \code{estimator = "BPM"} with \code{newdata}, the data
+used to choose the best predictive model: \code{"newdata"} (the default)
+chooses the model whose predictions are closest to the BMA predictions at
+\code{newdata}, so the model may depend on \code{newdata}, while
+\code{"insample"} chooses the model whose fitted values are closest to
+the BMA fitted values for the data used in fitting, as in
+\code{\link{coef.bas}} and \code{\link{extract_model}}, and then predicts
+at \code{newdata} with that model.  The two are the same when
+\code{newdata} is missing.}
 
 \item{...}{optional extra arguments}
 }

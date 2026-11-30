@@ -61,6 +61,14 @@
 #' @seealso \code{\link{predict.bas}}, \code{\link{coef.bas}}
 #' @export
 extract_model <- function(object, model = "HPM", ...) {
+  .extract_model(object, model, env = parent.frame(), ...)
+}
+
+# Used by extract_model, coef.bas and predict.bas.  The data and other
+# arguments in object$call are evaluated in env (the caller of the user
+# facing function) and, if that fails, in the environment of the formula, as
+# when object was fit inside a function.
+.extract_model <- function(object, model = "HPM", env = parent.frame(), ...) {
   if (!inherits(object, "bas")) {
     stop("object must be of class 'bas' or 'basglm'")
   }
@@ -78,7 +86,7 @@ extract_model <- function(object, model = "HPM", ...) {
                                       ...)$bestmodel, nvars)
     )
   } else if (inherits(model, "formula")) {
-    data <- eval(object$call$data, parent.frame())
+    data <- .eval.call(object$call$data, object, env)
     rhs <- stats::delete.response(stats::terms(model, data = data))
     missing.vars <- setdiff(all.vars(rhs), names(data))
     if (length(missing.vars) > 0) {
@@ -120,7 +128,7 @@ extract_model <- function(object, model = "HPM", ...) {
   call$method <- "BAS"
   call$bestmodel <- bestmodel
   call$update <- NULL
-  newobject <- eval(call, parent.frame())
+  newobject <- .eval.call(call, object, env)
 
   if (!identical(.model.indicators(newobject$which[[1]], nvars), bestmodel)) {
     stop("refitting did not return the requested model; check that it ",
@@ -149,4 +157,16 @@ extract_model <- function(object, model = "HPM", ...) {
          "; see object$namesx")
   }
   as.numeric(namesx %in% c(namesx[1], names))
+}
+
+# evaluate expr (from object$call) in env, or else in the environment of the
+# formula used to fit object; the error from env is reported if both fail
+.eval.call <- function(expr, object, env) {
+  tryCatch(eval(expr, env), error = function(e) {
+    formula.env <- environment(object$terms)
+    if (is.null(formula.env) || identical(formula.env, env)) {
+      stop(e)
+    }
+    tryCatch(eval(expr, formula.env), error = function(e2) stop(e))
+  })
 }
