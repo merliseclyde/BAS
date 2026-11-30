@@ -50,6 +50,7 @@ under different loss functions.</p>
 <span>  top <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  estimator <span class="op">=</span> <span class="st">"BMA"</span>,</span>
 <span>  na.action <span class="op">=</span> <span class="va">na.pass</span>,</span>
+<span>  bpm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"newdata"</span>, <span class="st">"insample"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -94,13 +95,27 @@ based on posterior probabilities.</p></dd>
 options include: <br> 'HPM' the highest probability model <br> 'BMA' Bayesian
 model averaging, using optionally only the 'top' models <br> 'MPM' the median
 probability model of Barbieri and Berger. <br> 'BPM' the model that is
-closest to BMA predictions under squared error loss. BMA may be computed
-using only the 'top' models if supplied</p></dd>
+closest to BMA predictions under squared error loss, chosen as described
+for <code>bpm</code>. BMA may be computed
+using only the 'top' models if supplied.  The MPM, and the BPM with
+<code>bpm = "insample"</code>, are refit with <code><a href="extract_model.html">extract_model</a></code>.</p></dd>
 
 
 <dt id="arg-na-action">na.action<a class="anchor" aria-label="anchor" href="#arg-na-action"></a></dt>
 <dd><p>function determining what should be done with missing values in newdata.
 The default is to predict NA.</p></dd>
+
+
+<dt id="arg-bpm">bpm<a class="anchor" aria-label="anchor" href="#arg-bpm"></a></dt>
+<dd><p>for <code>estimator = "BPM"</code> with <code>newdata</code>, the data
+used to choose the best predictive model: <code>"newdata"</code> (the default)
+chooses the model whose predictions are closest to the BMA predictions at
+<code>newdata</code>, so the model may depend on <code>newdata</code>, while
+<code>"insample"</code> chooses the model whose fitted values are closest to
+the BMA fitted values for the data used in fitting, as in
+<code><a href="coef.html">coef.bas</a></code> and <code><a href="extract_model.html">extract_model</a></code>, and then predicts
+at <code>newdata</code> with that model.  The two are the same when
+<code>newdata</code> is missing.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -151,6 +166,7 @@ BMA due to the  nonlinear transformation under the inverse link.</p>
 <code><a href="confint.coef.html">confint.coef.bas()</a></code>,
 <code><a href="confint.pred.html">confint.pred.bas()</a></code>,
 <code><a href="diagnostics.html">diagnostics()</a></code>,
+<code><a href="extract_model.html">extract_model()</a></code>,
 <code><a href="fitted.html">fitted.bas()</a></code>,
 <code><a href="force.heredity.bas.html">force.heredity.bas()</a></code>,
 <code><a href="image.bas.html">image.bas()</a></code>,

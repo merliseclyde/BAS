@@ -50,6 +50,7 @@ class inheriting from 'bas'.</p>
 <span>  top <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  estimator <span class="op">=</span> <span class="st">"BMA"</span>,</span>
 <span>  na.action <span class="op">=</span> <span class="va">na.pass</span>,</span>
+<span>  bpm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"newdata"</span>, <span class="st">"insample"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -88,13 +89,27 @@ on posterior probabilities for model predictions and BMA.</p></dd>
 options include: <br> 'HPM' the highest probability model <br> 'BMA' Bayesian
 model averaging, using optionally only the 'top' models <br> 'MPM' the median
 probability model of Barbieri and Berger. <br> 'BPM' the model that is
-closest to BMA predictions under squared error loss. BMA may be computed
-using only the 'top' models if supplied</p></dd>
+closest to BMA predictions under squared error loss, chosen as described
+for <code>bpm</code>. BMA may be computed
+using only the 'top' models if supplied.  The MPM, and the BPM with
+<code>bpm = "insample"</code>, are refit with <code><a href="extract_model.html">extract_model</a></code>.</p></dd>
 
 
 <dt id="arg-na-action">na.action<a class="anchor" aria-label="anchor" href="#arg-na-action"></a></dt>
 <dd><p>function determining what should be done with missing values in newdata.
 The default is to predict NA.</p></dd>
+
+
+<dt id="arg-bpm">bpm<a class="anchor" aria-label="anchor" href="#arg-bpm"></a></dt>
+<dd><p>for <code>estimator = "BPM"</code> with <code>newdata</code>, the data
+used to choose the best predictive model: <code>"newdata"</code> (the default)
+chooses the model whose predictions are closest to the BMA predictions at
+<code>newdata</code>, so the model may depend on <code>newdata</code>, while
+<code>"insample"</code> chooses the model whose fitted values are closest to
+the BMA fitted values for the data used in fitting, as in
+<code><a href="coef.html">coef.bas</a></code> and <code><a href="extract_model.html">extract_model</a></code>, and then predicts
+at <code>newdata</code> with that model.  The two are the same when
+<code>newdata</code> is missing.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -172,6 +187,7 @@ probability models.</p>
 <code><a href="confint.coef.html">confint.coef.bas()</a></code>,
 <code><a href="confint.pred.html">confint.pred.bas()</a></code>,
 <code><a href="diagnostics.html">diagnostics()</a></code>,
+<code><a href="extract_model.html">extract_model()</a></code>,
 <code><a href="fitted.html">fitted.bas()</a></code>,
 <code><a href="force.heredity.bas.html">force.heredity.bas()</a></code>,
 <code><a href="image.bas.html">image.bas()</a></code>,
@@ -199,7 +215,7 @@ probability models.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"model")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"best")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 14</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"estimator")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "BPM"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -279,7 +295,7 @@ probability models.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $best</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 14</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $bestmodel</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
@@ -300,19 +316,19 @@ probability models.</p>
 <span class="r-in"><span><span class="va">hald.bma</span> <span class="op">=</span> <span class="fu">predict</span><span class="op">(</span><span class="va">hald.gprior</span>, top<span class="op">=</span><span class="fl">5</span>, se.fit<span class="op">=</span><span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">hald.bma</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            2.5%     97.5%      pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [1,]  67.81695  91.35950  79.74246</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [2,]  63.52803  85.44744  74.50010</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [3,]  94.61178 116.49325 105.29268</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [4,]  78.61249 100.47169  89.88693</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [5,]  85.24122 107.10752  95.57177</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [6,]  94.44972 115.27340 104.56409</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [7,]  92.25425 115.22190 103.40145</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [8,]  65.57941  88.30339  77.13668</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [9,]  81.32509 102.88603  91.99731</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [10,] 101.39902 126.65998 114.21325</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [11,]  70.99091  93.43341  82.78446</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [12,] 100.54377 121.80017 111.00723</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [13,]  99.13533 121.62011 110.40160</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1,]  68.22794  91.82282  79.74246</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [2,]  63.33683  85.28303  74.50010</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [3,]  94.04992 115.86613 105.29268</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [4,]  78.53465 100.44600  89.88693</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [5,]  85.00631 106.64936  95.57177</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [6,]  94.33731 115.20582 104.56409</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [7,]  92.08380 115.04710 103.40145</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [8,]  65.78737  88.62112  77.13668</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [9,]  81.14907 102.81294  91.99731</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [10,] 102.54013 127.75140 114.21325</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [11,]  70.91656  93.38635  82.78446</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [12,] 100.66034 121.97530 111.00723</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [13,]  99.28079 121.85761 110.40160</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>

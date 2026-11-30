@@ -70,8 +70,11 @@ Probability Model, use n.models=1 or estimator="HPM".</p></dd>
 
 <dt id="arg-estimator">estimator<a class="anchor" aria-label="anchor" href="#arg-estimator"></a></dt>
 <dd><p>return summaries for a selected model, rather than using
-BMA.  Options are 'HPM' (highest posterior probability model) ,'MPM' (median
-probability model), and 'BMA'</p></dd>
+BMA.  Options are 'HPM' (highest posterior probability model), 'MPM' (median
+probability model), 'BPM' (best predictive model, whose fitted values are
+closest to the BMA fitted values for the data used in fitting), and 'BMA'.
+The MPM and BPM are refit with <code><a href="extract_model.html">extract_model</a></code>, as they may
+not have been sampled.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -141,6 +144,7 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <code><a href="confint.coef.html">confint.coef.bas()</a></code>,
 <code><a href="confint.pred.html">confint.pred.bas()</a></code>,
 <code><a href="diagnostics.html">diagnostics()</a></code>,
+<code><a href="extract_model.html">extract_model()</a></code>,
 <code><a href="fitted.html">fitted.bas()</a></code>,
 <code><a href="force.heredity.bas.html">force.heredity.bas()</a></code>,
 <code><a href="image.bas.html">image.bas()</a></code>,

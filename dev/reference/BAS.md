@@ -51,6 +51,7 @@ Other bas methods:
 [`confint.coef.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
 [`confint.pred.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md),
 [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md),
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
 [`fitted.bas()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
 [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md),
 [`image.bas()`](http://merliseclyde.github.io/BAS/dev/reference/image.bas.md),
@@ -280,20 +281,29 @@ demo(BAS.hald)
 #> [1] "MPM"
 #> 
 #> $Ybma
-#>  [1]  79.65151  74.47846 105.42183  89.83174  95.62799 104.59616 103.50684
-#>  [8]  77.00839  92.07571 114.10876  82.68233 111.04286 110.46741
-#> attr(,"model")
-#> [1] 0 1 2 4
-#> attr(,"best")
-#> [1] 1
-#> attr(,"estimator")
-#> [1] "MPM"
+#>            [,1]
+#>  [1,]  79.65151
+#>  [2,]  74.47846
+#>  [3,] 105.42183
+#>  [4,]  89.83174
+#>  [5,]  95.62799
+#>  [6,] 104.59616
+#>  [7,] 103.50684
+#>  [8,]  77.00839
+#>  [9,]  92.07571
+#> [10,] 114.10876
+#> [11,]  82.68233
+#> [12,] 111.04286
+#> [13,] 110.46741
 #> 
 #> $Ypred
-#> NULL
+#>          [,1]     [,2]     [,3]     [,4]     [,5]     [,6]     [,7]     [,8]
+#> [1,] 79.65151 74.47846 105.4218 89.83174 95.62799 104.5962 103.5068 77.00839
+#>          [,9]    [,10]    [,11]    [,12]    [,13]
+#> [1,] 92.07571 114.1088 82.68233 111.0429 110.4674
 #> 
 #> $postprobs
-#> NULL
+#> [1] 1
 #> 
 #> $se.fit
 #>  [1] 3.117350 2.283957 1.602160 2.149087 2.589321 1.508471 2.610923 2.545817
@@ -313,7 +323,7 @@ demo(BAS.hald)
 #> [1] 12
 #> 
 #> $best
-#> NULL
+#> [1] 1
 #> 
 #> $bestmodel
 #> [1] 0 1 2 4

@@ -44,6 +44,7 @@ Other bas methods:
 [`confint.coef.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
 [`confint.pred.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md),
 [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md),
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
 [`fitted.bas()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
 [`image.bas()`](http://merliseclyde.github.io/BAS/dev/reference/image.bas.md),
 [`plot.confint.bas()`](http://merliseclyde.github.io/BAS/dev/reference/plot.confint.md),

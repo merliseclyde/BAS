@@ -347,6 +347,8 @@ and Generalized Linear Models
 - [`eplogprob.marg()`](http://merliseclyde.github.io/BAS/dev/reference/eplogprob.marg.md)
   : eplogprob.marg - Compute approximate marginal inclusion
   probabilities from pvalues
+- [`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md)
+  : Extract a single model from a BAS object
 - [`fitted(`*`<bas>`*`)`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md)
   : Fitted values for a BAS BMA objects
 - [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md)

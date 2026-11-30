@@ -2,7 +2,99 @@
 
 ## BAS (development version)
 
+### New Features
+
+- [`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md)
+  returns a `bas` or `basglm` object for a single model: the highest
+  probability model, median probability model or best predictive model
+  (`"HPM"`, `"MPM"` or `"BPM"`), or a model given by a formula, column
+  names or a 0/1 vector. The model is refit with the same prior
+  distributions and other arguments as the original object, so that
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md),
+  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md),
+  [`summary()`](http://merliseclyde.github.io/BAS/dev/reference/summary.md)
+  and other methods give inference conditional on that model. GitHub
+  issue [\#53](https://github.com/merliseclyde/BAS/issues/53)
+
+- [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  has a new argument `bpm` for `estimator = "BPM"` with `newdata`. With
+  `bpm = "newdata"` (the default and the previous behaviour) the best
+  predictive model is the model whose predictions are closest to the BMA
+  predictions at `newdata`, so it may depend on `newdata`; with
+  `bpm = "insample"` it is the model whose fitted values are closest to
+  the BMA fitted values for the data used in fitting, as for
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  and
+  [`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
+  and predictions at `newdata` are from that model. GitHub issue
+  [\#49](https://github.com/merliseclyde/BAS/issues/49)
+
+### Bug Fixes
+
+- [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  with `estimator = "BPM"` now returns the coefficients of the best
+  predictive model instead of an error. GitHub issue
+  [\#49](https://github.com/merliseclyde/BAS/issues/49)
+
+- [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  and
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  with `estimator = "MPM"` now refit the median probability model with
+  [`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
+  using all of the arguments of the original call. Previously the model
+  was refit with
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  using only some of them, so that
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  failed for
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  objects,
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  returned results from a linear model for
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  objects, and results ignored the value of `alpha` for the g-prior and
+  arguments such as `include.always`. When the median probability model
+  was the null model,
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  returned the coefficients of the highest probability model. GitHub
+  issue [\#49](https://github.com/merliseclyde/BAS/issues/49)
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  and
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  with `method = "MCMC"` (and
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  with `method = "AMCMC"`) failed with `n.models = 1` and `bestmodel`,
+  used to fit a single model, with errors such as
+  `attempt to set index 1/1 in SET_VECTOR_ELT`. The growable samplers
+  wrote past the end of their output when `n.models` was small, as the
+  initial size did not leave room beyond `bestmodel` and
+  `(int) (expand * n.models)` did not increase small sizes
+  (e.g. `1.05 * 2`). The samplers with `GROW = FALSE` stopped before any
+  iterations, giving `NaN` for the MCMC estimates of the inclusion
+  probabilities. A single model (`n.models = 1`) is now fit with
+  `method = "BAS"` for `method = "MCMC"`, `"MCMC+BAS"` and `"AMCMC"`, as
+  repeated MCMC sampling at one model adds no information, and
+  `object$call$method` is set to `"BAS"`. The growable samplers now
+  always have room for new models, so results for other values of
+  `n.models` are unchanged. GitHub issue
+  [\#107](https://github.com/merliseclyde/BAS/issues/107) reported by
+  [@vandenman](https://github.com/vandenman); added the example as a
+  unit test in `test-single-model.R`.
+
+- The default `expand` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  is now 1.25, as documented and as in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  (previously 1.05), so that the output of the MCMC samplers grows in
+  fewer steps. Each expansion is also capped at the number of unique
+  models that can still be added in the remaining iterations, so the
+  output is not expanded past what can be used.
+
 ## BAS 2.1.0
+
+CRAN release: 2026-11-23
 
 ### Bug Fixes
 

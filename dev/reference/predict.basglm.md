@@ -15,6 +15,7 @@ predict(
   top = NULL,
   estimator = "BMA",
   na.action = na.pass,
+  bpm = c("newdata", "insample"),
   ...
 )
 ```
@@ -59,12 +60,29 @@ predict(
   models  
   'MPM' the median probability model of Barbieri and Berger.  
   'BPM' the model that is closest to BMA predictions under squared error
-  loss. BMA may be computed using only the 'top' models if supplied
+  loss, chosen as described for `bpm`. BMA may be computed using only
+  the 'top' models if supplied. The MPM, and the BPM with
+  `bpm = "insample"`, are refit with
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md).
 
 - na.action:
 
   function determining what should be done with missing values in
   newdata. The default is to predict NA.
+
+- bpm:
+
+  for `estimator = "BPM"` with `newdata`, the data used to choose the
+  best predictive model: `"newdata"` (the default) chooses the model
+  whose predictions are closest to the BMA predictions at `newdata`, so
+  the model may depend on `newdata`, while `"insample"` chooses the
+  model whose fitted values are closest to the BMA fitted values for the
+  data used in fitting, as in
+  [`coef.bas`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  and
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
+  and then predicts at `newdata` with that model. The two are the same
+  when `newdata` is missing.
 
 - ...:
 
@@ -120,6 +138,7 @@ Other bas methods:
 [`confint.coef.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
 [`confint.pred.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md),
 [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md),
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
 [`fitted.bas()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
 [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md),
 [`image.bas()`](http://merliseclyde.github.io/BAS/dev/reference/image.bas.md),

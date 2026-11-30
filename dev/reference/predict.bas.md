@@ -15,6 +15,7 @@ predict(
   top = NULL,
   estimator = "BMA",
   na.action = na.pass,
+  bpm = c("newdata", "insample"),
   ...
 )
 ```
@@ -53,12 +54,29 @@ predict(
   models  
   'MPM' the median probability model of Barbieri and Berger.  
   'BPM' the model that is closest to BMA predictions under squared error
-  loss. BMA may be computed using only the 'top' models if supplied
+  loss, chosen as described for `bpm`. BMA may be computed using only
+  the 'top' models if supplied. The MPM, and the BPM with
+  `bpm = "insample"`, are refit with
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md).
 
 - na.action:
 
   function determining what should be done with missing values in
   newdata. The default is to predict NA.
+
+- bpm:
+
+  for `estimator = "BPM"` with `newdata`, the data used to choose the
+  best predictive model: `"newdata"` (the default) chooses the model
+  whose predictions are closest to the BMA predictions at `newdata`, so
+  the model may depend on `newdata`, while `"insample"` chooses the
+  model whose fitted values are closest to the BMA fitted values for the
+  data used in fitting, as in
+  [`coef.bas`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  and
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
+  and then predicts at `newdata` with that model. The two are the same
+  when `newdata` is missing.
 
 - ...:
 
@@ -143,6 +161,7 @@ Other bas methods:
 [`confint.coef.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
 [`confint.pred.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md),
 [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md),
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
 [`fitted.bas()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
 [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md),
 [`image.bas()`](http://merliseclyde.github.io/BAS/dev/reference/image.bas.md),
@@ -170,7 +189,7 @@ predict(hald.gprior, newdata=Hald, estimator="BPM", se.fit=TRUE)
 #> attr(,"model")
 #> [1] 0 1 2 4
 #> attr(,"best")
-#> [1] 14
+#> [1] 6
 #> attr(,"estimator")
 #> [1] "BPM"
 #> 
@@ -250,7 +269,7 @@ predict(hald.gprior, newdata=Hald, estimator="BPM", se.fit=TRUE)
 #> [1] 12
 #> 
 #> $best
-#> [1] 14
+#> [1] 6
 #> 
 #> $bestmodel
 #> [1] 0 1 2 4
@@ -271,19 +290,19 @@ fitted(hald.gprior,estimator="BPM")
 hald.bma = predict(hald.gprior, top=5, se.fit=TRUE)
 confint(hald.bma)
 #>            2.5%     97.5%      pred
-#>  [1,]  67.81695  91.35950  79.74246
-#>  [2,]  63.52803  85.44744  74.50010
-#>  [3,]  94.61178 116.49325 105.29268
-#>  [4,]  78.61249 100.47169  89.88693
-#>  [5,]  85.24122 107.10752  95.57177
-#>  [6,]  94.44972 115.27340 104.56409
-#>  [7,]  92.25425 115.22190 103.40145
-#>  [8,]  65.57941  88.30339  77.13668
-#>  [9,]  81.32509 102.88603  91.99731
-#> [10,] 101.39902 126.65998 114.21325
-#> [11,]  70.99091  93.43341  82.78446
-#> [12,] 100.54377 121.80017 111.00723
-#> [13,]  99.13533 121.62011 110.40160
+#>  [1,]  68.22794  91.82282  79.74246
+#>  [2,]  63.33683  85.28303  74.50010
+#>  [3,]  94.04992 115.86613 105.29268
+#>  [4,]  78.53465 100.44600  89.88693
+#>  [5,]  85.00631 106.64936  95.57177
+#>  [6,]  94.33731 115.20582 104.56409
+#>  [7,]  92.08380 115.04710 103.40145
+#>  [8,]  65.78737  88.62112  77.13668
+#>  [9,]  81.14907 102.81294  91.99731
+#> [10,] 102.54013 127.75140 114.21325
+#> [11,]  70.91656  93.38635  82.78446
+#> [12,] 100.66034 121.97530 111.00723
+#> [13,]  99.28079 121.85761 110.40160
 #> attr(,"Probability")
 #> [1] 0.95
 #> attr(,"class")

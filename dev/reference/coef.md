@@ -30,8 +30,12 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - estimator:
 
   return summaries for a selected model, rather than using BMA. Options
-  are 'HPM' (highest posterior probability model) ,'MPM' (median
-  probability model), and 'BMA'
+  are 'HPM' (highest posterior probability model), 'MPM' (median
+  probability model), 'BPM' (best predictive model, whose fitted values
+  are closest to the BMA fitted values for the data used in fitting),
+  and 'BMA'. The MPM and BPM are refit with
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
+  as they may not have been sampled.
 
 - ...:
 
@@ -106,6 +110,7 @@ Other bas methods:
 [`confint.coef.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md),
 [`confint.pred.bas()`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md),
 [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md),
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md),
 [`fitted.bas()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
 [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md),
 [`image.bas()`](http://merliseclyde.github.io/BAS/dev/reference/image.bas.md),

@@ -85,6 +85,7 @@ Statistical Association. 103:410-423.  <br></p>
 <code><a href="confint.coef.html">confint.coef.bas()</a></code>,
 <code><a href="confint.pred.html">confint.pred.bas()</a></code>,
 <code><a href="diagnostics.html">diagnostics()</a></code>,
+<code><a href="extract_model.html">extract_model()</a></code>,
 <code><a href="fitted.html">fitted.bas()</a></code>,
 <code><a href="force.heredity.bas.html">force.heredity.bas()</a></code>,
 <code><a href="image.bas.html">image.bas()</a></code>,
@@ -313,20 +314,29 @@ Statistical Association. 103:410-423.  <br></p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "MPM"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $Ybma</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [1]  79.65151  74.47846 105.42183  89.83174  95.62799 104.59616 103.50684</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [8]  77.00839  92.07571 114.10876  82.68233 111.04286 110.46741</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"model")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"best")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"estimator")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "MPM"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            [,1]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1,]  79.65151</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [2,]  74.47846</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [3,] 105.42183</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [4,]  89.83174</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [5,]  95.62799</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [6,] 104.59616</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [7,] 103.50684</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [8,]  77.00839</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [9,]  92.07571</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [10,] 114.10876</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [11,]  82.68233</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [12,] 111.04286</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [13,] 110.46741</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $Ypred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          [,1]     [,2]     [,3]     [,4]     [,5]     [,6]     [,7]     [,8]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 79.65151 74.47846 105.4218 89.83174 95.62799 104.5962 103.5068 77.00839</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          [,9]    [,10]    [,11]    [,12]    [,13]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 92.07571 114.1088 82.68233 111.0429 110.4674</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $postprobs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  [1] 3.117350 2.283957 1.602160 2.149087 2.589321 1.508471 2.610923 2.545817</span>
@@ -346,7 +356,7 @@ Statistical Association. 103:410-423.  <br></p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $best</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $bestmodel</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
