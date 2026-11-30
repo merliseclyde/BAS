@@ -109,8 +109,25 @@
 #' algorithm will update using the marginal inclusion probabilities as they
 #' change while sampling takes place.  For large model spaces, updating is
 #' recommended. If the model space will be enumerated, leave at the default.
-#' @param bestmodel optional binary vector representing a model to initialize
-#' the sampling. If NULL sampling starts with the null model
+#' @param bestmodel deprecated name for \code{initial_model}; it still works,
+#' with a message the first time it is used in an R session.
+#' @param initial_model optional binary (0/1) vector giving the model used to
+#' start sampling, with one entry for each column of the design matrix (the
+#' intercept first, in the order of \code{object$namesx}).  If NULL, sampling
+#' starts with the null model (the intercept and any variables in
+#' \code{include.always}); variables in \code{include.always} are always added.
+#' With \code{method = "BAS"} the initial model is the first model sampled, so
+#' \code{n.models = 1} fits just that model, and with the MCMC methods it is the
+#' starting state of the Markov chain, e.g. to restart sampling at the highest
+#' probability model from an earlier run (with \code{n.models = 1} the MCMC
+#' methods fit just the initial model using \code{method = "BAS"}).  It is never
+#' used with \code{method = "deterministic"}, which enumerates models in order of
+#' their probability under \code{initprobs}: the first model includes the
+#' variables with \code{initprobs} greater than 0.5, and a warning is given if
+#' \code{initial_model} is supplied.  With \code{force.heredity = TRUE} an
+#' initial model that violates the heredity constraints is replaced by the null
+#' model.  See \code{\link{extract_model}} to fit a single model such as the
+#' median probability model.
 #' @param prob.rw For any of the MCMC methods, probability of using the
 #' random-walk proposal; otherwise use a random "flip" move to propose a new
 #' model.
@@ -226,6 +243,12 @@
 #'               method="MCMC+BAS", MCMC.iterations=2500,
 #'               betaprior=bic.prior(), family=binomial(),
 #'               modelprior=uniform())
+#' # start the MCMC sampler at a given model with initial_model, a 0/1 vector
+#' # with an entry for each column of the design matrix (the intercept first)
+#' pima.start = bas.glm(type ~ ., data=Pima.tr, method="MCMC",
+#'               MCMC.iterations=2500, betaprior=bic.prior(), family=binomial(),
+#'               modelprior=uniform(),
+#'               initial_model=c(1, 1, 1, 0, 0, 1, 1, 1))
 
 #' # Poisson example
 #' if(requireNamespace("glmbb", quietly=TRUE)) {
@@ -261,6 +284,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     method = "MCMC",
                     update = NULL,
                     bestmodel = NULL,
+                    initial_model = NULL,
                     prob.rw = 0.5,
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = FALSE, renormalize = FALSE,
@@ -309,8 +333,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     stop(paste("No available sampling method:", method))
   }
 
+  # GitHub issue #42: the model used to start sampling is 'initial_model';
+  # 'bestmodel' is the old name.  The variable bestmodel is used below.
+  bestmodel <- .initial.model(initial_model, bestmodel, method)
+
   # GitHub issue #107: a single model (n.models = 1) is fit with
-  # method = "BAS", which handles bestmodel, include.always and
+  # method = "BAS", which handles initial_model, include.always and
   # force.heredity, as repeated MCMC sampling at a single model adds no
   # information about the model.
   # PLACEHOLDER: if MCMC is later used to sample other parameters (e.g.
@@ -437,7 +465,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   if (force.heredity) {
     update <- NULL # do not update tree  FIXME LATER
     if (prob.heredity(bestmodel, parents) == 0) {
-      warning("bestmodel violates heredity conditions; resetting to null model.  Please check  include.always and bestmodel")
+      warning("initial_model violates heredity conditions; resetting to null model.  Please check include.always and initial_model")
       bestmodel <- c(1, rep(0, p - 1))
     }
 #    initprobs <- c(1, seq(.95, .55, length = (p - 1))) # keep same order

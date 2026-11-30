@@ -1,5 +1,20 @@
 # BAS (development version)
 
+## Changes
+
+* The argument `bestmodel` of `bas.lm()` and `bas.glm()` is renamed `initial_model`, as it is the model used to start
+sampling (and to fit a single model with `n.models = 1`) rather than a "best" model. `bestmodel` still works, with a
+message the first time it is used in a session, and will be deprecated in a future version; giving both is an error.
+The help pages and vignette describe how the initial model is used, with examples of restarting MCMC at the highest
+probability model and fitting a single model. GitHub issue #42
+
+* `method = "deterministic"` never uses `initial_model`, as it enumerates models in order of their probability under
+`initprobs`; a warning is now given if `initial_model` (or `bestmodel`) is supplied. Variables with `initprobs` of
+exactly 0.5 now start out of the model rather than in it, so that with `n.models = 1` the deterministic sampler returns
+the model with the variables whose `initprobs` are greater than 0.5 (the same rule as the median probability model)
+rather than the full model (e.g. the null model for the default `initprobs = "Uniform"`). This changes which models
+are returned only when `n.models` is less than the number of models and some `initprobs` are 0.5. GitHub issue #42
+
 ## New Features
 
 * `extract_model()` returns a `bas` or `basglm` object for a single model: the highest probability model, median

@@ -90,7 +90,11 @@ int sortvars(struct Var *vars, double *prob, int p)
 		}
 		else if (vars[i].prob == 0.0)
 			vars[i].leaveout = TRUE;	/* Must be out. */
-		else if (vars[i].prob < .5) {
+		/* a variable with probability 0.5 starts out of the model, so that the
+		   first model from the deterministic sampler includes the variables
+		   with probability greater than 0.5 (GitHub issue #42); the logit is
+		   0 either way, so this only changes the order of tied models */
+		else if (vars[i].prob <= .5) {
 			vars[i].leaveout = FALSE;
 			vars[i].logit = log((1.0-vars[i].prob)/(vars[i].prob));
 			vars[i].flip = TRUE;

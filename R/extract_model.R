@@ -126,7 +126,8 @@ extract_model <- function(object, model = "HPM", ...) {
   }
   call$n.models <- 1L
   call$method <- "BAS"
-  call$bestmodel <- bestmodel
+  call$initial_model <- bestmodel
+  call$bestmodel <- NULL
   call$update <- NULL
   newobject <- .eval.call(call, object, env)
 

@@ -22,6 +22,7 @@ bas.glm(
   method = "MCMC",
   update = NULL,
   bestmodel = NULL,
+  initial_model = NULL,
   prob.rw = 0.5,
   burnin.iterations = NULL,
   MCMC.iterations = NULL,
@@ -138,8 +139,27 @@ algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
 
-\item{bestmodel}{optional binary vector representing a model to initialize
-the sampling. If NULL sampling starts with the null model}
+\item{bestmodel}{deprecated name for \code{initial_model}; it still works,
+with a message the first time it is used in an R session.}
+
+\item{initial_model}{optional binary (0/1) vector giving the model used to
+start sampling, with one entry for each column of the design matrix (the
+intercept first, in the order of \code{object$namesx}).  If NULL, sampling
+starts with the null model (the intercept and any variables in
+\code{include.always}); variables in \code{include.always} are always added.
+With \code{method = "BAS"} the initial model is the first model sampled, so
+\code{n.models = 1} fits just that model, and with the MCMC methods it is the
+starting state of the Markov chain, e.g. to restart sampling at the highest
+probability model from an earlier run (with \code{n.models = 1} the MCMC
+methods fit just the initial model using \code{method = "BAS"}).  It is never
+used with \code{method = "deterministic"}, which enumerates models in order of
+their probability under \code{initprobs}: the first model includes the
+variables with \code{initprobs} greater than 0.5, and a warning is given if
+\code{initial_model} is supplied.  With \code{force.heredity = TRUE} an
+initial model that violates the heredity constraints is replaced by the null
+model.  See \code{\link{extract_model}} to fit a single model such as the
+median probability model.}
+
 
 \item{prob.rw}{For any of the MCMC methods, probability of using the
 random-walk proposal; otherwise use a random "flip" move to propose a new
@@ -275,6 +295,12 @@ pima.BIC = bas.glm(type ~ ., data=Pima.tr, n.models= 2^7,
               method="MCMC+BAS", MCMC.iterations=2500,
               betaprior=bic.prior(), family=binomial(),
               modelprior=uniform())
+# start the MCMC sampler at a given model with initial_model, a 0/1 vector
+# with an entry for each column of the design matrix (the intercept first)
+pima.start = bas.glm(type ~ ., data=Pima.tr, method="MCMC",
+              MCMC.iterations=2500, betaprior=bic.prior(), family=binomial(),
+              modelprior=uniform(),
+              initial_model=c(1, 1, 1, 0, 0, 1, 1, 1))
 # Poisson example
 if(requireNamespace("glmbb", quietly=TRUE)) {
   data(crabs, package='glmbb')

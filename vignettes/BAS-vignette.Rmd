@@ -358,6 +358,24 @@ crime.ZS <- bas.lm(y ~ .,
 diagnostics(crime.ZS, type="model", pch=16)
 ```
 
+### Starting values: the initial model ###
+
+The argument `initial_model` (previously called `bestmodel`) gives the model used to start sampling, as a 0/1 vector with one entry for each column of the design matrix, with the intercept first and the remaining columns in the order of `object$namesx`.  By default sampling starts with the null model (the intercept and any variables in `include.always`).  With `method = "MCMC"` the initial model is the starting state of the Markov chain, so a longer run may be restarted at the highest probability model found so far:
+
+```{r restartMCMC, eval=FALSE}
+crime.hpm <- as.numeric(0:(crime.ZS$n.vars - 1) %in%
+                          crime.ZS$which[[which.max(crime.ZS$postprobs)]])
+crime.ZS2 <- bas.lm(y ~ .,
+  data = UScrime,
+  prior = "ZS-null",
+  modelprior = uniform(),
+  method = "MCMC", MCMC.iterations = 10^6,
+  initial_model = crime.hpm
+)
+```
+
+With `method = "BAS"` the initial model is the first model sampled, so `n.models = 1` with `initial_model` fits a single model (the MCMC methods also fit just the initial model when `n.models = 1`); `extract_model()` uses this to fit a single model such as the median probability model with the same prior distributions as a fitted object.  The initial model is never used with `method = "deterministic"`, which enumerates models in order of their probability under `initprobs`, so that its first model includes the variables with `initprobs` greater than 0.5; a warning is given if `initial_model` is supplied with that method.
+
 
 ## Outliers
 
