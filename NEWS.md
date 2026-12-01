@@ -32,6 +32,12 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* `bas.lm()` with `importance.sampling = TRUE` dropped models for methods other than `"AMCMC"`, as models with a
+sampling probability of zero were removed after sampling: `method = "BAS"` dropped the initial model (one model fewer
+than requested, and none with `n.models = 1`) and `method = "MCMC"` dropped every model. Importance sampling is only
+implemented for `method = "AMCMC"`, so for other methods `importance.sampling = TRUE` is now ignored with a warning
+and the results are the same as without it. GitHub issue #110
+
 * `coef()` with `estimator = "BPM"` now returns the coefficients of the best predictive model instead of an error.
 GitHub issue #49
 

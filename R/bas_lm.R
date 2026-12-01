@@ -294,6 +294,8 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' See details in Clyde and Ghosh (2012).
 #' @param importance.sampling whether to use importance sampling or an independent
 #'  Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).
+#'  Importance sampling is only implemented for method="AMCMC"; for other
+#'  methods it is ignored with a warning.
 #' @param FPS Finite Population Sampling estimator for use with method="MCMC+BAS". Options include
 #' "none" (default) which uses the sum of marginal likelihoods times priors for sampled models
 #' to estimate the normalizing constant, or "Bayes_HT" 
@@ -637,6 +639,17 @@ bas.lm <- function(formula,
     method <- "BAS"
     call$method <- "BAS"   # so that methods for the object use the BAS output
     importance.sampling <- FALSE  # only used with method = "AMCMC"
+  }
+
+  # GitHub issue #110: importance sampling is only implemented for
+  # method = "AMCMC".  The other samplers do not return importance sampling
+  # probabilities (BAS gives the initial model a sampling probability of 0,
+  # MCMC gives every model 0), so the models with zero sampling probability
+  # were dropped after sampling.
+  if (importance.sampling && method != "AMCMC") {
+    warning("importance.sampling is only used with method = \"AMCMC\" and ",
+            "is ignored for method = \"", method, "\"", call. = FALSE)
+    importance.sampling <- FALSE
   }
  
   if (method == "BAS" & !GROW) {
@@ -1101,7 +1114,9 @@ bas.lm <- function(formula,
   
   if (importance.sampling) renormalize = TRUE # do not use MCMC probs and use HT
   if (method == "MCMC" || method == "AMCMC" || method == "AMCMC_OLD") {
-    result$n.models <- result$n.Unique
+    # number of unique models kept above (n.Unique counts any models that
+    # were dropped, so that df below had the wrong length; issue #110)
+    result$n.models <- length(result$postprobs)
     result$postprobs.MCMC <- result$freq / sum(result$freq)
 
     if (!renormalize) {

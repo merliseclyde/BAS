@@ -28,7 +28,6 @@ CONTRIBUTING.md
 .htaccess
 R/copyright.txt
 src/copyright.txt
-
 ^cran-comments\.md$
 ^doc$
 ^Meta$

@@ -255,7 +255,9 @@ diagnostic plot function \code{\link{diagnostics}}.
 See details in Clyde and Ghosh (2012).}
 
 \item{importance.sampling}{whether to use importance sampling or an independent
-Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).}
+Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).
+Importance sampling is only implemented for method="AMCMC"; for other
+methods it is ignored with a warning.}
 
 \item{FPS}{Finite Population Sampling estimator for use with method="MCMC+BAS". Options include
 "none" (default) which uses the sum of marginal likelihoods times priors for sampled models
