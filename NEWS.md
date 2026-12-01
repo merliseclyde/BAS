@@ -32,6 +32,13 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* `bas.glm()` with `family = Gamma(link = "log")` used the Poisson information `weights * mu` for the linear predictor
+instead of the Gamma information `weights / dispersion`, and its log-likelihood used `1/(mu * dispersion)` as the
+scale of the Gamma distribution instead of `mu * dispersion` (the third argument of `dgamma()` in R's C API is the
+scale). Both enter the marginal likelihoods, so posterior probabilities for Gamma models were incorrect; the
+coefficients and standard errors were not affected. The dispersion is estimated by `deviance / sum(weights)`, as in the
+`aic` function of `Gamma()`. GitHub issue #113
+
 * In `bas.glm()` the null model, used for `R2` and for `loglik_null` (used by `testBF.prior()`), is now fit with the
 prior weights. Previously the weights were omitted, so that `R2` compared a weighted deviance with an unweighted null
 deviance. `loglik_null` is now the log-likelihood of the null model on the same scale as the log-likelihoods of the

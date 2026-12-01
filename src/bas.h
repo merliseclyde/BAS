@@ -333,6 +333,7 @@ void poisson_variance(double *mu, double *var, int n);
 void log_linkinv(double *eta, double *mu, int n);
 void log_mu_eta(double *eta, double *mu, int n);
 void poisson_log_info(double *y, double *mu, double *weights, double *var, int n);
+void gamma_log_info(double *y, double *mu, double *weights, double *var, int n);
 void poisson_dev_resids(double *y, double *mu, double *wt, double *res, int n);
 void poisson_initialize(double *Y, double *mu,  double *weights, int n);
 // Gamma

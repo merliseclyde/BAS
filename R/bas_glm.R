@@ -855,11 +855,11 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   switch(family$family,
     binomial = sum(w * (y * log(mu / (1 - mu)) + log(1 - mu))),
     poisson = sum(w * stats::dpois(y, mu, log = TRUE)),
-    # as in gamma_loglik in family.c, with dispersion deviance / sum(w);
-    # see GitHub issue #113 for the Gamma family
+    # as in gamma_loglik in family.c and the aic function of Gamma(), with
+    # dispersion deviance / sum(w) (GitHub issue #113)
     Gamma = {
       disp <- deviance / sum(w)
-      sum(w * stats::dgamma(y, shape = 1 / disp, scale = 1 / (mu * disp),
+      sum(w * stats::dgamma(y, shape = 1 / disp, scale = mu * disp,
                             log = TRUE))
     },
     -0.5 * deviance

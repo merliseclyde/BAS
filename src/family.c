@@ -142,10 +142,38 @@ double gamma_loglik(double *Y, double*mu, double *wts, double devb, int n) {
   
   disp = devb/ntemp;
   
+  /* the third argument of dgamma in the R C API is the scale, which is
+     mu * disp for a Gamma distribution with mean mu and dispersion disp,
+     as in the aic function of R's Gamma() family (GitHub issue #113);
+     previously the scale was 1/(mu * disp) */
   for (i = 0; i < n; i++) {
-    ll += wts[i]*dgamma(Y[i],1/disp,1/(mu[i]*disp),1);
+    ll += wts[i]*dgamma(Y[i], 1.0/disp, mu[i]*disp, 1);
   }
   return(ll);
+}
+
+/* Expected (Fisher) information for the linear predictor for the Gamma
+   family with log link (GitHub issue #113):
+     weights * mu.eta(eta)^2 / (variance(mu) * disp) = weights / disp,
+   as mu.eta(eta) = mu and variance(mu) = mu^2.  The dispersion is
+   deviance / sum(weights), as in gamma_loglik and the aic function of R's
+   Gamma() family.  Previously the Poisson information weights * mu was
+   used. */
+void gamma_log_info(double *y, double *mu, double *weights, double *var, int n) {
+  int i;
+  double dev = 0.0, sumw = 0.0, disp;
+
+  for (i = 0; i < n; i++) {
+    dev += 2.0 * weights[i] * (y[i] - mu[i]) / mu[i];
+    if (y[i] > 0) {
+      dev += -2.0 * weights[i] * log(y[i] / mu[i]);
+    }
+    sumw += weights[i];
+  }
+  disp = dev / sumw;
+  for (i = 0; i < n; i++) {
+    var[i] = weights[i] / disp;
+  }
 }
 
 
@@ -463,7 +491,7 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->linkfun = log_link;
 	  glmfamily->mu_eta = log_mu_eta;
 	  glmfamily->linkinv =  log_linkinv;
-	  glmfamily->info_matrix =  poisson_log_info;
+	  glmfamily->info_matrix =  gamma_log_info;
 	}
 
 	else {
