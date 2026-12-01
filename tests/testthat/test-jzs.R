@@ -1,38 +1,8 @@
 # JZS prior: marginal likelihoods and shrinkage by numerical integration,
 # and deprecation of the "ZS-null" Laplace approximation (GitHub issue #114)
 
-# reference values by integrate() over u = log(g), scaled at the maximum
-jzs_reference <- function(R2, n, d, rscale = 1) {
-  if (d <= 1 || n - d <= 1) return(c(logmarg = 0, shrinkage = 1))
-  log1pexp <- function(x) ifelse(x > 30, x, log1p(exp(x)))
-  logf <- function(u) {
-    0.5 * ((n - d) * log1pexp(u) - (n - 1) * log1pexp(u + log(1 - R2))) +
-      0.5 * log(0.5 * n * rscale) - lgamma(0.5) - 1.5 * u -
-      0.5 * rscale * n * exp(-u) + u
-  }
-  m <- optimize(logf, c(-40, 60), maximum = TRUE)$objective
-  f <- function(u) {
-    v <- exp(logf(u) - m)
-    v[!is.finite(v)] <- 0
-    v
-  }
-  I <- integrate(f, -Inf, Inf, rel.tol = 1e-10)$value
-  Is <- integrate(function(u) f(u) * plogis(u), -Inf, Inf,
-                  rel.tol = 1e-10)$value
-  c(logmarg = log(I) + m, shrinkage = Is / I)
-}
-
-# reorder the models in `fit` to match those in `target`
-match_models <- function(fit, target) {
-  key <- function(x) vapply(x$which, function(w) paste(sort(w), collapse = ","), "")
-  match(key(target), key(fit))
-}
-
 jzs_check <- function(fit, rscale = 1, tol = 1e-6) {
-  ref <- t(vapply(seq_along(fit$which), function(m)
-    jzs_reference(fit$R2[m], fit$n, fit$rank[m], rscale), numeric(2)))
-  expect_equal(fit$logmarg, unname(ref[, "logmarg"]), tolerance = tol)
-  expect_equal(fit$shrinkage, unname(ref[, "shrinkage"]), tolerance = tol)
+  gmix_check(fit, alpha = rscale, prior = "JZS", tol = tol)
 }
 
 test_that("JZS is the default prior for bas.lm", {
@@ -62,7 +32,7 @@ test_that("JZS shrinkage is in (0, 1] when n < p (GitHub issue #114)", {
   expect_true(all(is.finite(fit$logmarg)))
   expect_true(all(fit$shrinkage > 0 & fit$shrinkage <= 1))
   # saturated models (no residual degrees of freedom) and the null model
-  sat <- fit$n - fit$rank <= 1
+  sat <- fit$rank >= fit$n
   expect_true(any(sat))
   expect_equal(fit$shrinkage[sat | fit$rank == 1],
                rep(1, sum(sat | fit$rank == 1)))

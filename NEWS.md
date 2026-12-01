@@ -2,6 +2,18 @@
 
 ## Changes
 
+* `prior = "hyper-g-laplace"` in `bas.lm()` and `newprior = "hyper-g-laplace"` in `update()` are deprecated (with
+`lifecycle::deprecate_soft()`) in favour of `"hyper-g"`, which is exact. The Laplace approximation has errors of about
+0.1 in the log marginal likelihood and up to about 0.035 in the shrinkage for all n. GitHub issue #115
+
+* `prior = "hyper-g-n"` in `bas.lm()` now obtains the marginal likelihood and the posterior mean of the shrinkage factor
+g/(1 + g) by numerical integration over log(g) rather than a Laplace approximation, so results change slightly (by
+about 0.1 in the log marginal likelihoods; marginal inclusion probabilities for UScrime change by less than 0.001).
+GitHub issue #115
+
+* `bas.lm()` and `update()` give an error if `alpha` is not greater than 2 for the hyper-g priors (for which the prior
+is otherwise improper) or not positive for `"JZS"`. GitHub issue #115
+
 * The default prior in `bas.lm()` is now `prior = "JZS"` (Jeffreys-Zellner-Siow), which obtains marginal likelihoods
 and posterior means of the shrinkage factor g/(1 + g) by numerical integration, rather than `prior = "ZS-null"`, which
 uses a Laplace approximation for the same prior. Results with the default prior will change slightly (e.g. marginal
@@ -38,6 +50,21 @@ the BMA fitted values for the data used in fitting, as for `coef()` and `extract
 are from that model. GitHub issue #49
 
 ## Bug Fixes
+
+* Marginal likelihoods and shrinkage for the hyper-g priors in `bas.lm()` (GitHub issue #115):
+  - `"hyper-g"` set the log marginal likelihood to 0 for models with n - d <= `alpha` residual degrees of freedom (d
+  is the rank including the intercept), although the Gauss hypergeometric function is valid there; for
+  `bodyfat[1:14, ]` this was wrong by up to 9.6 on the log scale. When the hypergeometric function overflows (e.g. n =
+  5000 and R2 > 0.25) `"hyper-g"` now uses numerical integration rather than the Laplace approximation.
+  - `"hyper-g-n"` gave shrinkage greater than 1 (up to several thousand) for models with n - d <= 2, and for
+  near-perfect fits (e.g. R2 = 1 - 1e-10) set the log marginal likelihood to 0 with infinite shrinkage.
+  - `"JZS"`, `"hyper-g"` and `"hyper-g-n"` now share one numerical integration over log(g), centred and scaled at
+  the mode, which agrees with `integrate()` to about 1e-9 for n from 5 to 1e6 and R2 up to 1 - 1e-10, and is faster
+  for `"JZS"`. Models with one residual degree of freedom are now integrated rather than given a Bayes factor of 1
+  under `"JZS"`; the null model, models with no residual degrees of freedom and perfect fits have Bayes factor 1 and
+  shrinkage 1 under all three priors.
+  - The help page for `bas.lm()` now gives the hyper-g prior as g/(1 + g) ~ Beta(1, alpha/2 - 1) (Liang et al, 2008),
+  as implemented, rather than Beta(1, alpha/2).
 
 * The numerical integration for `prior = "JZS"` is rewritten (GitHub issue #114). The posterior mean of the shrinkage
 factor g/(1 + g) was integrated over g without rescaling, so that for large n it overflowed and was set to 1 (e.g.

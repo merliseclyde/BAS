@@ -28,7 +28,7 @@ colnames(data) <- c("y", letters[1:p])
 fit1 <- bas.lm(
   formula         = y ~ .,
   data            = data,
-  prior           = "hyper-g-laplace",
+  prior           = "hyper-g",
   alpha           = 3,
   modelprior      = Bernoulli(.2),
   n.models        = NULL,
@@ -43,7 +43,7 @@ fit1 <- bas.lm(
 fit2 <- bas.lm(
   formula         = y ~ .,
   data            = data,
-  prior           = "hyper-g-laplace",
+  prior           = "hyper-g",
   alpha           = 3,
   modelprior      = Bernoulli(c(1,1, rep(.2,5))),
   n.models        = NULL,
@@ -59,7 +59,7 @@ fit2 <- bas.lm(
 fit3 <- bas.lm(
   formula         = y ~ .,
   data            = data,
-  prior           = "hyper-g-laplace",
+  prior           = "hyper-g",
   alpha           = 3,
   modelprior      = Bernoulli(c(1,1, rep(.2,5))),
 #  include.always = ~ a,                               
@@ -83,7 +83,7 @@ hyp = c(1,.5, 1, .5, 1, .5, .5)
 fit4 <- bas.lm(
   formula         = y ~ .,
   data            = data,
-  prior           = "hyper-g-laplace",
+  prior           = "hyper-g",
   alpha           = 3,
   modelprior      = Bernoulli(hyp),
   n.models        = NULL,

@@ -196,10 +196,7 @@ int withprob(double p);
 void olsreg(double *Y, double *Xmat, double *coefficients, double *se, double *mse, int *p, int *n, int *pivot,double *qraux, double *work, double *residuals, double *effects, double *v, double *betaols);
 void gexpectations(int p, int pmodel, int nobs, double R2, double alpha,
 int method, double R2Full, double SSY, double *logmarg, double *shrinkage);
-double LogBF_Hg_null(double r2curr, int n, int d, double alpha, int gpower);
 void posroot(double a, double b, double c, double *root, double *status);
-double lik_null_HG(double g, double R2,int n,int k, double alpha, int gpower);
-double info_null_HG(double g, double R2, int n, int k, double alpha);
 double logBF_gprior(double Rsquare, int n,  int p, double g);
 double logBF_hyperGprior(double R2, int n, int p, double alpha);
 double logBF_hyperGprior_laplace(double R2,  int n, int p, double alpha);
@@ -210,10 +207,12 @@ double logBF_intrinsic_hyperGprior(double Rsquare, double RSquareFull, int n, in
 double logBF_EB(double Rsquare, int n, int p, double alpha);
 double LogBF_ZS_full(double r2full, double r2curr, int n, int ptotal, int d);
 double LogBF_ZS_null(double R2, int n, int d);
-void ZS_logmarg_shrinkage(double R2, int n, int d, double rscale,
-                          double *logmarg, double *shrinkage);
+#define GMIX_JZS 0
+#define GMIX_HYPERG 1
+#define GMIX_HYPERG_N 2
+void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
+                            double *logmarg, double *shrinkage);
 double log1pExp(double x);
-double find_mode_g_JZS(double R2, int n, int d, double *root, double *status);
 double E_ZS_approx_null(double R2, int n, int d);
 void phi1(double *a, double *b, double *c, double *x, double *y, int *div, double *scale, double*phi, 
              int *npara);

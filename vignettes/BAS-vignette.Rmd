@@ -84,7 +84,7 @@ crime.ZS <- bas.lm(y ~ .,
   * "AIC
   * "g-prior"
   * "hyper-g"
-  * "hyper-g-laplace"
+  * "hyper-g-laplace" (deprecated)
   * "hyper-g-n"
   * "JZS"
   * "ZS-null" (deprecated)

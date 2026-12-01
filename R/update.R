@@ -62,6 +62,15 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
       )
     )
   }
+  if (newprior == "hyper-g-laplace") {
+    lifecycle::deprecate_soft(
+      "2.2.0", I('update(newprior = "hyper-g-laplace")'), I('update(newprior = "hyper-g")'),
+      details = paste(
+        "The Laplace approximation used for \"hyper-g-laplace\" can be inaccurate;",
+        "\"hyper-g\" is exact."
+      )
+    )
+  }
   if (is.null(alpha) &&
     (method.num == 0 || method.num == 1 || method.num == 6 || method.num == 8)) {
     stop(paste("Must specify a value of alpha for", newprior))
@@ -71,6 +80,7 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     # as in bas.lm(); previously alpha = 0 was used for "JZS" (GitHub issue #114)
     alpha <- if (newprior %in% c("JZS", "ZS-null")) 1.0 else 0.0
   }
+  .check.alpha(newprior, alpha)
   object$alpha <- alpha
 
   if (newprior == "EB-global") {
@@ -96,4 +106,17 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     object$probne0 <- as.vector(object$postprobs %*% which)
   }
   return(object)
+}
+
+# The hyper-g priors are proper only for alpha > 2, and the JZS prior needs a
+# positive scale (GitHub issue #115)
+.check.alpha <- function(prior, alpha) {
+  if (prior %in% c("hyper-g", "hyper-g-laplace", "hyper-g-n") &&
+      !(is.numeric(alpha) && length(alpha) == 1 && alpha > 2)) {
+    stop(paste0("alpha must be greater than 2 for prior = \"", prior, "\""))
+  }
+  if (prior == "JZS" && !(is.numeric(alpha) && length(alpha) == 1 && alpha > 0)) {
+    stop("alpha must be positive for prior = \"JZS\"")
+  }
+  invisible(NULL)
 }

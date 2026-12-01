@@ -97,15 +97,17 @@ which agrees with the BayesFactor package; "ZS-null" was the default
 prior before BAS 2.2.0.
 \item "ZS-full" (to be deprecated)
 \item "hyper-g", a mixture of g-priors where the prior on
-g/(1+g) is a Beta(1, alpha/2) as in Liang et al (2008).  This
-uses the Cephes library for evaluation of the marginal
-likelihoods and may be numerically unstable for
-large n or R2 close to 1.  Default choice of alpha is 3.
-\item "hyper-g-laplace", Same as above but using a Laplace
-approximation to integrate over the prior on g.
-\item "hyper-g-n", a mixture of g-priors that where
-u = g/n and u ~ Beta(1, alpha/2)  to provide consistency
-when the null model is true.
+g/(1+g) is a Beta(1, alpha/2 - 1) as in Liang et al (2008).  The
+marginal likelihoods and the posterior mean of the shrinkage factor
+g/(1 + g) use the Gauss hypergeometric function 2F1 (from the Cephes
+library), with numerical integration over log(g) when 2F1 overflows
+(large n and R2).  Default choice of alpha is 3.
+\item "hyper-g-laplace" \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Same as "hyper-g" but using a Laplace
+approximation to integrate over the prior on g.  Use "hyper-g" instead.
+\item "hyper-g-n", a mixture of g-priors where
+u = g/n and u/(1 + u) ~ Beta(1, alpha/2 - 1) to provide consistency
+when the null model is true.  The marginal likelihood and the posterior
+mean of g/(1 + g) are obtained by numerical integration over log(g).
 \item "EB-local", use the MLE of g from the marginal likelihood
 within each model
 \item "EB-global" uses an EM algorithm to find a common or

@@ -55,7 +55,10 @@ test_that("shrinkage is less than or equal to 1", {
   expect_equal(0, sum(hald_bas$shrinkage > 1))
   hald_bas <- bas.lm(Y ~ ., prior = "hyper-g-n", modelprior = uniform(), data = Hald)
   expect_equal(0, sum(hald_bas$shrinkage > 1))
-  hald_bas <- bas.lm(Y ~ ., prior = "hyper-g-laplace", modelprior = uniform(), data = Hald)
+  lifecycle::expect_deprecated(
+    hald_bas <- bas.lm(Y ~ ., prior = "hyper-g-laplace",
+                       modelprior = uniform(), data = Hald)
+  )
   expect_equal(0, sum(hald_bas$shrinkage > 1))
   hald_bas <- bas.lm(Y ~ ., prior = "g-prior", modelprior = uniform(), data = Hald)
   expect_equal(0, sum(hald_bas$shrinkage > 1))

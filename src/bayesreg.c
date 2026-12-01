@@ -82,8 +82,14 @@ void gexpectations(int p, int pmodel, int nobs, double R2, double alpha, int met
 
       break;
      case 1:
+      // Gauss hypergeometric function, with numerical integration when it
+      // overflows or is not accurate
       *logmarg = logBF_hyperGprior(R2, nobs, pmodel,alpha);
       *shrinkage = shrinkage_hyperg(R2, nobs, pmodel, alpha);
+      if (!R_FINITE(*logmarg) || !R_FINITE(*shrinkage)) {
+        gmix_logmarg_shrinkage(GMIX_HYPERG, R2, nobs, pmodel, alpha,
+                               logmarg, shrinkage);
+      }
       break;
      case 2:
       *logmarg = logBF_EB(R2, nobs, pmodel,alpha);
@@ -110,14 +116,13 @@ void gexpectations(int p, int pmodel, int nobs, double R2, double alpha, int met
 	*shrinkage = 1.0;
       break;
       case 8:
-	  *logmarg =  LogBF_Hg_null(R2,  nobs, pmodel, alpha, 1);
- 	  if (pmodel > 1) {
-	      *shrinkage = LogBF_Hg_null(R2,  nobs, pmodel+2, alpha, 2);
-	      *shrinkage = exp(*shrinkage - *logmarg); }
+      gmix_logmarg_shrinkage(GMIX_HYPERG_N, R2, nobs, pmodel, alpha,
+                             logmarg, shrinkage);
       break;
     case 9:
       // alpha is rscale as in BayesFactor package
-      ZS_logmarg_shrinkage(R2, nobs, pmodel, alpha, logmarg, shrinkage);
+      gmix_logmarg_shrinkage(GMIX_JZS, R2, nobs, pmodel, alpha,
+                             logmarg, shrinkage);
       break;
   default:
       error("Method must be one of g-prior, hyper-g, laplace (hyper-g), AIC, BIC, ZS-null, or ZS-full\n");
@@ -349,46 +354,43 @@ double shrinkage_EB_local(double R2, int n, int p, double alpha)
 
 extern double hyp2f1(double a, double b, double c, double x);
 
+/* hyper-g prior (Liang et al 2008), with d = p coefficients including the
+   intercept: the Bayes factor relative to the null model is
+     (alpha - 2)/(p - 1 + alpha - 2) 2F1((n - 1)/2, 1; (p - 1 + alpha)/2; R2)
+   and E[g/(1 + g) | Y] is
+     2/(p - 1 + alpha) 2F1((n - 1)/2, 2; (p + 1 + alpha)/2; R2) /
+                       2F1((n - 1)/2, 1; (p - 1 + alpha)/2; R2).
+   These return NA_REAL when 2F1 overflows (hyp2f1() then returns DBL_MAX) or
+   is otherwise not usable, and the caller then uses numerical integration
+   (GitHub issue #115).  Previously the Bayes factor was set to 1 when
+   n - p <= alpha, and the Laplace approximation was used on overflow. */
+
 double shrinkage_hyperg(double R2, int n, int p, double alpha)
-{ double bnum, bden, a, c, Eg, Egplus1, z,s;
- a = ((double) n - 1.0 ) / 2.0;
- bnum = 2.0;
- bden = 1.0;
- c = (double) p  - 1.0 + alpha;
- if ( p == 1 || 2.0*a - c < 0.0) s = 1.0;
- else{
-   z = R2;
-   Eg = hyp2f1(a, bnum, (c + 2.0)/2.0, z);
-   Egplus1 =  hyp2f1(a, bden, c/2.0, z);
-   s = 2.0*(Eg/Egplus1)/c;
-   if (! R_FINITE(s)) s = shrinkage_laplace(R2, n, p, alpha);
- }
- return(s);
+{ double a, c, Eg, Egplus1, s;
+
+  if (p == 1 || p >= n || R2 >= 1.0) return(1.0);
+  a = ((double) n - 1.0 ) / 2.0;
+  c = (double) p  - 1.0 + alpha;
+  Eg = hyp2f1(a, 2.0, (c + 2.0)/2.0, R2);
+  Egplus1 =  hyp2f1(a, 1.0, c/2.0, R2);
+  if (!R_FINITE(Eg) || !R_FINITE(Egplus1) || Eg >= DBL_MAX ||
+      Egplus1 >= DBL_MAX) return(NA_REAL);
+  s = 2.0*(Eg/Egplus1)/c;
+  if (!R_FINITE(s) || s <= 0.0 || s > 1.0) return(NA_REAL);
+  return(s);
 }
 
 
 double logBF_hyperGprior(double R2, int n, int p, double alpha)
-  {  double logmargy,  a, b, c, z1, hf1;
-  /* log Marginal under reference prior for phi & intercept
-     hyperg prior for regression coefficients; alpha > 2
-     log marginal for null model is 0 */
+{ double a, c, hf1;
 
-  a = (double)  (n - 1) /2.0;
-  b = 1.0;
-  c = ((double) p - 1.0  + alpha )/2.0;
-  z1 = R2;
-  logmargy = 0.0;
-  if (a - c > 0) {
-    hf1 = hyp2f1(a, b, c, z1);
-    if (p == 1 || p >= n) logmargy = 0.0;
-    else logmargy = log(hf1)
-	     - log( (double) p - 1.0 + alpha - 2.0) + log(2.0)
-	     + log(alpha/2.0 - 1.0);
-    if (! R_FINITE(logmargy))
-	logmargy = logBF_hyperGprior_laplace(R2, n, p, alpha);
-  }
-    return(logmargy);
-  }
+  if (p == 1 || p >= n || R2 >= 1.0) return(0.0);
+  a = ((double) n - 1.0)/2.0;
+  c = ((double) p - 1.0  + alpha)/2.0;
+  hf1 = hyp2f1(a, 1.0, c, R2);
+  if (!R_FINITE(hf1) || hf1 <= 0.0 || hf1 >= DBL_MAX) return(NA_REAL);
+  return(log(hf1) - log((double) p - 1.0 + alpha - 2.0) + log(alpha - 2.0));
+}
 
 
 double logBF_hyperGprior_laplace(double R2, int n, int p, double alpha)
