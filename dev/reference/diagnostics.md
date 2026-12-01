@@ -72,7 +72,7 @@ data(UScrime)
 UScrime[, -2] <- log(UScrime[, -2])
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC",
   MCMC.iter = 1000

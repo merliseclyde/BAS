@@ -403,6 +403,10 @@ Statistical Association. 103:410-423.  <br></p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &gt; hald.bic = update(hald.gprior,newprior="BIC")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &gt; hald.zs = update(hald.bic, newprior="ZS-null")</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>update(newprior = "ZS-null") was deprecated in BAS 2.2.0.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Please use update(newprior = "JZS") instead.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> The Laplace approximation used for "ZS-null" can be inaccurate; "JZS" uses</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   numerical integration.</span>
 <span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/demo.html" class="external-link">demo</a></span><span class="op">(</span><span class="va">BAS.USCrime</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>

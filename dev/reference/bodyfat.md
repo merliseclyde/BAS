@@ -160,16 +160,16 @@ Inc., Boston.
 ``` r
 
 data(bodyfat)
-bodyfat.bas = bas.lm(Bodyfat ~ Abdomen, data=bodyfat, prior="ZS-null")
+bodyfat.bas = bas.lm(Bodyfat ~ Abdomen, data=bodyfat, prior = "JZS")
 summary(bodyfat.bas)
 #>           P(B != 0 | Y)  model 1      model 2
 #> Intercept             1   1.0000 1.000000e+00
 #> Abdomen               1   1.0000 0.000000e+00
-#> BF                   NA   1.0000 1.039211e-57
+#> BF                   NA   1.0000 4.985549e-58
 #> PostProbs            NA   1.0000 0.000000e+00
 #> R2                   NA   0.6617 0.000000e+00
 #> dim                  NA   2.0000 1.000000e+00
-#> logmarg              NA 131.2089 0.000000e+00
+#> logmarg              NA 131.9434 0.000000e+00
 plot(Bodyfat ~ Abdomen, data=bodyfat, xlab="abdomen circumference (cm)")
 betas = coef(bodyfat.bas)$postmean   # current version has that intercept is ybar
 betas[1] = betas[1] - betas[2]*bodyfat.bas$mean.x

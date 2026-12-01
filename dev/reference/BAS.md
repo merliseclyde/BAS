@@ -370,6 +370,10 @@ demo(BAS.hald)
 #> > hald.bic = update(hald.gprior,newprior="BIC")
 #> 
 #> > hald.zs = update(hald.bic, newprior="ZS-null")
+#> Warning: update(newprior = "ZS-null") was deprecated in BAS 2.2.0.
+#> ℹ Please use update(newprior = "JZS") instead.
+#> ℹ The Laplace approximation used for "ZS-null" can be inaccurate; "JZS" uses
+#>   numerical integration.
 if (FALSE) { # \dontrun{
 demo(BAS.USCrime)
 } # }

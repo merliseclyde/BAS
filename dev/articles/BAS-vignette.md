@@ -70,7 +70,7 @@ the coefficients.
 library(BAS)
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(), initprobs = "eplogp",
   force.heredity = FALSE, pivot = TRUE
 )
@@ -86,19 +86,19 @@ coefficients may be specified using the `prior` argument, and include
 - “AIC
 - “g-prior”
 - “hyper-g”
-- “hyper-g-laplace”
+- “hyper-g-laplace” (deprecated)
 - “hyper-g-n”
 - “JZS”
-- “ZS-null”
+- “ZS-null” (deprecated)
 - “ZS-full”
 - “EB-local”
 - “EB-global”
 
-where the default is the Zellner-Siow prior, ZS-null, where all Bayes
-factors are compared to the null model. The newest prior option, “JZS”,
-also corresponds to the Zellner-Siow prior on the coefficients, but uses
-numerical integration rather than a Laplace approximation to obtain the
-marginal likelihood of models.
+where the default is the Jeffreys-Zellner-Siow prior, “JZS”, with the
+Zellner-Siow Cauchy prior on the coefficients and Bayes factors that are
+compared to the null model, which are obtained by numerical integration.
+The “ZS-null” option, the default before version 2.2.0, uses a Laplace
+approximation for the same prior and is deprecated.
 
 By default, `BAS` will try to enumerate all models if $`p < 19`$ using
 the default `method="BAS"`. The prior distribution over the models is a
@@ -173,17 +173,17 @@ crime.ZS
 
     ## 
     ## Call:
-    ## bas.lm(formula = y ~ ., data = UScrime, prior = "ZS-null", modelprior = uniform(), 
+    ## bas.lm(formula = y ~ ., data = UScrime, prior = "JZS", modelprior = uniform(), 
     ##     initprobs = "eplogp", force.heredity = FALSE, pivot = TRUE)
     ## 
     ## 
     ##  Marginal Posterior Inclusion Probabilities: 
     ## Intercept          M         So         Ed        Po1        Po2         LF  
-    ##    1.0000     0.8536     0.2737     0.9747     0.6652     0.4490     0.2022  
+    ##    1.0000     0.8498     0.2704     0.9735     0.6643     0.4477     0.1988  
     ##       M.F        Pop         NW         U1         U2        GDP       Ineq  
-    ##    0.2050     0.3696     0.6944     0.2526     0.6149     0.3601     0.9965  
+    ##    0.2016     0.3653     0.6882     0.2485     0.6089     0.3546     0.9964  
     ##      Prob       Time  
-    ##    0.8992     0.3718
+    ##    0.8955     0.3657
 
 returns a summary of the marginal inclusion probabilities, while the
 `summary` function provides
@@ -194,28 +194,28 @@ options(width = 80)
 summary(crime.ZS)
 ```
 
-    ##           P(B != 0 | Y)  model 1    model 2    model 3   model 4    model 5
-    ## Intercept     1.0000000  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## M             0.8535720  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## So            0.2737083  0.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## Ed            0.9746605  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## Po1           0.6651553  1.00000  1.0000000  0.0000000  1.000000  1.0000000
-    ## Po2           0.4490097  0.00000  0.0000000  1.0000000  0.000000  0.0000000
-    ## LF            0.2022374  0.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## M.F           0.2049659  0.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## Pop           0.3696150  0.00000  0.0000000  0.0000000  1.000000  0.0000000
-    ## NW            0.6944069  1.00000  1.0000000  1.0000000  1.000000  0.0000000
-    ## U1            0.2525834  0.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## U2            0.6149388  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## GDP           0.3601179  0.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## Ineq          0.9965359  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## Prob          0.8991841  1.00000  1.0000000  1.0000000  1.000000  1.0000000
-    ## Time          0.3717976  1.00000  0.0000000  0.0000000  0.000000  0.0000000
-    ## BF                   NA  1.00000  0.9416178  0.6369712  0.594453  0.5301269
-    ## PostProbs            NA  0.01820  0.0172000  0.0116000  0.010800  0.0097000
-    ## R2                   NA  0.84200  0.8265000  0.8229000  0.837500  0.8046000
-    ## dim                  NA  9.00000  8.0000000  8.0000000  9.000000  7.0000000
-    ## logmarg              NA 23.65111 23.5909572 23.2000822 23.130999 23.0164741
+    ##           P(B != 0 | Y)  model 1    model 2    model 3    model 4   model 5
+    ## Intercept     1.0000000  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## M             0.8497938  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## So            0.2703865  0.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## Ed            0.9734987  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## Po1           0.6642506  1.00000  1.0000000  0.0000000  1.0000000  1.000000
+    ## Po2           0.4477211  0.00000  0.0000000  1.0000000  0.0000000  0.000000
+    ## LF            0.1987747  0.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## M.F           0.2015977  0.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## Pop           0.3653004  0.00000  0.0000000  0.0000000  1.0000000  0.000000
+    ## NW            0.6881824  1.00000  1.0000000  1.0000000  1.0000000  0.000000
+    ## U1            0.2484557  0.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## U2            0.6088983  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## GDP           0.3545607  0.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## Ineq          0.9964071  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## Prob          0.8955326  1.00000  1.0000000  1.0000000  1.0000000  1.000000
+    ## Time          0.3657243  1.00000  0.0000000  0.0000000  0.0000000  0.000000
+    ## BF                   NA  1.00000  0.9643544  0.6523547  0.5944565  0.559408
+    ## PostProbs            NA  0.01820  0.0176000  0.0119000  0.0108000  0.010200
+    ## R2                   NA  0.84200  0.8265000  0.8229000  0.8375000  0.804600
+    ## dim                  NA  9.00000  8.0000000  8.0000000  9.0000000  7.000000
+    ## logmarg              NA 23.86818 23.8318875 23.4410171 23.3480762 23.287308
 
 a list of the top 5 models (in terms of posterior probability) with the
 zero-one indicators for variable inclusion. The other columns in the
@@ -302,22 +302,22 @@ confint(coef.ZS)
 ```
 
     ##                    2.5%       97.5%        beta
-    ## Intercept  6.668096e+00 6.782209978  6.72493620
-    ## M          0.000000e+00 2.173138155  1.14359433
-    ## So        -5.353615e-02 0.318151668  0.03547522
-    ## Ed         6.029075e-01 3.176560347  1.85848834
-    ## Po1       -7.881571e-05 1.437797963  0.60067372
-    ## Po2       -1.677731e-01 1.442588798  0.31841766
-    ## LF        -4.512993e-01 1.037608387  0.05933737
-    ## M.F       -2.150583e+00 2.021712018 -0.02702786
-    ## Pop       -1.262432e-01 0.005309526 -0.02248283
-    ## NW         0.000000e+00 0.167888184  0.06668437
-    ## U1        -5.082189e-01 0.380279556 -0.02456854
-    ## U2        -1.033366e-02 0.658859781  0.20702927
-    ## GDP       -6.047671e-02 1.182542694  0.20625063
-    ## Ineq       6.758599e-01 2.103474251  1.39012647
-    ## Prob      -4.122466e-01 0.000000000 -0.21536203
-    ## Time      -5.280890e-01 0.055415810 -0.08433479
+    ## Intercept  6.669257e+00 6.783640017  6.72493620
+    ## M          0.000000e+00 2.191277841  1.13858898
+    ## So        -5.750669e-02 0.315613770  0.03520844
+    ## Ed         6.274099e-01 3.206303355  1.85357934
+    ## Po1       -3.300421e-03 1.413077905  0.60192445
+    ## Po2       -2.085705e-01 1.454885741  0.32019118
+    ## LF        -5.285222e-01 1.036225027  0.05825902
+    ## M.F       -1.953938e+00 2.151366227 -0.02158228
+    ## Pop       -1.228619e-01 0.006997094 -0.02225960
+    ## NW        -2.408427e-06 0.164972032  0.06607314
+    ## U1        -5.320767e-01 0.363432512 -0.02368273
+    ## U2         0.000000e+00 0.663754735  0.20472599
+    ## GDP       -5.633397e-02 1.159471829  0.20322019
+    ## Ineq       6.693780e-01 2.122080604  1.39068095
+    ## Prob      -4.103075e-01 0.000000000 -0.21400173
+    ## Time      -5.019732e-01 0.052417472 -0.08268477
     ## attr(,"Probability")
     ## [1] 0.95
     ## attr(,"class")
@@ -537,7 +537,7 @@ system.time(
   for (i in 1:10) {
     crime.ZS <- bas.lm(y ~ .,
       data = UScrime,
-      prior = "ZS-null", method = "BAS",
+      prior = "JZS", method = "BAS",
       modelprior = uniform(), initprobs = "eplogp"
     )
   }
@@ -545,7 +545,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  12.336   0.030   3.263
+    ##  42.536   0.024  10.796
 
 ``` r
 
@@ -553,7 +553,7 @@ system.time(
   for (i in 1:10) {
     crime.ZS <- bas.lm(y ~ .,
       data = UScrime,
-      prior = "ZS-null", method = "deterministic",
+      prior = "JZS", method = "deterministic",
       modelprior = uniform(), initprobs = "eplogp"
     )
   }
@@ -561,7 +561,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  10.518   0.000   2.649
+    ##  41.991   0.009  10.572
 
 which is faster for enumeration than the default method=“BAS”.
 
@@ -580,7 +580,7 @@ Ghosh 2011).
 
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC"
 )
@@ -629,13 +629,48 @@ model probabilities.
 
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC", MCMC.iterations = 10^6
 )
 
 diagnostics(crime.ZS, type="model", pch=16)
 ```
+
+### Starting values: the initial model
+
+The argument `initial_model` (previously called `bestmodel`) gives the
+model used to start sampling, as a 0/1 vector with one entry for each
+column of the design matrix, with the intercept first and the remaining
+columns in the order of `object$namesx`. By default sampling starts with
+the null model (the intercept and any variables in `include.always`).
+With `method = "MCMC"` the initial model is the starting state of the
+Markov chain, so a longer run may be restarted at the highest
+probability model found so far:
+
+``` r
+
+crime.hpm <- as.numeric(0:(crime.ZS$n.vars - 1) %in%
+                          crime.ZS$which[[which.max(crime.ZS$postprobs)]])
+crime.ZS2 <- bas.lm(y ~ .,
+  data = UScrime,
+  prior = "JZS",
+  modelprior = uniform(),
+  method = "MCMC", MCMC.iterations = 10^6,
+  initial_model = crime.hpm
+)
+```
+
+With `method = "BAS"` the initial model is the first model sampled, so
+`n.models = 1` with `initial_model` fits a single model (the MCMC
+methods also fit just the initial model when `n.models = 1`);
+[`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md)
+uses this to fit a single model such as the median probability model
+with the same prior distributions as a fitted object. The initial model
+is never used with `method = "deterministic"`, which enumerates models
+in order of their probability under `initprobs`, so that its first model
+includes the variables with `initprobs` greater than 0.5; a warning is
+given if `initial_model` is supplied with that method.
 
 ## Outliers
 
@@ -656,7 +691,7 @@ stackloss <- cbind(stackloss, diag(nrow(stackloss)))
 stack.bas <- bas.lm(stack.loss ~ .,
   data = stackloss,
   method = "MCMC", initprobs = "marg-eplogp",
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = tr.poisson(4, 10),
   MCMC.iterations = 200000
 )
@@ -679,35 +714,35 @@ knitr::kable(as.data.frame(summary(stack.bas)))
 |            | P(B != 0 \| Y) |  model 1 |    model 2 |    model 3 |    model 4 |    model 5 |
 |:-----------|---------------:|---------:|-----------:|-----------:|-----------:|-----------:|
 | Intercept  |      1.0000000 |  1.00000 |  1.0000000 |  1.0000000 |  1.0000000 |  1.0000000 |
-| Air.Flow   |      0.9993321 |  1.00000 |  1.0000000 |  1.0000000 |  1.0000000 |  1.0000000 |
-| Water.Temp |      0.1835165 |  0.00000 |  0.0000000 |  0.0000000 |  1.0000000 |  1.0000000 |
-| Acid.Conc. |      0.0328424 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `1`        |      0.1308162 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `2`        |      0.0409421 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `3`        |      0.1385022 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `4`        |      0.7329944 |  1.00000 |  0.0000000 |  1.0000000 |  1.0000000 |  0.0000000 |
-| `5`        |      0.0258592 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `6`        |      0.0303302 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `7`        |      0.0232224 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `8`        |      0.0221508 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `9`        |      0.0231975 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `10`       |      0.0248872 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `11`       |      0.0253059 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `12`       |      0.0309084 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `13`       |      0.1109084 |  0.00000 |  0.0000000 |  1.0000000 |  0.0000000 |  0.0000000 |
-| `14`       |      0.0510505 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `15`       |      0.0286953 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `16`       |      0.0225296 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `17`       |      0.0271352 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `18`       |      0.0266069 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `19`       |      0.0369047 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `20`       |      0.0299364 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
-| `21`       |      0.9496075 |  1.00000 |  1.0000000 |  1.0000000 |  1.0000000 |  1.0000000 |
-| BF         |             NA |  1.00000 |  0.0602494 |  0.6618415 |  0.5920479 |  0.0883152 |
-| PostProbs  |             NA |  0.28160 |  0.0963000 |  0.0368000 |  0.0311000 |  0.0228000 |
+| Air.Flow   |      0.9991826 |  1.00000 |  1.0000000 |  1.0000000 |  1.0000000 |  1.0000000 |
+| Water.Temp |      0.1764636 |  0.00000 |  0.0000000 |  0.0000000 |  1.0000000 |  1.0000000 |
+| Acid.Conc. |      0.0307240 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `1`        |      0.1188237 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `2`        |      0.0405632 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `3`        |      0.1246006 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `4`        |      0.7111377 |  1.00000 |  0.0000000 |  1.0000000 |  1.0000000 |  0.0000000 |
+| `5`        |      0.0247626 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `6`        |      0.0303801 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `7`        |      0.0216424 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `8`        |      0.0209047 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `9`        |      0.0227340 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `10`       |      0.0227240 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `11`       |      0.0236162 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `12`       |      0.0294480 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `13`       |      0.1056947 |  0.00000 |  0.0000000 |  1.0000000 |  0.0000000 |  0.0000000 |
+| `14`       |      0.0483539 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `15`       |      0.0266218 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `16`       |      0.0203913 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `17`       |      0.0256947 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `18`       |      0.0243938 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `19`       |      0.0352399 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `20`       |      0.0284012 |  0.00000 |  0.0000000 |  0.0000000 |  0.0000000 |  0.0000000 |
+| `21`       |      0.9418168 |  1.00000 |  1.0000000 |  1.0000000 |  1.0000000 |  1.0000000 |
+| BF         |             NA |  1.00000 |  0.0672628 |  0.6158507 |  0.5509074 |  0.0883178 |
+| PostProbs  |             NA |  0.28630 |  0.1103000 |  0.0363000 |  0.0284000 |  0.0261000 |
 | R2         |             NA |  0.96050 |  0.9271000 |  0.9691000 |  0.9687000 |  0.9466000 |
 | dim        |             NA |  4.00000 |  3.0000000 |  5.0000000 |  5.0000000 |  4.0000000 |
-| logmarg    |             NA | 21.72447 | 18.9152111 | 21.3117438 | 21.2003052 | 19.2976304 |
+| logmarg    |             NA | 22.16122 | 19.4620694 | 21.6764668 | 21.5650290 | 19.7344034 |
 
 ## Factors and Hierarchical Heredity
 

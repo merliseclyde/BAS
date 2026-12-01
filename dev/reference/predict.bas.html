@@ -215,7 +215,7 @@ probability models.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"model")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"best")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"estimator")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "BPM"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -295,7 +295,7 @@ probability models.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $best</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $bestmodel</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1 2 4</span>
@@ -316,19 +316,19 @@ probability models.</p>
 <span class="r-in"><span><span class="va">hald.bma</span> <span class="op">=</span> <span class="fu">predict</span><span class="op">(</span><span class="va">hald.gprior</span>, top<span class="op">=</span><span class="fl">5</span>, se.fit<span class="op">=</span><span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">hald.bma</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            2.5%     97.5%      pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [1,]  68.22794  91.82282  79.74246</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [2,]  63.33683  85.28303  74.50010</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [3,]  94.04992 115.86613 105.29268</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [4,]  78.53465 100.44600  89.88693</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [5,]  85.00631 106.64936  95.57177</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [6,]  94.33731 115.20582 104.56409</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [7,]  92.08380 115.04710 103.40145</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [8,]  65.78737  88.62112  77.13668</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  [9,]  81.14907 102.81294  91.99731</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [10,] 102.54013 127.75140 114.21325</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [11,]  70.91656  93.38635  82.78446</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [12,] 100.66034 121.97530 111.00723</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [13,]  99.28079 121.85761 110.40160</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1,]  67.71646  91.11552  79.74246</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [2,]  63.37228  85.76170  74.50010</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [3,]  94.57716 116.39770 105.29268</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [4,]  78.61249 100.18277  89.88693</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [5,]  84.83899 106.73088  95.57177</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [6,]  93.94770 115.08565 104.56409</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [7,]  92.37956 115.21863 103.40145</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [8,]  66.15187  88.77869  77.13668</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [9,]  81.09798 103.04475  91.99731</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [10,] 101.89644 126.68272 114.21325</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [11,]  71.42963  94.04559  82.78446</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [12,] 100.49496 122.03818 111.00723</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [13,]  99.37049 121.83291 110.40160</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>

@@ -2,6 +2,82 @@
 
 ## BAS (development version)
 
+### Changes
+
+- `prior = "hyper-g-laplace"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and `newprior = "hyper-g-laplace"` in
+  [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+  are deprecated (with
+  [`lifecycle::deprecate_soft()`](https://lifecycle.r-lib.org/reference/deprecate_soft.html))
+  in favour of `"hyper-g"`, which is exact. The Laplace approximation
+  has errors of about 0.1 in the log marginal likelihood and up to about
+  0.035 in the shrinkage for all n. GitHub issue
+  [\#115](https://github.com/merliseclyde/BAS/issues/115)
+
+- `prior = "hyper-g-n"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  now obtains the marginal likelihood and the posterior mean of the
+  shrinkage factor g/(1 + g) by numerical integration over log(g) rather
+  than a Laplace approximation, so results change slightly (by about 0.1
+  in the log marginal likelihoods; marginal inclusion probabilities for
+  UScrime change by less than 0.001). GitHub issue
+  [\#115](https://github.com/merliseclyde/BAS/issues/115)
+
+- [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+  give an error if `alpha` is not greater than 2 for the hyper-g priors
+  (for which the prior is otherwise improper) or not positive for
+  `"JZS"`. GitHub issue
+  [\#115](https://github.com/merliseclyde/BAS/issues/115)
+
+- The default prior in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  is now `prior = "JZS"` (Jeffreys-Zellner-Siow), which obtains marginal
+  likelihoods and posterior means of the shrinkage factor g/(1 + g) by
+  numerical integration, rather than `prior = "ZS-null"`, which uses a
+  Laplace approximation for the same prior. Results with the default
+  prior will change slightly (e.g. marginal inclusion probabilities for
+  the Hald and UScrime examples change by up to about 0.02); use
+  `prior = "ZS-null"` for the old results. `prior = "ZS-null"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and `newprior = "ZS-null"` in
+  [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+  are deprecated (with
+  [`lifecycle::deprecate_soft()`](https://lifecycle.r-lib.org/reference/deprecate_soft.html)),
+  and examples, the vignette and tests now use `"JZS"`. GitHub issue
+  [\#114](https://github.com/merliseclyde/BAS/issues/114)
+
+- The argument `bestmodel` of
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  is renamed `initial_model`, as it is the model used to start sampling
+  (and to fit a single model with `n.models = 1`) rather than a “best”
+  model. `bestmodel` still works but is deprecated (with
+  [`lifecycle::deprecate_soft()`](https://lifecycle.r-lib.org/reference/deprecate_soft.html),
+  which warns once per session when `bestmodel` is used directly, but
+  not when it is used by another package, such as JASP); giving both is
+  an error. BAS now imports the lifecycle package. The help pages and
+  vignette describe how the initial model is used, with examples of
+  restarting MCMC at the highest probability model and fitting a single
+  model. GitHub issue
+  [\#42](https://github.com/merliseclyde/BAS/issues/42)
+
+- `method = "deterministic"` never uses `initial_model`, as it
+  enumerates models in order of their probability under `initprobs`; a
+  warning is now given if `initial_model` (or `bestmodel`) is supplied.
+  Variables with `initprobs` of exactly 0.5 now start out of the model
+  rather than in it, so that with `n.models = 1` the deterministic
+  sampler returns the model with the variables whose `initprobs` are
+  greater than 0.5 (the same rule as the median probability model)
+  rather than the full model (e.g. the null model for the default
+  `initprobs = "Uniform"`). This changes which models are returned only
+  when `n.models` is less than the number of models and some `initprobs`
+  are 0.5. GitHub issue
+  [\#42](https://github.com/merliseclyde/BAS/issues/42)
+
 ### New Features
 
 - [`extract_model()`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md)
@@ -31,6 +107,151 @@
   [\#49](https://github.com/merliseclyde/BAS/issues/49)
 
 ### Bug Fixes
+
+- Marginal likelihoods and shrinkage for the hyper-g priors in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  (GitHub issue
+  [\#115](https://github.com/merliseclyde/BAS/issues/115)):
+
+  - `"hyper-g"` set the log marginal likelihood to 0 for models with n -
+    d \<= `alpha` residual degrees of freedom (d is the rank including
+    the intercept), although the Gauss hypergeometric function is valid
+    there; for `bodyfat[1:14, ]` this was wrong by up to 9.6 on the log
+    scale. When the hypergeometric function overflows (e.g. n = 5000 and
+    R2 \> 0.25) `"hyper-g"` now uses numerical integration rather than
+    the Laplace approximation.
+  - `"hyper-g-n"` gave shrinkage greater than 1 (up to several thousand)
+    for models with n - d \<= 2, and for near-perfect fits (e.g. R2 =
+    1 - 1e-10) set the log marginal likelihood to 0 with infinite
+    shrinkage.
+  - `"JZS"`, `"hyper-g"` and `"hyper-g-n"` now share one numerical
+    integration over log(g), centred and scaled at the mode, which
+    agrees with [`integrate()`](https://rdrr.io/r/stats/integrate.html)
+    to about 1e-9 for n from 5 to 1e6 and R2 up to 1 - 1e-10, and is
+    faster for `"JZS"`. Models with one residual degree of freedom are
+    now integrated rather than given a Bayes factor of 1 under `"JZS"`.
+  - Saturated models (rank n, when p \>= n) fit the data exactly and
+    their likelihood does not depend on g, so their Bayes factor is 1
+    and their shrinkage is now the prior mean of g/(1 + g) (2/alpha for
+    `"hyper-g"`; by numerical integration for `"JZS"` and `"hyper-g-n"`)
+    rather than 1 (or 2/(2 + alpha) for `"hyper-g-laplace"`).
+  - Perfect fits with residual degrees of freedom (R2 = 1 with rank less
+    than n) have infinite Bayes factors under these priors (this is how
+    they resolve the information paradox), but were given a Bayes factor
+    of 1. R2 is now capped at 1 - `.Machine$double.eps`, so that exact
+    fits (for which 1 - R2 is rounding error) have very large Bayes
+    factors and dominate the posterior, and
+    [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+    and
+    [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+    give a warning, detecting exact fits with a tolerance for rounding
+    error that scales with the mean of the response relative to its
+    standard deviation. Values of R2 slightly greater than 1 from
+    rounding error are set to 1 rather than giving `NA`.
+  - The help page for
+    [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+    has a new section, “Saturated models, perfect fits and p \> n”, on
+    these cases, the rank restriction suggested by Liang et al (2008),
+    which is not needed for the Bayes factors or shrinkage to be finite,
+    and when truncated priors on the model space such as
+    [`tr.beta.binomial()`](http://merliseclyde.github.io/BAS/dev/reference/tr.beta.binomial.md)
+    are useful.
+  - A regression test reproduces the marginal inclusion probabilities
+    for the US crime data in Table 2 of Liang et al
+
+  2008. to within 0.01 (the paper reports two decimal places).
+
+  - The help page for
+    [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+    now gives the hyper-g prior as g/(1 + g) ~ Beta(1, alpha/2 - 1)
+    (Liang et al, 2008), as implemented, rather than Beta(1, alpha/2).
+
+- The numerical integration for `prior = "JZS"` is rewritten (GitHub
+  issue [\#114](https://github.com/merliseclyde/BAS/issues/114)). The
+  posterior mean of the shrinkage factor g/(1 + g) was integrated over g
+  without rescaling, so that for large n it overflowed and was set to 1
+  (e.g. for n = 20000), it was `NaN` for some models when n \< p, and
+  for saturated models it was not 1. The log marginal likelihood and the
+  shrinkage are now obtained together by integrating over log(g), scaled
+  at the mode, which also makes `"JZS"` faster (up to about twice as
+  fast; it is still about 10 times slower than the `"ZS-null"`
+  approximation).
+
+- `update(object, newprior = "JZS")` without `alpha` used `alpha = 0`
+  rather than the default `alpha = 1` used by
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md),
+  giving marginal likelihoods of `-Inf`.
+  [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+  also returned `probne0` as a one-column matrix rather than a vector as
+  in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md).
+  GitHub issue [\#114](https://github.com/merliseclyde/BAS/issues/114)
+
+- The `lifecycle` badge for the deprecated `bestmodel` argument now
+  renders in the help pages for
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md).
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  with `family = Gamma(link = "log")` used the Poisson information
+  `weights * mu` for the linear predictor instead of the Gamma
+  information `weights / dispersion`, and its log-likelihood used
+  `1/(mu * dispersion)` as the scale of the Gamma distribution instead
+  of `mu * dispersion` (the third argument of
+  [`dgamma()`](https://rdrr.io/r/stats/GammaDist.html) in R’s C API is
+  the scale). Both enter the marginal likelihoods, so posterior
+  probabilities for Gamma models were incorrect; the coefficients and
+  standard errors were not affected. The dispersion is estimated by
+  `deviance / sum(weights)`, as in the `aic` function of
+  [`Gamma()`](https://rdrr.io/r/stats/family.html). GitHub issue
+  [\#113](https://github.com/merliseclyde/BAS/issues/113)
+
+- In
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  the null model, used for `R2` and for `loglik_null` (used by
+  [`testBF.prior()`](http://merliseclyde.github.io/BAS/dev/reference/testBF.prior.md)),
+  is now fit with the prior weights. Previously the weights were
+  omitted, so that `R2` compared a weighted deviance with an unweighted
+  null deviance. `loglik_null` is now the log-likelihood of the null
+  model on the same scale as the log-likelihoods of the other models;
+  previously it was `-0.5` times the null deviance, which is the
+  log-likelihood only for a binary response, so that
+  [`testBF.prior()`](http://merliseclyde.github.io/BAS/dev/reference/testBF.prior.md)
+  was incorrect for Poisson responses and binomial responses with more
+  than one trial. The null model also no longer evaluates `family` from
+  the call, which failed when `family` was a variable inside a function.
+  GitHub issue [\#112](https://github.com/merliseclyde/BAS/issues/112)
+
+- Observations with zero weight are now dropped for fitting in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md),
+  so that the residual degrees of freedom and the sample size used by
+  priors that depend on n (e.g. BIC, `g = n`,
+  [`robust()`](http://merliseclyde.github.io/BAS/dev/reference/robust.md)
+  and
+  [`hyper.g.n()`](http://merliseclyde.github.io/BAS/dev/reference/hyper.g.n.md))
+  count only the observations with positive weights, as in
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and
+  [`glm()`](https://rdrr.io/r/stats/glm.html). Previously they were
+  counted, giving standard errors, marginal likelihoods and posterior
+  probabilities that differed from fitting only the observations with
+  positive weights. All observations are still kept in the object, so
+  fitted values are available for every observation. Negative or missing
+  weights are now an error. GitHub issue
+  [\#111](https://github.com/merliseclyde/BAS/issues/111)
+
+- [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  with `importance.sampling = TRUE` dropped models for methods other
+  than `"AMCMC"`, as models with a sampling probability of zero were
+  removed after sampling: `method = "BAS"` dropped the initial model
+  (one model fewer than requested, and none with `n.models = 1`) and
+  `method = "MCMC"` dropped every model. Importance sampling is only
+  implemented for `method = "AMCMC"`, so for other methods
+  `importance.sampling = TRUE` is now ignored with a warning and the
+  results are the same as without it. GitHub issue
+  [\#110](https://github.com/merliseclyde/BAS/issues/110)
 
 - [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
   with `estimator = "BPM"` now returns the coefficients of the best

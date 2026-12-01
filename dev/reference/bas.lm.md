@@ -13,14 +13,15 @@ bas.lm(
   contrasts = NULL,
   na.action = "na.omit",
   n.models = NULL,
-  prior = "ZS-null",
+  prior = "JZS",
   alpha = NULL,
   modelprior = beta.binomial(1, 1),
   initprobs = "Uniform",
   include.always = ~1,
   method = "BAS",
   update = NULL,
-  bestmodel = NULL,
+  bestmodel = deprecated(),
+  initial_model = NULL,
   prob.local = 0,
   prob.rw = 0.5,
   burnin.iterations = NULL,
@@ -64,6 +65,9 @@ bas.lm(
   an optional vector of weights to be used in the fitting process.
   Should be NULL or a numeric vector. If non-NULL, Bayes estimates are
   obtained assuming that \\Y_i \sim N(x^T_i\beta, \sigma^2/w_i)\\.
+  Weights must be non-negative; observations with zero weight are not
+  used in fitting (so they do not count in the sample size or degrees of
+  freedom), as in `lm`, but are kept in the object for fitted values.
 
 - contrasts:
 
@@ -102,31 +106,37 @@ bas.lm(
   - "g-prior", Zellner's g prior where \`g\` is specified using the
     argument \`alpha\`
 
-  - "JZS" Jeffreys-Zellner-Siow prior which uses the Jeffreys prior on
-    sigma and the Zellner-Siow Cauchy prior on the coefficients. The
-    optional parameter \`alpha\` can be used to control the squared
-    scale of the prior, where the default is alpha=1. Setting \`alpha\`
-    is equal to rscale^2 in the BayesFactor package of Morey. This uses
-    QUADMATH for numerical integration of g.
+  - "JZS" (the default) Jeffreys-Zellner-Siow prior which uses the
+    Jeffreys prior on sigma and the Zellner-Siow Cauchy prior on the
+    coefficients. The optional parameter \`alpha\` can be used to
+    control the squared scale of the prior, where the default is
+    alpha=1. Setting \`alpha\` is equal to rscale^2 in the BayesFactor
+    package of Morey. The marginal likelihood and the posterior mean of
+    the shrinkage factor g/(1 + g) are obtained by numerical integration
+    over log(g).
 
-  - "ZS-null", a Laplace approximation to the 'JZS' prior for
-    integration of g. alpha = 1 only. We recommend using 'JZS' for
-    accuracy and compatibility with the BayesFactor package, although it
-    is slower.
+  - "ZS-null" **\[deprecated\]** a Laplace approximation to the 'JZS'
+    prior for integration of g, with alpha = 1 only. Use 'JZS' instead,
+    which agrees with the BayesFactor package; "ZS-null" was the default
+    prior before BAS 2.2.0.
 
   - "ZS-full" (to be deprecated)
 
   - "hyper-g", a mixture of g-priors where the prior on g/(1+g) is a
-    Beta(1, alpha/2) as in Liang et al (2008). This uses the Cephes
-    library for evaluation of the marginal likelihoods and may be
-    numerically unstable for large n or R2 close to 1. Default choice of
-    alpha is 3.
+    Beta(1, alpha/2 - 1) as in Liang et al (2008). The marginal
+    likelihoods and the posterior mean of the shrinkage factor g/(1 + g)
+    use the Gauss hypergeometric function 2F1 (from the Cephes library),
+    with numerical integration over log(g) when 2F1 overflows (large n
+    and R2). Default choice of alpha is 3.
 
-  - "hyper-g-laplace", Same as above but using a Laplace approximation
-    to integrate over the prior on g.
+  - "hyper-g-laplace" **\[deprecated\]** Same as "hyper-g" but using a
+    Laplace approximation to integrate over the prior on g. Use
+    "hyper-g" instead.
 
-  - "hyper-g-n", a mixture of g-priors that where u = g/n and u ~
-    Beta(1, alpha/2) to provide consistency when the null model is true.
+  - "hyper-g-n", a mixture of g-priors where u = g/n and u/(1 + u) ~
+    Beta(1, alpha/2 - 1) to provide consistency when the null model is
+    true. The marginal likelihood and the posterior mean of g/(1 + g)
+    are obtained by numerical integration over log(g).
 
   - "EB-local", use the MLE of g from the marginal likelihood within
     each model
@@ -141,11 +151,13 @@ bas.lm(
   optional hyperparameter in g-prior or hyper g-prior. For Zellner's
   g-prior, alpha = g, for the Liang et al hyper-g or hyper-g-n method,
   recommended choice is alpha are between (2 \< alpha \< 4), with alpha
-  = 3 the default. For the Zellner-Siow prior alpha = 1 by default, but
-  can be used to modify the rate parameter in the gamma prior on g,
-  \$\$1/g \sim G(1/2, n\*\alpha/2)\$\$ so that \$\$\beta \sim C(0,
-  \sigma^2 \alpha (X'X/n)^{-1})\$\$. If alpha = NULL, then the following
-  defaults are used currently:
+  = 3 the default; 2 \< alpha \<= 3 resolves the information paradox for
+  all models with residual degrees of freedom (see the section below).
+  For the Zellner-Siow prior alpha = 1 by default, but can be used to
+  modify the rate parameter in the gamma prior on g, \$\$1/g \sim G(1/2,
+  n\*\alpha/2)\$\$ so that \$\$\beta \sim C(0, \sigma^2 \alpha
+  (X'X/n)^{-1})\$\$. If alpha = NULL, then the following defaults are
+  used currently:
 
   - "g-prior" = n,
 
@@ -264,8 +276,29 @@ bas.lm(
 
 - bestmodel:
 
-  optional binary vector representing a model to initialize the
-  sampling. If NULL sampling starts with the null model
+  **\[deprecated\]** Use `initial_model` instead; `bestmodel` is the old
+  name of that argument.
+
+- initial_model:
+
+  optional binary (0/1) vector giving the model used to start sampling,
+  with one entry for each column of the design matrix (the intercept
+  first, in the order of `object$namesx`). If NULL, sampling starts with
+  the null model (the intercept and any variables in `include.always`);
+  variables in `include.always` are always added. With `method = "BAS"`
+  the initial model is the first model sampled, so with `n.models = 1`
+  `method = "BAS"` fits just that model. With the MCMC methods it is the
+  starting state of the Markov chain, e.g. to restart sampling at the
+  highest probability model from an earlier run. With `n.models = 1` the
+  MCMC methods fit just the initial model using `method = "BAS"`). It is
+  never used with `method = "deterministic"`, which enumerates models in
+  order of their probability under `initprobs`: the first model includes
+  the variables with `initprobs` greater than 0.5, and a warning is
+  given if `initial_model` is supplied. With `force.heredity = TRUE` an
+  initial model that violates the heredity constraints is replaced by
+  the null model. See
+  [`extract_model`](http://merliseclyde.github.io/BAS/dev/reference/extract_model.md)
+  to fit a single model such as the median probability model.
 
 - prob.local:
 
@@ -323,7 +356,8 @@ bas.lm(
 
   whether to use importance sampling or an independent
   Metropolis-Hastings algorithm with sampling method="AMCMC" (see
-  above).
+  above). Importance sampling is only implemented for method="AMCMC";
+  for other methods it is ignored with a warning.
 
 - FPS:
 
@@ -549,6 +583,54 @@ The priors on coefficients include Zellner's g-prior, the Hyper-g prior
 and global) g-priors. AIC and BIC are also included, while a range of
 priors on the model space are available.
 
+## Saturated models, perfect fits and p \> n
+
+For the mixtures of g-priors (`"JZS"`, `"hyper-g"` and `"hyper-g-n"`),
+let d be the rank of a model including the intercept.
+
+- If \\R^2 \< 1\\ and d \< n, the Bayes factor and the posterior mean of
+  the shrinkage factor g/(1 + g) are finite and the posterior
+  distribution is proper for every rank (for the hyper-g priors this
+  needs only alpha \> 2). Liang et al (2008, Section 7) suggest placing
+  zero prior probability on models of rank greater than or equal to n -
+  3 - alpha (hyper-g) or n - 2 (Zellner-Siow); this is not needed for
+  the Bayes factors or E\[g/(1 + g)\] to be finite, although moments of
+  g itself, such as E\[g\], may not exist.
+
+- A saturated model (d = n, possible only when p \>= n) fits the data
+  exactly, and its likelihood does not depend on g, so the posterior
+  distribution of g is its prior. Its Bayes factor (relative to the null
+  model) is 1 and its shrinkage is the prior mean of g/(1 + g): 2/alpha
+  for `"hyper-g"`, and obtained by numerical integration for `"JZS"` and
+  `"hyper-g-n"`.
+
+- A model that fits the data exactly but has residual degrees of freedom
+  (\\R^2 = 1\\ and d \< n) has an infinite Bayes factor, which is how
+  these priors resolve the "information paradox" of Liang et al (2008);
+  for `"hyper-g"` and `"hyper-g-n"` this holds when alpha \<= n - d + 2,
+  so for all such models if 2 \< alpha \<= 3 (otherwise it is large but
+  finite). In floating point, \\1 - R^2\\ for an exact fit is rounding
+  error (which grows with the mean of the response relative to its
+  standard deviation and differs between platforms), and \\R^2\\ is
+  capped at \\1 -\\ `.Machine$double.eps`, so the Bayes factor is very
+  large but depends on the rounding error; such a model dominates the
+  posterior, and `bas.lm` gives a warning.
+
+Truncated priors on the model space are therefore not needed for proper
+posterior distributions when p \> n, but they are often desirable: there
+are `choose(p, n - 1)` saturated models, each with Bayes factor 1, and
+many near-saturated models, which together may have appreciable
+posterior probability under
+[`beta.binomial()`](http://merliseclyde.github.io/BAS/dev/reference/beta.binomial.md)
+or
+[`uniform()`](http://merliseclyde.github.io/BAS/dev/reference/uniform.md)
+priors and slow down sampling, while they provide no information about
+which predictors are important. `tr.beta.binomial(1, 1, trunc = n - 2)`
+(where `trunc` counts the predictors, excluding the intercept) gives
+zero prior probability to the saturated models; a smaller value of
+`trunc`, such as the rank restriction of Liang et al (2008), also
+excludes near-saturated models.
+
 ## References
 
 Clyde, M. Ghosh, J. and Littman, M. (2010) Bayesian Adaptive Sampling
@@ -731,16 +813,16 @@ TG.bas <- bas.lm(len ~ supp * dose,
 summary(TG.bas)
 #>                   P(B != 0 | Y)  model 1    model 2     model 3      model 4
 #> Intercept             1.0000000  1.00000  1.0000000  1.00000000 1.000000e+00
-#> suppVC                0.9910702  1.00000  1.0000000  0.00000000 0.000000e+00
+#> suppVC                0.9894804  1.00000  1.0000000  0.00000000 0.000000e+00
 #> doseMedium            1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00
 #> doseHigh              1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00
-#> suppVC:doseMedium     0.4500943  0.00000  1.0000000  0.00000000 0.000000e+00
-#> suppVC:doseHigh       0.4500943  0.00000  1.0000000  0.00000000 0.000000e+00
-#> BF                           NA  1.00000  0.8320043  0.01650685 2.812754e-15
-#> PostProbs                    NA  0.54100  0.4501000  0.00890000 0.000000e+00
+#> suppVC:doseMedium     0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00
+#> suppVC:doseHigh       0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00
+#> BF                           NA  1.00000  0.7345766  0.01844104 1.823243e-15
+#> PostProbs                    NA  0.57040  0.4190000  0.01050000 0.000000e+00
 #> R2                           NA  0.76230  0.7937000  0.70290000 0.000000e+00
 #> dim                          NA  4.00000  6.0000000  3.00000000 1.000000e+00
-#> logmarg                      NA 33.50461 33.3206946 29.40063248 0.000000e+00
+#> logmarg                      NA 33.93816 33.6296984 29.94498246 0.000000e+00
 #>                         model 5
 #> Intercept          1.000000e+00
 #> suppVC             1.000000e+00
@@ -748,13 +830,60 @@ summary(TG.bas)
 #> doseHigh           0.000000e+00
 #> suppVC:doseMedium  0.000000e+00
 #> suppVC:doseHigh    0.000000e+00
-#> BF                 7.895214e-16
+#> BF                 1.066859e-15
 #> PostProbs          0.000000e+00
 #> R2                 5.950000e-02
 #> dim                2.000000e+00
-#> logmarg           -1.270492e+00
+#> logmarg           -5.358979e-01
 image(TG.bas)
 
+# initial_model: start sampling at a given model, e.g. restart MCMC at the
+# highest probability model from an earlier run.  The model is a 0/1 vector
+# with an entry for each column of the design matrix (the intercept first).
+data(Hald)
+hald.mcmc <- bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC",
+  MCMC.iterations = 1000)
+hald.hpm <- as.numeric(0:(hald.mcmc$n.vars - 1) %in%
+  hald.mcmc$which[[which.max(hald.mcmc$postprobs)]])
+hald.restart <- bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC",
+  MCMC.iterations = 1000, initial_model = hald.hpm)
+
+# fit a single model with n.models = 1 (see also extract_model)
+hald.x1x2 <- bas.lm(Y ~ ., data = Hald, prior = "BIC", n.models = 1,
+  initial_model = c(1, 1, 1, 0, 0))
+coef(hald.x1x2)
+#> 
+#>  Marginal Posterior Summaries of Coefficients: 
+#> 
+#>  Using  BMA 
+#> 
+#>  Based on the top  1 models 
+#>            post mean  post SD   post p(B != 0)
+#> Intercept  95.42308    0.66740   1.00000      
+#> X1          1.46831    0.12130   1.00000      
+#> X2          0.66225    0.04585   1.00000      
+#> X3          0.00000    0.00000   0.00000      
+#> X4          0.00000    0.00000   0.00000      
+
+# method = "deterministic" does not use initial_model: models are enumerated
+# in order of their probability under initprobs, starting with the model
+# with the variables that have initprobs greater than 0.5
+hald.det <- bas.lm(Y ~ ., data = Hald, prior = "BIC",
+  method = "deterministic", n.models = 4,
+  initprobs = c(1, 0.9, 0.8, 0.2, 0.4))
+hald.det$which
+#> [[1]]
+#> [1] 0 1 2
+#> 
+#> [[2]]
+#> [1] 0 1 2 4
+#> 
+#> [[3]]
+#> [1] 0 1 2 3
+#> 
+#> [[4]]
+#> [1] 0 1
+#> 
 
 
 # don't run the following due to time limits on CRAN 
@@ -934,7 +1063,7 @@ demo(BAS.hald)
 #> [1] 12 12 12 12 12
 #> 
 #> $best
-#> [1] 13 12  5  6  9
+#> [1]  8 15 13  5  4
 #> 
 #> $bestmodel
 #> $bestmodel[[1]]
@@ -964,19 +1093,19 @@ demo(BAS.hald)
 #> 
 #> > confint(predict(hald.gprior, Hald, estimator="BMA", se.fit=TRUE, top=5), parm="mean")
 #>            2.5%     97.5%      mean
-#>  [1,]  73.17439  86.11971  79.74246
-#>  [2,]  69.24602  79.59891  74.50010
-#>  [3,] 100.74025 109.38384 105.29268
-#>  [4,]  84.95117  94.55332  89.88693
-#>  [5,]  90.58799 100.51073  95.57177
-#>  [6,] 101.17392 107.85388 104.56409
-#>  [7,]  97.53760 109.12692 103.40145
-#>  [8,]  71.45051  82.64901  77.13668
-#>  [9,]  87.53369  96.52342  91.99731
-#> [10,] 106.89961 122.05688 114.21325
-#> [11,]  77.50944  88.18031  82.78446
-#> [12,] 106.75308 115.50617 111.00723
-#> [13,] 105.72975 115.35161 110.40160
+#>  [1,]  73.15178  86.06786  79.74246
+#>  [2,]  69.22228  79.62769  74.50010
+#>  [3,] 100.90790 109.48833 105.29268
+#>  [4,]  84.92755  94.55185  89.88693
+#>  [5,]  90.35172 100.30638  95.57177
+#>  [6,] 101.15737 107.82966 104.56409
+#>  [7,]  97.65098 109.18154 103.40145
+#>  [8,]  71.68951  82.85023  77.13668
+#>  [9,]  87.64319  96.51765  91.99731
+#> [10,] 106.73029 122.11126 114.21325
+#> [11,]  77.60892  88.30531  82.78446
+#> [12,] 106.79822 115.50355 111.00723
+#> [13,] 105.63108 115.08068 110.40160
 #> attr(,"Probability")
 #> [1] 0.95
 #> attr(,"class")

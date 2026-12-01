@@ -121,7 +121,7 @@ Merlise Clyde <clyde@duke.edu>
 ``` r
 
 data(Hald)
-hald.gprior =  bas.lm(Y~ ., data=Hald, prior="ZS-null", initprobs="Uniform")
+hald.gprior =  bas.lm(Y~ ., data=Hald, prior = "JZS", initprobs="Uniform")
 plot(Hald$Y, fitted(hald.gprior, estimator="HPM"))
 
 plot(Hald$Y, fitted(hald.gprior, estimator="BMA", top=3))

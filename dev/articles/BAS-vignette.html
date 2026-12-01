@@ -52,7 +52,7 @@
                         <h4 data-toc-skip class="author">Merlise A
 Clyde</h4>
             
-            <h4 data-toc-skip class="date">2026-11-30</h4>
+            <h4 data-toc-skip class="date">2026-12-01</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/merliseclyde/BAS/blob/main/vignettes/BAS-vignette.Rmd" class="external-link"><code>vignettes/BAS-vignette.Rmd</code></a></small>
       <div class="d-none name"><code>BAS-vignette.Rmd</code></div>
@@ -109,7 +109,7 @@ Cauchy prior on the coefficients.</p>
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://merliseclyde.github.io/BAS/" class="external-link">BAS</a></span><span class="op">)</span></span>
 <span><span class="va">crime.ZS</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">UScrime</span>,</span>
-<span>  prior <span class="op">=</span> <span class="st">"ZS-null"</span>,</span>
+<span>  prior <span class="op">=</span> <span class="st">"JZS"</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, initprobs <span class="op">=</span> <span class="st">"eplogp"</span>,</span>
 <span>  force.heredity <span class="op">=</span> <span class="cn">FALSE</span>, pivot <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -124,19 +124,19 @@ specified using the <code>prior</code> argument, and include</p>
 <li>“AIC</li>
 <li>“g-prior”</li>
 <li>“hyper-g”</li>
-<li>“hyper-g-laplace”</li>
+<li>“hyper-g-laplace” (deprecated)</li>
 <li>“hyper-g-n”</li>
 <li>“JZS”</li>
-<li>“ZS-null”</li>
+<li>“ZS-null” (deprecated)</li>
 <li>“ZS-full”</li>
 <li>“EB-local”</li>
 <li>“EB-global”</li>
 </ul>
-<p>where the default is the Zellner-Siow prior, ZS-null, where all Bayes
-factors are compared to the null model. The newest prior option, “JZS”,
-also corresponds to the Zellner-Siow prior on the coefficients, but uses
-numerical integration rather than a Laplace approximation to obtain the
-marginal likelihood of models.</p>
+<p>where the default is the Jeffreys-Zellner-Siow prior, “JZS”, with the
+Zellner-Siow Cauchy prior on the coefficients and Bayes factors that are
+compared to the null model, which are obtained by numerical integration.
+The “ZS-null” option, the default before version 2.2.0, uses a Laplace
+approximation for the same prior and is deprecated.</p>
 <p>By default, <code>BAS</code> will try to enumerate all models if
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>&lt;</mo><mn>19</mn></mrow><annotation encoding="application/x-tex">p &lt; 19</annotation></semantics></math>
 using the default <code>method="BAS"</code>. The prior distribution over
@@ -202,44 +202,44 @@ objects name</p>
 <code class="sourceCode R"><span><span class="va">crime.ZS</span></span></code></pre></div>
 <pre><code><span><span class="co">## </span></span>
 <span><span class="co">## Call:</span></span>
-<span><span class="co">## bas.lm(formula = y ~ ., data = UScrime, prior = "ZS-null", modelprior = uniform(), </span></span>
+<span><span class="co">## bas.lm(formula = y ~ ., data = UScrime, prior = "JZS", modelprior = uniform(), </span></span>
 <span><span class="co">##     initprobs = "eplogp", force.heredity = FALSE, pivot = TRUE)</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">##  Marginal Posterior Inclusion Probabilities: </span></span>
 <span><span class="co">## Intercept          M         So         Ed        Po1        Po2         LF  </span></span>
-<span><span class="co">##    1.0000     0.8536     0.2737     0.9747     0.6652     0.4490     0.2022  </span></span>
+<span><span class="co">##    1.0000     0.8498     0.2704     0.9735     0.6643     0.4477     0.1988  </span></span>
 <span><span class="co">##       M.F        Pop         NW         U1         U2        GDP       Ineq  </span></span>
-<span><span class="co">##    0.2050     0.3696     0.6944     0.2526     0.6149     0.3601     0.9965  </span></span>
+<span><span class="co">##    0.2016     0.3653     0.6882     0.2485     0.6089     0.3546     0.9964  </span></span>
 <span><span class="co">##      Prob       Time  </span></span>
-<span><span class="co">##    0.8992     0.3718</span></span></code></pre>
+<span><span class="co">##    0.8955     0.3657</span></span></code></pre>
 <p>returns a summary of the marginal inclusion probabilities, while the
 <code>summary</code> function provides</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>width <span class="op">=</span> <span class="fl">80</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/summary.html">summary</a></span><span class="op">(</span><span class="va">crime.ZS</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##           P(B != 0 | Y)  model 1    model 2    model 3   model 4    model 5</span></span>
-<span><span class="co">## Intercept     1.0000000  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## M             0.8535720  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## So            0.2737083  0.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## Ed            0.9746605  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## Po1           0.6651553  1.00000  1.0000000  0.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## Po2           0.4490097  0.00000  0.0000000  1.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## LF            0.2022374  0.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## M.F           0.2049659  0.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## Pop           0.3696150  0.00000  0.0000000  0.0000000  1.000000  0.0000000</span></span>
-<span><span class="co">## NW            0.6944069  1.00000  1.0000000  1.0000000  1.000000  0.0000000</span></span>
-<span><span class="co">## U1            0.2525834  0.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## U2            0.6149388  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## GDP           0.3601179  0.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## Ineq          0.9965359  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## Prob          0.8991841  1.00000  1.0000000  1.0000000  1.000000  1.0000000</span></span>
-<span><span class="co">## Time          0.3717976  1.00000  0.0000000  0.0000000  0.000000  0.0000000</span></span>
-<span><span class="co">## BF                   NA  1.00000  0.9416178  0.6369712  0.594453  0.5301269</span></span>
-<span><span class="co">## PostProbs            NA  0.01820  0.0172000  0.0116000  0.010800  0.0097000</span></span>
-<span><span class="co">## R2                   NA  0.84200  0.8265000  0.8229000  0.837500  0.8046000</span></span>
-<span><span class="co">## dim                  NA  9.00000  8.0000000  8.0000000  9.000000  7.0000000</span></span>
-<span><span class="co">## logmarg              NA 23.65111 23.5909572 23.2000822 23.130999 23.0164741</span></span></code></pre>
+<pre><code><span><span class="co">##           P(B != 0 | Y)  model 1    model 2    model 3    model 4   model 5</span></span>
+<span><span class="co">## Intercept     1.0000000  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## M             0.8497938  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## So            0.2703865  0.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## Ed            0.9734987  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## Po1           0.6642506  1.00000  1.0000000  0.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## Po2           0.4477211  0.00000  0.0000000  1.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## LF            0.1987747  0.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## M.F           0.2015977  0.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## Pop           0.3653004  0.00000  0.0000000  0.0000000  1.0000000  0.000000</span></span>
+<span><span class="co">## NW            0.6881824  1.00000  1.0000000  1.0000000  1.0000000  0.000000</span></span>
+<span><span class="co">## U1            0.2484557  0.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## U2            0.6088983  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## GDP           0.3545607  0.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## Ineq          0.9964071  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## Prob          0.8955326  1.00000  1.0000000  1.0000000  1.0000000  1.000000</span></span>
+<span><span class="co">## Time          0.3657243  1.00000  0.0000000  0.0000000  0.0000000  0.000000</span></span>
+<span><span class="co">## BF                   NA  1.00000  0.9643544  0.6523547  0.5944565  0.559408</span></span>
+<span><span class="co">## PostProbs            NA  0.01820  0.0176000  0.0119000  0.0108000  0.010200</span></span>
+<span><span class="co">## R2                   NA  0.84200  0.8265000  0.8229000  0.8375000  0.804600</span></span>
+<span><span class="co">## dim                  NA  9.00000  8.0000000  8.0000000  9.0000000  7.000000</span></span>
+<span><span class="co">## logmarg              NA 23.86818 23.8318875 23.4410171 23.3480762 23.287308</span></span></code></pre>
 <p>a list of the top 5 models (in terms of posterior probability) with
 the zero-one indicators for variable inclusion. The other columns in the
 summary are the Bayes factor of each model to the highest probability
@@ -310,22 +310,22 @@ Density intervals from the summaries from <code>coef</code>.</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/confint.coef.html">confint</a></span><span class="op">(</span><span class="va">coef.ZS</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##                    2.5%       97.5%        beta</span></span>
-<span><span class="co">## Intercept  6.668096e+00 6.782209978  6.72493620</span></span>
-<span><span class="co">## M          0.000000e+00 2.173138155  1.14359433</span></span>
-<span><span class="co">## So        -5.353615e-02 0.318151668  0.03547522</span></span>
-<span><span class="co">## Ed         6.029075e-01 3.176560347  1.85848834</span></span>
-<span><span class="co">## Po1       -7.881571e-05 1.437797963  0.60067372</span></span>
-<span><span class="co">## Po2       -1.677731e-01 1.442588798  0.31841766</span></span>
-<span><span class="co">## LF        -4.512993e-01 1.037608387  0.05933737</span></span>
-<span><span class="co">## M.F       -2.150583e+00 2.021712018 -0.02702786</span></span>
-<span><span class="co">## Pop       -1.262432e-01 0.005309526 -0.02248283</span></span>
-<span><span class="co">## NW         0.000000e+00 0.167888184  0.06668437</span></span>
-<span><span class="co">## U1        -5.082189e-01 0.380279556 -0.02456854</span></span>
-<span><span class="co">## U2        -1.033366e-02 0.658859781  0.20702927</span></span>
-<span><span class="co">## GDP       -6.047671e-02 1.182542694  0.20625063</span></span>
-<span><span class="co">## Ineq       6.758599e-01 2.103474251  1.39012647</span></span>
-<span><span class="co">## Prob      -4.122466e-01 0.000000000 -0.21536203</span></span>
-<span><span class="co">## Time      -5.280890e-01 0.055415810 -0.08433479</span></span>
+<span><span class="co">## Intercept  6.669257e+00 6.783640017  6.72493620</span></span>
+<span><span class="co">## M          0.000000e+00 2.191277841  1.13858898</span></span>
+<span><span class="co">## So        -5.750669e-02 0.315613770  0.03520844</span></span>
+<span><span class="co">## Ed         6.274099e-01 3.206303355  1.85357934</span></span>
+<span><span class="co">## Po1       -3.300421e-03 1.413077905  0.60192445</span></span>
+<span><span class="co">## Po2       -2.085705e-01 1.454885741  0.32019118</span></span>
+<span><span class="co">## LF        -5.285222e-01 1.036225027  0.05825902</span></span>
+<span><span class="co">## M.F       -1.953938e+00 2.151366227 -0.02158228</span></span>
+<span><span class="co">## Pop       -1.228619e-01 0.006997094 -0.02225960</span></span>
+<span><span class="co">## NW        -2.408427e-06 0.164972032  0.06607314</span></span>
+<span><span class="co">## U1        -5.320767e-01 0.363432512 -0.02368273</span></span>
+<span><span class="co">## U2         0.000000e+00 0.663754735  0.20472599</span></span>
+<span><span class="co">## GDP       -5.633397e-02 1.159471829  0.20322019</span></span>
+<span><span class="co">## Ineq       6.693780e-01 2.122080604  1.39068095</span></span>
+<span><span class="co">## Prob      -4.103075e-01 0.000000000 -0.21400173</span></span>
+<span><span class="co">## Time      -5.019732e-01 0.052417472 -0.08268477</span></span>
 <span><span class="co">## attr(,"Probability")</span></span>
 <span><span class="co">## [1] 0.95</span></span>
 <span><span class="co">## attr(,"class")</span></span>
@@ -483,25 +483,25 @@ enumeration;</p>
 <span>  <span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">crime.ZS</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>      data <span class="op">=</span> <span class="va">UScrime</span>,</span>
-<span>      prior <span class="op">=</span> <span class="st">"ZS-null"</span>, method <span class="op">=</span> <span class="st">"BAS"</span>,</span>
+<span>      prior <span class="op">=</span> <span class="st">"JZS"</span>, method <span class="op">=</span> <span class="st">"BAS"</span>,</span>
 <span>      modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, initprobs <span class="op">=</span> <span class="st">"eplogp"</span></span>
 <span>    <span class="op">)</span></span>
 <span>  <span class="op">}</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##    user  system elapsed </span></span>
-<span><span class="co">##  12.336   0.030   3.263</span></span></code></pre>
+<span><span class="co">##  42.536   0.024  10.796</span></span></code></pre>
 <div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
 <span>  <span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">crime.ZS</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>      data <span class="op">=</span> <span class="va">UScrime</span>,</span>
-<span>      prior <span class="op">=</span> <span class="st">"ZS-null"</span>, method <span class="op">=</span> <span class="st">"deterministic"</span>,</span>
+<span>      prior <span class="op">=</span> <span class="st">"JZS"</span>, method <span class="op">=</span> <span class="st">"deterministic"</span>,</span>
 <span>      modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, initprobs <span class="op">=</span> <span class="st">"eplogp"</span></span>
 <span>    <span class="op">)</span></span>
 <span>  <span class="op">}</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##    user  system elapsed </span></span>
-<span><span class="co">##  10.518   0.000   2.649</span></span></code></pre>
+<span><span class="co">##  41.991   0.009  10.572</span></span></code></pre>
 <p>which is faster for enumeration than the default method=“BAS”.</p>
 </div>
 <div class="section level2">
@@ -518,7 +518,7 @@ replacement of BAS (Clyde and Ghosh 2011).</p>
 <div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">crime.ZS</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">UScrime</span>,</span>
-<span>  prior <span class="op">=</span> <span class="st">"ZS-null"</span>,</span>
+<span>  prior <span class="op">=</span> <span class="st">"JZS"</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  method <span class="op">=</span> <span class="st">"MCMC"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -556,12 +556,46 @@ posterior model probabilities.</p>
 <div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">crime.ZS</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">UScrime</span>,</span>
-<span>  prior <span class="op">=</span> <span class="st">"ZS-null"</span>,</span>
+<span>  prior <span class="op">=</span> <span class="st">"JZS"</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  method <span class="op">=</span> <span class="st">"MCMC"</span>, MCMC.iterations <span class="op">=</span> <span class="fl">10</span><span class="op">^</span><span class="fl">6</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">crime.ZS</span>, type<span class="op">=</span><span class="st">"model"</span>, pch<span class="op">=</span><span class="fl">16</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="starting-values-the-initial-model">Starting values: the initial model<a class="anchor" aria-label="anchor" href="#starting-values-the-initial-model"></a>
+</h3>
+<p>The argument <code>initial_model</code> (previously called
+<code>bestmodel</code>) gives the model used to start sampling, as a 0/1
+vector with one entry for each column of the design matrix, with the
+intercept first and the remaining columns in the order of
+<code>object$namesx</code>. By default sampling starts with the null
+model (the intercept and any variables in <code>include.always</code>).
+With <code>method = "MCMC"</code> the initial model is the starting
+state of the Markov chain, so a longer run may be restarted at the
+highest probability model found so far:</p>
+<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">crime.hpm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fl">0</span><span class="op">:</span><span class="op">(</span><span class="va">crime.ZS</span><span class="op">$</span><span class="va">n.vars</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span></span>
+<span>                          <span class="va">crime.ZS</span><span class="op">$</span><span class="va">which</span><span class="op">[[</span><span class="fu"><a href="https://rdrr.io/r/base/which.min.html" class="external-link">which.max</a></span><span class="op">(</span><span class="va">crime.ZS</span><span class="op">$</span><span class="va">postprobs</span><span class="op">)</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">crime.ZS2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">.</span>,</span>
+<span>  data <span class="op">=</span> <span class="va">UScrime</span>,</span>
+<span>  prior <span class="op">=</span> <span class="st">"JZS"</span>,</span>
+<span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  method <span class="op">=</span> <span class="st">"MCMC"</span>, MCMC.iterations <span class="op">=</span> <span class="fl">10</span><span class="op">^</span><span class="fl">6</span>,</span>
+<span>  initial_model <span class="op">=</span> <span class="va">crime.hpm</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>With <code>method = "BAS"</code> the initial model is the first model
+sampled, so <code>n.models = 1</code> with <code>initial_model</code>
+fits a single model (the MCMC methods also fit just the initial model
+when <code>n.models = 1</code>); <code><a href="../reference/extract_model.html">extract_model()</a></code> uses this
+to fit a single model such as the median probability model with the same
+prior distributions as a fitted object. The initial model is never used
+with <code>method = "deterministic"</code>, which enumerates models in
+order of their probability under <code>initprobs</code>, so that its
+first model includes the variables with <code>initprobs</code> greater
+than 0.5; a warning is given if <code>initial_model</code> is supplied
+with that method.</p>
 </div>
 </div>
 <div class="section level2">
@@ -575,13 +609,13 @@ of g-priors for the coefficients for the outlier means.</p>
 <p>Using the Stackloss data, we can add an identify matrix to the
 original dataframe, where each column is an indicator that the ith
 variable is an outlier.</p>
-<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="st">"stackloss"</span><span class="op">)</span></span>
 <span><span class="va">stackloss</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">stackloss</span>, <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">stackloss</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">stack.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">stack.loss</span> <span class="op">~</span> <span class="va">.</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">stackloss</span>,</span>
 <span>  method <span class="op">=</span> <span class="st">"MCMC"</span>, initprobs <span class="op">=</span> <span class="st">"marg-eplogp"</span>,</span>
-<span>  prior <span class="op">=</span> <span class="st">"ZS-null"</span>,</span>
+<span>  prior <span class="op">=</span> <span class="st">"JZS"</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/tr.poisson.html">tr.poisson</a></span><span class="op">(</span><span class="fl">4</span>, <span class="fl">10</span><span class="op">)</span>,</span>
 <span>  MCMC.iterations <span class="op">=</span> <span class="fl">200000</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -592,7 +626,7 @@ truncation), and the truncation point is at 10, so that all models with
 more than 10 (one half of cases rounded down) will have probability
 zero. This avoids exploration of models that are not full rank.</p>
 <p>Looking at the summaries</p>
-<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="../reference/summary.html">summary</a></span><span class="op">(</span><span class="va">stack.bas</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
@@ -625,7 +659,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left">Air.Flow</td>
-<td align="right">0.9993321</td>
+<td align="right">0.9991826</td>
 <td align="right">1.00000</td>
 <td align="right">1.0000000</td>
 <td align="right">1.0000000</td>
@@ -634,7 +668,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left">Water.Temp</td>
-<td align="right">0.1835165</td>
+<td align="right">0.1764636</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -643,7 +677,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left">Acid.Conc.</td>
-<td align="right">0.0328424</td>
+<td align="right">0.0307240</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -652,7 +686,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>1</code></td>
-<td align="right">0.1308162</td>
+<td align="right">0.1188237</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -661,7 +695,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>2</code></td>
-<td align="right">0.0409421</td>
+<td align="right">0.0405632</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -670,7 +704,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>3</code></td>
-<td align="right">0.1385022</td>
+<td align="right">0.1246006</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -679,7 +713,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>4</code></td>
-<td align="right">0.7329944</td>
+<td align="right">0.7111377</td>
 <td align="right">1.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">1.0000000</td>
@@ -688,7 +722,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>5</code></td>
-<td align="right">0.0258592</td>
+<td align="right">0.0247626</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -697,7 +731,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>6</code></td>
-<td align="right">0.0303302</td>
+<td align="right">0.0303801</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -706,7 +740,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>7</code></td>
-<td align="right">0.0232224</td>
+<td align="right">0.0216424</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -715,7 +749,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>8</code></td>
-<td align="right">0.0221508</td>
+<td align="right">0.0209047</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -724,7 +758,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>9</code></td>
-<td align="right">0.0231975</td>
+<td align="right">0.0227340</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -733,7 +767,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>10</code></td>
-<td align="right">0.0248872</td>
+<td align="right">0.0227240</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -742,7 +776,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>11</code></td>
-<td align="right">0.0253059</td>
+<td align="right">0.0236162</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -751,7 +785,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>12</code></td>
-<td align="right">0.0309084</td>
+<td align="right">0.0294480</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -760,7 +794,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>13</code></td>
-<td align="right">0.1109084</td>
+<td align="right">0.1056947</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">1.0000000</td>
@@ -769,7 +803,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>14</code></td>
-<td align="right">0.0510505</td>
+<td align="right">0.0483539</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -778,7 +812,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>15</code></td>
-<td align="right">0.0286953</td>
+<td align="right">0.0266218</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -787,7 +821,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>16</code></td>
-<td align="right">0.0225296</td>
+<td align="right">0.0203913</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -796,7 +830,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>17</code></td>
-<td align="right">0.0271352</td>
+<td align="right">0.0256947</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -805,7 +839,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>18</code></td>
-<td align="right">0.0266069</td>
+<td align="right">0.0243938</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -814,7 +848,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>19</code></td>
-<td align="right">0.0369047</td>
+<td align="right">0.0352399</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -823,7 +857,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="even">
 <td align="left"><code>20</code></td>
-<td align="right">0.0299364</td>
+<td align="right">0.0284012</td>
 <td align="right">0.00000</td>
 <td align="right">0.0000000</td>
 <td align="right">0.0000000</td>
@@ -832,7 +866,7 @@ zero. This avoids exploration of models that are not full rank.</p>
 </tr>
 <tr class="odd">
 <td align="left"><code>21</code></td>
-<td align="right">0.9496075</td>
+<td align="right">0.9418168</td>
 <td align="right">1.00000</td>
 <td align="right">1.0000000</td>
 <td align="right">1.0000000</td>
@@ -843,19 +877,19 @@ zero. This avoids exploration of models that are not full rank.</p>
 <td align="left">BF</td>
 <td align="right">NA</td>
 <td align="right">1.00000</td>
-<td align="right">0.0602494</td>
-<td align="right">0.6618415</td>
-<td align="right">0.5920479</td>
-<td align="right">0.0883152</td>
+<td align="right">0.0672628</td>
+<td align="right">0.6158507</td>
+<td align="right">0.5509074</td>
+<td align="right">0.0883178</td>
 </tr>
 <tr class="odd">
 <td align="left">PostProbs</td>
 <td align="right">NA</td>
-<td align="right">0.28160</td>
-<td align="right">0.0963000</td>
-<td align="right">0.0368000</td>
-<td align="right">0.0311000</td>
-<td align="right">0.0228000</td>
+<td align="right">0.28630</td>
+<td align="right">0.1103000</td>
+<td align="right">0.0363000</td>
+<td align="right">0.0284000</td>
+<td align="right">0.0261000</td>
 </tr>
 <tr class="even">
 <td align="left">R2</td>
@@ -878,11 +912,11 @@ zero. This avoids exploration of models that are not full rank.</p>
 <tr class="even">
 <td align="left">logmarg</td>
 <td align="right">NA</td>
-<td align="right">21.72447</td>
-<td align="right">18.9152111</td>
-<td align="right">21.3117438</td>
-<td align="right">21.2003052</td>
-<td align="right">19.2976304</td>
+<td align="right">22.16122</td>
+<td align="right">19.4620694</td>
+<td align="right">21.6764668</td>
+<td align="right">21.5650290</td>
+<td align="right">19.7344034</td>
 </tr>
 </tbody>
 </table>
@@ -894,13 +928,13 @@ zero. This avoids exploration of models that are not full rank.</p>
 represent a factor are either included or excluded together. To
 illustrate, we will use the data set <code>ToothGrowth</code> and
 convert <code>dose</code> to a factor:</p>
-<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">ToothGrowth</span><span class="op">)</span></span>
 <span><span class="va">ToothGrowth</span><span class="op">$</span><span class="va">dose</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">ToothGrowth</span><span class="op">$</span><span class="va">dose</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/levels.html" class="external-link">levels</a></span><span class="op">(</span><span class="va">ToothGrowth</span><span class="op">$</span><span class="va">dose</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Low"</span>, <span class="st">"Medium"</span>, <span class="st">"High"</span><span class="op">)</span></span></code></pre></div>
 <p>and fit the model of main effects and two way interaction without any
 constraints:</p>
-<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">TG.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">len</span> <span class="op">~</span> <span class="va">supp</span><span class="op">*</span><span class="va">dose</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">ToothGrowth</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, method <span class="op">=</span> <span class="st">"BAS"</span></span>
@@ -920,7 +954,7 @@ included only if the main effects are also included, or for models with
 several factors and higher order interactions, the heredity constraint
 implies that all lower order interactions must be included before adding
 higher order interactions.</p>
-<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">TG.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">len</span> <span class="op">~</span> <span class="va">supp</span> <span class="op">*</span> <span class="va">dose</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">ToothGrowth</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, method <span class="op">=</span> <span class="st">"BAS"</span>, force.heredity <span class="op">=</span> <span class="cn">TRUE</span></span>
@@ -934,7 +968,7 @@ are more than 20 predictors and factors, then we recommend using
 <code>MCMC</code> to enforce the constraints. Alternatively, there is a
 function, <code>force.heredity.bas</code>, to post-process the output to
 drop models that violate the hierarchical heredity constraint:</p>
-<div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">TG.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">len</span> <span class="op">~</span> <span class="va">supp</span> <span class="op">*</span> <span class="va">dose</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">ToothGrowth</span>,</span>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, method <span class="op">=</span> <span class="st">"BAS"</span>, force.heredity <span class="op">=</span> <span class="cn">FALSE</span></span>
@@ -962,7 +996,7 @@ is the
 diagonal matrix with the weights on the diagonal.</p>
 <p>To illustrate, we will use the climate data, available at the url
 below</p>
-<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb54"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">climate</span>, package<span class="op">=</span><span class="st">"BAS"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">climate</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## 'data.frame':    63 obs. of  5 variables:</span></span>
@@ -971,7 +1005,7 @@ below</p>
 <span><span class="co">##  $ proxy   : int  1 1 1 1 1 1 1 1 1 1 ...</span></span>
 <span><span class="co">##  $ T.M     : int  1 1 1 1 1 1 1 1 1 1 ...</span></span>
 <span><span class="co">##  $ latitude: num  2.5 2.2 0.5 0.3 0.2 -1.1 5.2 11.4 14.6 6.3 ...</span></span></code></pre>
-<div class="sourceCode" id="cb55"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb56"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/summary.html">summary</a></span><span class="op">(</span><span class="va">climate</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##      deltaT            sdev            proxy            T.M        </span></span>
 <span><span class="co">##  Min.   :-7.000   Min.   :0.1500   Min.   :1.000   Min.   :0.0000  </span></span>
@@ -996,13 +1030,13 @@ factors or from <code>poly</code>. For illustration purposes, we will
 eliminate <code>proxy == 6</code> which has only one level as the
 interactions are not estimable, and then convert <code>proxy</code> to a
 factor.</p>
-<div class="sourceCode" id="cb57"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb58"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
 <span><span class="va">climate</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">climate</span>, <span class="va">proxy</span> <span class="op">!=</span> <span class="fl">6</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span>proxy <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">proxy</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>We can fit a weighted regression with <code>weights = 1/sdev^2</code>
 with the following code</p>
-<div class="sourceCode" id="cb58"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb59"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">climate.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">deltaT</span> <span class="op">~</span> <span class="va">proxy</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly</a></span><span class="op">(</span><span class="va">latitude</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">climate</span>,</span>
 <span>  weights <span class="op">=</span> <span class="fl">1</span> <span class="op">/</span> <span class="va">sdev</span><span class="op">^</span><span class="fl">2</span>,</span>
@@ -1012,14 +1046,14 @@ with the following code</p>
 <span>  modelprior <span class="op">=</span> <span class="fu"><a href="../reference/uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>Examining the image of the top models,</p>
-<div class="sourceCode" id="cb59"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb60"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/image.bas.html">image</a></span><span class="op">(</span><span class="va">climate.bas</span>, rotate <span class="op">=</span> <span class="cn">F</span><span class="op">)</span></span></code></pre></div>
 <p><img src="BAS-vignette_files/figure-html/climate-image-1.png" class="r-plt" alt="" width="672"></p>
 <p>we see that all levels of a factor enter or drop from the model
 together, as well as the vectors in the design matrix to represent the
 term <code>poly</code>.<br>
 Rerunning without the constraint,</p>
-<div class="sourceCode" id="cb60"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb61"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># May take a while to enumerate all 2^20 models</span></span>
 <span><span class="va">climate.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">deltaT</span> <span class="op">~</span> <span class="va">proxy</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly</a></span><span class="op">(</span><span class="va">latitude</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">climate</span>,</span>

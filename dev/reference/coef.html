@@ -165,7 +165,7 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="st">"Hald"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">hald.gprior</span> <span class="op">=</span>  <span class="fu"><a href="bas.lm.html">bas.lm</a></span><span class="op">(</span><span class="va">Y</span><span class="op">~</span> <span class="va">.</span>, data<span class="op">=</span><span class="va">Hald</span>, n.models<span class="op">=</span><span class="fl">2</span><span class="op">^</span><span class="fl">4</span>, alpha<span class="op">=</span><span class="fl">13</span>,</span></span>
-<span class="r-in"><span>                      prior<span class="op">=</span><span class="st">"ZS-null"</span>, initprobs<span class="op">=</span><span class="st">"Uniform"</span>, update<span class="op">=</span><span class="fl">10</span><span class="op">)</span></span></span>
+<span class="r-in"><span>                      prior <span class="op">=</span> <span class="st">"JZS"</span>, initprobs<span class="op">=</span><span class="st">"Uniform"</span>, update<span class="op">=</span><span class="fl">10</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">coef.hald.gprior</span> <span class="op">=</span> <span class="fu">coefficients</span><span class="op">(</span><span class="va">hald.gprior</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">coef.hald.gprior</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -175,11 +175,11 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Based on the top  16 models </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            post mean  post SD   post p(B != 0)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept  95.42308    0.67885   1.00000      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.40116    0.35351   0.97454      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.42326    0.38407   0.76017      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X3         -0.03997    0.33398   0.30660      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X4         -0.22077    0.36931   0.44354      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept  95.42308    0.67788   1.00000      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.42008    0.31152   0.98244      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.44887    0.35584   0.77136      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X3         -0.02905    0.28953   0.25506      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X4         -0.19872    0.34076   0.39483      </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">coef.hald.gprior</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="coef-1.png" alt="" width="700" height="433"></span>
 <span class="r-plt img"><img src="coef-2.png" alt="" width="700" height="433"></span>
@@ -187,12 +187,12 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <span class="r-plt img"><img src="coef-4.png" alt="" width="700" height="433"></span>
 <span class="r-plt img"><img src="coef-5.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">coef.hald.gprior</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                  2.5%      97.5%        beta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept 94.00509337 96.8758820 95.42307692</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1         0.66443057  2.1347718  1.40116123</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X2        -0.07385386  0.9025878  0.42325794</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X3        -0.78015702  0.6475211 -0.03997087</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X4        -0.80386246  0.1625139 -0.22076600</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 2.5%       97.5%        beta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept 93.9612930 96.88900839 95.42307692</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1         0.7575763  2.01732157  1.42007763</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X2         0.0000000  0.77468928  0.44886595</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X3        -0.6629581  0.54670842 -0.02904702</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X4        -0.7443251  0.00946233 -0.19871930</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
@@ -209,8 +209,8 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Based on the top  1 models </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            post mean  post SD   post p(B != 0)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Intercept  95.42308    0.66740   1.00000      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.45542    0.12077   1.00000      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.65644    0.04565   1.00000      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.46053    0.12098   1.00000      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.65874    0.04573   1.00000      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> X3          0.00000    0.00000   0.00000      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> X4          0.00000    0.00000   0.00000      </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">coef.hald.gprior</span><span class="op">)</span></span></span>
@@ -234,10 +234,10 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Based on the top  1 models </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            post mean  post SD   post p(B != 0)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Intercept  95.42308    0.66740   1.00000      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.45542    0.12077   0.97454      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.65644    0.04565   0.76017      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X3          0.00000    0.00000   0.30660      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X4          0.00000    0.00000   0.44354      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1          1.46053    0.12098   0.98244      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X2          0.65874    0.04573   0.77136      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X3          0.00000    0.00000   0.25506      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X4          0.00000    0.00000   0.39483      </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">coef.hald.gprior</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="coef-12.png" alt="" width="700" height="433"></span>
 <span class="r-plt img"><img src="coef-13.png" alt="" width="700" height="433"></span>
@@ -245,12 +245,12 @@ American Statistical Association.  103:410-423.  <br><a href="https://doi.org/10
 <span class="r-plt img"><img src="coef-15.png" alt="" width="700" height="433"></span>
 <span class="r-plt img"><img src="coef-16.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">coef.hald.gprior</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 2.5%     97.5%       beta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept 93.9689432 96.877211 95.4230769</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1         1.1922938  1.718554  1.4554239</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X2         0.5569707  0.755910  0.6564404</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X3         0.0000000  0.000000  0.0000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X4         0.0000000  0.000000  0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 2.5%      97.5%       beta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept 93.9689432 96.8772106 95.4230769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1         1.1969385  1.7241210  1.4605298</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X2         0.5590993  0.7583872  0.6587433</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X3         0.0000000  0.0000000  0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X4         0.0000000  0.0000000  0.0000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>

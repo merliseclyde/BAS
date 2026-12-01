@@ -54,7 +54,8 @@
 <span>  include.always <span class="op">=</span> <span class="op">~</span><span class="fl">1</span>,</span>
 <span>  method <span class="op">=</span> <span class="st">"MCMC"</span>,</span>
 <span>  update <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  bestmodel <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  bestmodel <span class="op">=</span> <span class="fu">deprecated</span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  initial_model <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  prob.rw <span class="op">=</span> <span class="fl">0.5</span>,</span>
 <span>  burnin.iterations <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  MCMC.iterations <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -92,7 +93,10 @@ exponential family; currently only `binomial()` with the logistic link and
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
 <dd><p>optional vector of weights to be used in the fitting process.
-May be missing in which case weights are 1.</p></dd>
+May be missing in which case weights are 1. Weights must be non-negative; observations with zero weight are not
+used in fitting (so they do not count in the sample size used by priors such
+as <code>bic.prior</code>), as in <code>glm</code>, but are kept in the object for
+fitted values.</p></dd>
 
 
 <dt id="arg-subset">subset<a class="anchor" aria-label="anchor" href="#arg-subset"></a></dt>
@@ -206,8 +210,29 @@ recommended. If the model space will be enumerated, leave at the default.</p></d
 
 
 <dt id="arg-bestmodel">bestmodel<a class="anchor" aria-label="anchor" href="#arg-bestmodel"></a></dt>
-<dd><p>optional binary vector representing a model to initialize
-the sampling. If NULL sampling starts with the null model</p></dd>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> Use
+<code>initial_model</code> instead; <code>bestmodel</code> is the old name of that
+argument.</p></dd>
+
+
+<dt id="arg-initial-model">initial_model<a class="anchor" aria-label="anchor" href="#arg-initial-model"></a></dt>
+<dd><p>optional binary (0/1) vector giving the model used to
+start sampling, with one entry for each column of the design matrix (the
+intercept first, in the order of <code>object$namesx</code>).  If NULL, sampling
+starts with the null model (the intercept and any variables in
+<code>include.always</code>); variables in <code>include.always</code> are always added.
+With <code>method = "BAS"</code> the initial model is the first model sampled, so
+<code>n.models = 1</code> fits just that model, and with the MCMC methods it is the
+starting state of the Markov chain, e.g. to restart sampling at the highest
+probability model from an earlier run. With <code>n.models = 1</code> the MCMC
+methods fit just the initial model using <code>method = "BAS"</code>).  It is never
+used with <code>method = "deterministic"</code>, which enumerates models in order of
+their probability under <code>initprobs</code>: the first model includes the
+variables with <code>initprobs</code> greater than 0.5, and a warning is given if
+<code>initial_model</code> is supplied.  With <code>force.heredity = TRUE</code> an
+initial model that violates the heredity constraints is replaced by the null
+model.  See <code><a href="extract_model.html">extract_model</a></code> to fit a single model such as the
+median probability model.</p></dd>
 
 
 <dt id="arg-prob-rw">prob.rw<a class="anchor" aria-label="anchor" href="#arg-prob-rw"></a></dt>
@@ -451,6 +476,12 @@ Li</p>
 <span class="r-in"><span>              method<span class="op">=</span><span class="st">"MCMC+BAS"</span>, MCMC.iterations<span class="op">=</span><span class="fl">2500</span>,</span></span>
 <span class="r-in"><span>              betaprior<span class="op">=</span><span class="fu"><a href="IC.prior.html">bic.prior</a></span><span class="op">(</span><span class="op">)</span>, family<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>              modelprior<span class="op">=</span><span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># start the MCMC sampler at a given model with initial_model, a 0/1 vector</span></span></span>
+<span class="r-in"><span><span class="co"># with an entry for each column of the design matrix (the intercept first)</span></span></span>
+<span class="r-in"><span><span class="va">pima.start</span> <span class="op">=</span> <span class="fu">bas.glm</span><span class="op">(</span><span class="va">type</span> <span class="op">~</span> <span class="va">.</span>, data<span class="op">=</span><span class="va">Pima.tr</span>, method<span class="op">=</span><span class="st">"MCMC"</span>,</span></span>
+<span class="r-in"><span>              MCMC.iterations<span class="op">=</span><span class="fl">2500</span>, betaprior<span class="op">=</span><span class="fu"><a href="IC.prior.html">bic.prior</a></span><span class="op">(</span><span class="op">)</span>, family<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>              modelprior<span class="op">=</span><span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>              initial_model<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># Poisson example</span></span></span>
 <span class="r-in"><span><span class="kw">if</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"glmbb"</span>, quietly<span class="op">=</span><span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">crabs</span>, package<span class="op">=</span><span class="st">'glmbb'</span><span class="op">)</span></span></span>
