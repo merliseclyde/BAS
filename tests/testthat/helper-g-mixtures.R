@@ -3,7 +3,13 @@
 # d is the rank of the model including the intercept; alpha is rscale^2 for
 # "JZS" and the hyperparameter for "hyper-g" and "hyper-g-n".
 gmix_reference <- function(R2, n, d, alpha, prior = "JZS") {
-  if (d <= 1 || d >= n || R2 >= 1) return(c(logmarg = 0, shrinkage = 1))
+  if (d <= 1) return(c(logmarg = 0, shrinkage = 1))
+  if (d >= n) {
+    # saturated model: the posterior of g is its prior
+    return(c(logmarg = 0, shrinkage = gmix_prior_mean(n, alpha, prior)))
+  }
+  # perfect fits are evaluated at R2 = 1 - .Machine$double.eps
+  R2 <- min(R2, 1 - .Machine$double.eps)
   log1pexp <- function(x) ifelse(x > 30, x, log1p(exp(x)))
   logprior <- switch(prior,
     "JZS" = function(u) 0.5 * log(0.5 * n * alpha) - lgamma(0.5) - 1.5 * u -
@@ -30,6 +36,17 @@ gmix_reference <- function(R2, n, d, alpha, prior = "JZS") {
   I <- int(f)
   Is <- int(function(u) f(u) * plogis(u))
   c(logmarg = log(I) + opt$objective, shrinkage = Is / I)
+}
+
+# prior mean of g/(1 + g)
+gmix_prior_mean <- function(n, alpha, prior) {
+  dens <- switch(prior,
+    "JZS" = function(g) sqrt(n * alpha / 2) / gamma(0.5) * g^(-1.5) *
+      exp(-n * alpha / (2 * g)),
+    "hyper-g" = function(g) (alpha - 2) / 2 * (1 + g)^(-alpha / 2),
+    "hyper-g-n" = function(g) (alpha - 2) / (2 * n) * (1 + g / n)^(-alpha / 2)
+  )
+  integrate(function(g) g / (1 + g) * dens(g), 0, Inf, rel.tol = 1e-10)$value
 }
 
 # check all models in a bas.lm fit against gmix_reference()

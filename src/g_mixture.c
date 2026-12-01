@@ -29,9 +29,21 @@
    The integrands are written in u = log(g) (including the Jacobian g),
    centred at the mode of the log integrand, scaled by its curvature there,
    and divided by the integrand at the mode, so that they neither overflow for
-   large n nor are too concentrated for the integration rule.  The null
-   model (d = 1), models with no residual degrees of freedom (d >= n) and
-   perfect fits (R2 >= 1) have Bayes factor 1 and shrinkage 1. */
+   large n nor are too concentrated for the integration rule.
+
+   Special cases:
+   * the null model (d = 1) has Bayes factor 1 and shrinkage 1;
+   * a saturated model (d = n, so that R2 = 1) has Bayes factor
+     int pi(g) dg = 1, as the likelihood does not depend on g, and the
+     posterior of g is its prior, so that the shrinkage is the prior mean of
+     g/(1 + g) (2/alpha for hyper-g);
+   * for a perfect fit with residual degrees of freedom (R2 = 1, d < n) the
+     Bayes factor is infinite (this is how these priors resolve the
+     "information paradox" of Liang et al 2008), so R2 is capped at
+     1 - DBL_EPSILON, giving a very large but finite Bayes factor and
+     shrinkage close to 1.  For R2 < 1 the Bayes factor and shrinkage are
+     finite for every d < n (as the integrand is O(g^(-(d - 1 + alpha)/2))
+     for hyper-g as g -> Inf), so no restriction on the rank is needed. */
 
 /* maximum number of subintervals for Rdqagi; work arrays are on the stack
    rather than from R_alloc(), which is not freed until .C() returns */
@@ -135,14 +147,26 @@ void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
 
   *logmarg = 0.0;
   *shrinkage = 1.0;
-  if (d <= 1 || d >= n || R2 >= 1.0) return;
+  if (d <= 1) return;
+  if (d >= n) {
+    /* saturated model: the Bayes factor is 1, and the shrinkage is the
+       prior mean of g/(1 + g) */
+    if (prior == GMIX_HYPERG) {
+      *shrinkage = 2.0 / alpha;
+      return;
+    }
+    R2 = 1.0;
+    d = n;
+  } else if (R2 > 1.0 - DBL_EPSILON) {
+    R2 = 1.0 - DBL_EPSILON;
+  }
 
   par.prior = prior;
   par.R2 = R2;
   par.n = (double) n;
   par.d = (double) d;
   par.alpha = alpha;
-  par.log1mR2 = log1p(-R2);
+  par.log1mR2 = (R2 >= 1.0) ? R_NegInf : log1p(-R2);
   par.logn = log((double) n);
   par.shrinkage = 0;
   switch (prior) {
@@ -162,7 +186,7 @@ void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
      enough to contain it. */
   lower = -par.logn - 20.0;
   if (prior == GMIX_JZS) lower += log(alpha);
-  upper = par.logn - par.log1mR2 + 20.0;
+  upper = par.logn + 20.0 + ((R2 >= 1.0) ? 20.0 : -par.log1mR2);
   if (prior == GMIX_JZS && log(alpha) > 0.0) upper += log(alpha);
   par.umode = gmix_mode(lower, upper, &par);
   par.lmax = gmix_logf(par.umode, &par);
@@ -177,6 +201,7 @@ void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
   par.shrinkage = 1;
   integral_shrinkage = gmix_integrate(&par);
 
-  *logmarg = log(integral) + log(par.scale) + par.lmax;
+  /* for a saturated model the integral is that of the prior, which is 1 */
+  *logmarg = (d >= n) ? 0.0 : log(integral) + log(par.scale) + par.lmax;
   *shrinkage = integral_shrinkage / integral;
 }

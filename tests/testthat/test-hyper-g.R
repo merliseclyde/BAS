@@ -33,7 +33,10 @@ test_that("hyper-g priors are exact for models with few residual df", {
     expect_true(all(fit$shrinkage > 0 & fit$shrinkage <= 1))
     resid_df <- fit$n - fit$rank
     expect_true(all(fit$logmarg[resid_df %in% 1:3] != 0))
-    expect_equal(fit$shrinkage[resid_df == 0], rep(1, sum(resid_df == 0)))
+    # saturated models: the shrinkage is the prior mean of g/(1 + g)
+    expect_equal(fit$shrinkage[resid_df == 0],
+                 rep(gmix_prior_mean(fit$n, fit$alpha, prior), sum(resid_df == 0)),
+                 tolerance = 1e-6)
     gmix_check(fit, tol = 1e-5)
   }
 })
@@ -57,13 +60,51 @@ test_that("hyper-g priors are accurate for large n and near-perfect fits", {
   }
 })
 
-test_that("null, saturated and perfect-fit models have Bayes factor 1", {
+test_that("null, saturated and perfect-fit models", {
   for (prior in c("hyper-g", "hyper-g-n", "JZS")) {
-    alpha <- if (prior == "JZS") 1 else 3
-    expect_equal(gmix_C(0.5, 20, 1, alpha, prior), c(logmarg = 0, shrinkage = 1))
-    expect_equal(gmix_C(0.5, 20, 20, alpha, prior), c(logmarg = 0, shrinkage = 1))
-    expect_equal(gmix_C(1, 20, 3, alpha, prior), c(logmarg = 0, shrinkage = 1))
+    for (alpha in if (prior == "JZS") c(0.5, 1) else c(2.5, 3, 4)) {
+      # the null model
+      expect_equal(gmix_C(0.5, 20, 1, alpha, prior),
+                   c(logmarg = 0, shrinkage = 1))
+      # a saturated model: Bayes factor 1 and the prior mean of g/(1 + g),
+      # which is 2/alpha for hyper-g
+      prior_mean <- gmix_prior_mean(20, alpha, prior)
+      if (prior == "hyper-g") expect_equal(prior_mean, 2 / alpha)
+      expect_equal(gmix_C(1, 20, 20, alpha, prior),
+                   c(logmarg = 0, shrinkage = prior_mean), tolerance = 1e-6)
+      # R2 slightly above 1 from rounding error
+      expect_equal(gmix_C(1 + 1e-12, 20, 20, alpha, prior),
+                   gmix_C(1, 20, 20, alpha, prior))
+      # a perfect fit with residual degrees of freedom: evaluated at
+      # R2 = 1 - .Machine$double.eps, a very large Bayes factor
+      perfect <- gmix_C(1, 20, 3, alpha, prior)
+      expect_equal(perfect, gmix_C(1 - .Machine$double.eps, 20, 3, alpha, prior))
+      expect_equal(perfect, gmix_reference(1, 20, 3, alpha, prior),
+                   tolerance = 1e-6)
+      expect_gt(perfect[["logmarg"]], 100)
+      expect_gt(perfect[["shrinkage"]], 0.999)
+    }
   }
+})
+
+test_that("bas.lm warns about perfect fits with residual degrees of freedom", {
+  set.seed(115)
+  d <- data.frame(x1 = rnorm(20), x2 = rnorm(20), x3 = rnorm(20))
+  d$y <- 1 + 2 * d$x1 - d$x2
+  for (prior in c("hyper-g", "hyper-g-n", "JZS")) {
+    expect_warning(fit <- bas.lm(y ~ ., data = d, prior = prior),
+                   "fit the data exactly")
+    # the models that include x1 and x2 dominate
+    expect_equal(fit$probne0[2:3], c(1, 1))
+  }
+  # 1 - R2 for an exact fit is rounding error, which grows with the mean of
+  # the response and differs between platforms
+  d$y <- d$y + 1000
+  expect_warning(fit <- bas.lm(y ~ ., data = d, prior = "JZS"),
+                 "fit the data exactly")
+  expect_equal(fit$probne0[2:3], c(1, 1))
+  expect_no_warning(bas.lm(y ~ ., data = transform(d, y = y + rnorm(20)),
+                           prior = "JZS"))
 })
 
 test_that("update.bas with hyper-g priors agrees with bas.lm", {

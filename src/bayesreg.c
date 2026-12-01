@@ -71,10 +71,13 @@ void gexpectations(int p, int pmodel, int nobs, double R2, double alpha, int met
 
   *shrinkage = 1.0;
 
-   if (!R_FINITE(R2) || R2 > 1.0 || R2 < 0.0) {
+   if (!R_FINITE(R2) || R2 > 1.0 + sqrt(DBL_EPSILON) || R2 < 0.0) {
      *logmarg = NA_REAL;
      return;
      }
+   // R2 slightly above 1 from rounding error for saturated models or perfect
+   // fits (GitHub issue #115)
+   if (R2 > 1.0) R2 = 1.0;
     switch (method) {
      case 0:
       *logmarg = logBF_gprior(R2, nobs, pmodel,alpha);
@@ -368,7 +371,12 @@ extern double hyp2f1(double a, double b, double c, double x);
 double shrinkage_hyperg(double R2, int n, int p, double alpha)
 { double a, c, Eg, Egplus1, s;
 
-  if (p == 1 || p >= n || R2 >= 1.0) return(1.0);
+  if (p == 1) return(1.0);
+  /* saturated model: the posterior of g is its prior, with
+     E[g/(1 + g)] = 2/alpha */
+  if (p >= n) return(2.0/alpha);
+  /* a perfect fit: use numerical integration with R2 = 1 - DBL_EPSILON */
+  if (R2 > 1.0 - DBL_EPSILON) return(NA_REAL);
   a = ((double) n - 1.0 ) / 2.0;
   c = (double) p  - 1.0 + alpha;
   Eg = hyp2f1(a, 2.0, (c + 2.0)/2.0, R2);
@@ -384,7 +392,8 @@ double shrinkage_hyperg(double R2, int n, int p, double alpha)
 double logBF_hyperGprior(double R2, int n, int p, double alpha)
 { double a, c, hf1;
 
-  if (p == 1 || p >= n || R2 >= 1.0) return(0.0);
+  if (p == 1 || p >= n) return(0.0);
+  if (R2 > 1.0 - DBL_EPSILON) return(NA_REAL);
   a = ((double) n - 1.0)/2.0;
   c = ((double) p - 1.0  + alpha)/2.0;
   hf1 = hyp2f1(a, 1.0, c, R2);
@@ -452,7 +461,7 @@ double shrinkage_laplace(double R2, int n, int p, double alpha)
     dp = (double) (p - 1);
    if (p == 1) shrinkage = 1.0;
    else {
-     if ( p >= n) shrinkage = 2.0/(2.0 + alpha);
+     if ( p >= n) shrinkage = 2.0/alpha;  // prior mean of g/(1 + g)
      else {
        lognc = log(alpha/2.0 - 1.0);
        ghat = (-6.+ alpha + dp + (4. - dn)*R2 -

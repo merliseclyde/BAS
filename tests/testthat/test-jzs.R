@@ -34,8 +34,10 @@ test_that("JZS shrinkage is in (0, 1] when n < p (GitHub issue #114)", {
   # saturated models (no residual degrees of freedom) and the null model
   sat <- fit$rank >= fit$n
   expect_true(any(sat))
-  expect_equal(fit$shrinkage[sat | fit$rank == 1],
-               rep(1, sum(sat | fit$rank == 1)))
+  expect_equal(fit$shrinkage[fit$rank == 1], 1)
+  expect_equal(fit$shrinkage[sat],
+               rep(gmix_prior_mean(fit$n, 1, "JZS"), sum(sat)),
+               tolerance = 1e-6)
   expect_equal(fit$logmarg[sat | fit$rank == 1],
                rep(0, sum(sat | fit$rank == 1)))
   jzs_check(fit, tol = 1e-5)

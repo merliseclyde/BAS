@@ -61,8 +61,20 @@ are from that model. GitHub issue #49
   - `"JZS"`, `"hyper-g"` and `"hyper-g-n"` now share one numerical integration over log(g), centred and scaled at
   the mode, which agrees with `integrate()` to about 1e-9 for n from 5 to 1e6 and R2 up to 1 - 1e-10, and is faster
   for `"JZS"`. Models with one residual degree of freedom are now integrated rather than given a Bayes factor of 1
-  under `"JZS"`; the null model, models with no residual degrees of freedom and perfect fits have Bayes factor 1 and
-  shrinkage 1 under all three priors.
+  under `"JZS"`.
+  - Saturated models (rank n, when p >= n) fit the data exactly and their likelihood does not depend on g, so their
+  Bayes factor is 1 and their shrinkage is now the prior mean of g/(1 + g) (2/alpha for `"hyper-g"`; by numerical
+  integration for `"JZS"` and `"hyper-g-n"`) rather than 1 (or 2/(2 + alpha) for `"hyper-g-laplace"`).
+  - Perfect fits with residual degrees of freedom (R2 = 1 with rank less than n) have infinite Bayes factors under
+  these priors (this is how they resolve the information paradox), but were given a Bayes factor of 1. R2 is now
+  capped at 1 - `.Machine$double.eps`, so that exact fits (for which 1 - R2 is rounding error) have very large Bayes
+  factors and dominate the posterior, and `bas.lm()` and `update()` give a warning, detecting exact fits with a
+  tolerance for rounding error that scales with the mean of the response relative to its standard deviation. Values of R2 slightly greater than 1 from rounding error are set to 1 rather than giving `NA`.
+  - The help page for `bas.lm()` has a new section, "Saturated models, perfect fits and p > n", on these cases, the
+  rank restriction suggested by Liang et al (2008), which is not needed for the Bayes factors or shrinkage to be
+  finite, and when truncated priors on the model space such as `tr.beta.binomial()` are useful.
+  - A regression test reproduces the marginal inclusion probabilities for the US crime data in Table 2 of Liang et al
+  (2008) to within 0.01 (the paper reports two decimal places).
   - The help page for `bas.lm()` now gives the hyper-g prior as g/(1 + g) ~ Beta(1, alpha/2 - 1) (Liang et al, 2008),
   as implemented, rather than Beta(1, alpha/2).
 

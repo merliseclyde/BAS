@@ -105,6 +105,7 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     which <- which.matrix(object$which, object$n.vars)
     object$probne0 <- as.vector(object$postprobs %*% which)
   }
+  .warn.perfect.fit(object)
   return(object)
 }
 
@@ -117,6 +118,42 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
   }
   if (prior == "JZS" && !(is.numeric(alpha) && length(alpha) == 1 && alpha > 0)) {
     stop("alpha must be positive for prior = \"JZS\"")
+  }
+  invisible(NULL)
+}
+
+# A model that fits the data exactly (R2 = 1) but has residual degrees of
+# freedom has an infinite Bayes factor under the mixtures of g-priors, which
+# is how they resolve the information paradox (GitHub issue #115).  The C
+# code computes R2 from the uncentred sums of squares, so that for an exact
+# fit 1 - R2 is rounding error, of order .Machine$double.eps * sum(w y^2) /
+# SSY, which differs between platforms; the Bayes factor is then very large
+# (R2 is capped at 1 - .Machine$double.eps) but depends on that rounding
+# error.  Exact fits are detected allowing for it.
+.perfect.fit.tol <- function(object) {
+  w <- object$weights
+  pos <- w > 0
+  y <- object$Y[pos]
+  w <- w[pos]
+  ybar <- sum(w * y) / sum(w)
+  SSY <- sum(w * (y - ybar)^2)
+  if (!(SSY > 0)) return(0)
+  1e3 * .Machine$double.eps * max(1, sum(w * y^2) / SSY)
+}
+
+.warn.perfect.fit <- function(object) {
+  if (!(object$prior %in% c("JZS", "hyper-g", "hyper-g-n"))) return(invisible(NULL))
+  perfect <- (1 - object$R2) <= .perfect.fit.tol(object) & object$rank > 1 &
+    object$rank < object$n
+  if (any(perfect)) {
+    warning(paste0(
+      sum(perfect), " model(s) fit the data exactly (R2 = 1 up to rounding ",
+      "error) with residual degrees of freedom; their Bayes factors are ",
+      "infinite under prior = \"", object$prior, "\" in theory, and are very ",
+      "large but depend on rounding error here, so that they dominate the ",
+      "posterior. Check for a response that is an exact linear function of ",
+      "the predictors."
+    ), call. = FALSE)
   }
   invisible(NULL)
 }

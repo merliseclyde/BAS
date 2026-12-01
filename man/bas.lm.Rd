@@ -119,7 +119,8 @@ models sampled under EB-local.
 \item{alpha}{optional hyperparameter in g-prior or hyper g-prior.  For
 Zellner's g-prior, alpha = g, for the Liang et al hyper-g or hyper-g-n
 method, recommended choice is alpha are between (2 < alpha < 4), with alpha
-= 3 the default.  For the Zellner-Siow prior alpha = 1 by default, but can be used
+= 3 the default; 2 < alpha <= 3 resolves the information paradox for all
+models with residual degrees of freedom (see the section below).  For the Zellner-Siow prior alpha = 1 by default, but can be used
 to modify the rate parameter in the gamma prior on g,  
 \deqn{1/g \sim G(1/2, n*\alpha/2)} so that
 \deqn{\beta \sim C(0, \sigma^2 \alpha (X'X/n)^{-1})}.
@@ -406,6 +407,50 @@ include Zellner's g-prior, the Hyper-g prior (Liang et al 2008, the
 Zellner-Siow Cauchy prior, Empirical Bayes (local and global) g-priors.  AIC
 and BIC are also included, while a range of priors on the model space are available.
 }
+\section{Saturated models, perfect fits and p > n}{
+
+For the mixtures of g-priors (\code{"JZS"}, \code{"hyper-g"} and
+\code{"hyper-g-n"}), let d be the rank of a model including the intercept.
+\itemize{
+\item If \eqn{R^2 < 1} and d < n, the Bayes factor and the posterior mean
+of the shrinkage factor g/(1 + g) are finite and the posterior distribution
+is proper for every rank (for the hyper-g priors this needs only
+alpha > 2).  Liang et al (2008, Section 7) suggest placing zero prior
+probability on models of rank greater than or equal to n - 3 - alpha
+(hyper-g) or n - 2 (Zellner-Siow); this is not needed for the Bayes factors
+or E[g/(1 + g)] to be finite, although moments of g itself, such as E[g],
+may not exist.
+\item A saturated model (d = n, possible only when p >= n) fits the data
+exactly, and its likelihood does not depend on g, so the posterior
+distribution of g is its prior.  Its Bayes factor (relative to the null
+model) is 1 and its shrinkage is the prior mean of g/(1 + g): 2/alpha for
+\code{"hyper-g"}, and obtained by numerical integration for \code{"JZS"}
+and \code{"hyper-g-n"}.
+\item A model that fits the data exactly but has residual degrees of
+freedom (\eqn{R^2 = 1} and d < n) has an infinite Bayes factor, which is how
+these priors resolve the "information paradox" of Liang et al (2008); for
+\code{"hyper-g"} and \code{"hyper-g-n"} this holds when alpha <= n - d + 2,
+so for all such models if 2 < alpha <= 3 (otherwise it is large but finite).
+In floating point, \eqn{1 - R^2} for an exact fit is rounding error (which
+grows with the mean of the response relative to its standard deviation and
+differs between platforms), and \eqn{R^2} is capped at
+\eqn{1 -} \code{.Machine$double.eps}, so the Bayes factor is very large but
+depends on the rounding error; such a model dominates the posterior, and
+\code{bas.lm} gives a warning.
+}
+Truncated priors on the model space are therefore not needed for proper
+posterior distributions when p > n, but they are often desirable: there
+are \code{choose(p, n - 1)} saturated models, each with Bayes factor 1, and
+many near-saturated models, which together may have appreciable posterior
+probability under \code{beta.binomial()} or \code{uniform()} priors and slow
+down sampling, while they provide no information about which predictors
+are important.  \code{tr.beta.binomial(1, 1, trunc = n - 2)} (where
+\code{trunc} counts the predictors, excluding the intercept) gives zero
+prior probability to the saturated models; a smaller value of \code{trunc},
+such as the rank restriction of Liang et al (2008), also excludes
+near-saturated models.
+}
+
 \examples{
 
 library(MASS)
