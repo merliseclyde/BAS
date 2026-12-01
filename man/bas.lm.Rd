@@ -55,7 +55,10 @@ used in the fitting process.}
 
 \item{weights}{an optional vector of weights to be used in the fitting
 process. Should be NULL or a numeric vector. If non-NULL, Bayes estimates
-are obtained assuming that \eqn{Y_i \sim N(x^T_i\beta, \sigma^2/w_i)}.}
+are obtained assuming that \eqn{Y_i \sim N(x^T_i\beta, \sigma^2/w_i)}. Weights must be non-negative; observations with zero
+weight are not used in fitting (so they do not count in the sample size or
+degrees of freedom), as in \code{lm}, but are kept in the object for fitted
+values.}
 
 \item{contrasts}{an optional list. See the contrasts.arg of `model.matrix.default()`.}
 

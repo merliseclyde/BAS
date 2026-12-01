@@ -31,7 +31,10 @@
 #' `poisson()` and `Gamma()`with the log link are available.
 #' @param data data frame
 #' @param weights optional vector of weights to be used in the fitting process.
-#' May be missing in which case weights are 1.
+#' May be missing in which case weights are 1. Weights must be non-negative; observations with zero weight are not
+#' used in fitting (so they do not count in the sample size used by priors such
+#' as \code{bic.prior}), as in \code{glm}, but are kept in the object for
+#' fitted values.
 #' @param subset subset of data used in fitting
 #' @param contrasts an optional list. See the contrasts.arg of `model.matrix.default()`.
 #' @param offset a priori known component to be included in the linear
@@ -399,6 +402,32 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   offset <- model.offset(mf)
   if (is.null(offset)) offset <- rep(0, nobs)
 
+  # GitHub issue #111: observations with zero weight do not contribute to the
+  # likelihood, so they are dropped for fitting and the sample size (used for
+  # the degrees of freedom and for priors that depend on n, such as BIC,
+  # robust and hyper-g/n) is the number of observations with positive
+  # weights, as in glm().  All observations are kept in the object (X, Y,
+  # weights, offset) so that fitted values are available for every
+  # observation.
+  if (any(is.na(weights)) || any(weights < 0)) {
+    stop("missing or negative weights not allowed")
+  }
+  Yorg <- Y
+  Xorg <- X
+  weights.org <- weights
+  offset.org <- offset
+  positive <- weights > 0
+  if (!any(positive)) {
+    stop("all weights are zero")
+  }
+  if (!all(positive)) {
+    Y <- if (is.matrix(Y)) Y[positive, , drop = FALSE] else Y[positive]
+    X <- X[positive, , drop = FALSE]
+    weights <- weights[positive]
+    offset <- offset[positive]
+    nobs <- sum(positive)
+  }
+
   null.model = glm(Y ~ 1,
                       offset = offset,
                       family = eval(call$family))
@@ -564,6 +593,23 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   y = Y
   eval(family$initialize)
   storage.mode(y) <- "double"
+  # response and prior weights for all observations, coerced in the same
+  # way, to store in the object (issue #111)
+  if (all(positive)) {
+    y.all <- y
+    weights.all <- weights
+  } else {
+    coerced <- local({
+      y <- Yorg
+      weights <- weights.org
+      nobs <- length(weights)
+      eval(family$initialize)
+      storage.mode(y) <- "double"
+      list(y = y, weights = weights)
+    })
+    y.all <- coerced$y
+    weights.all <- coerced$weights
+  }
   
   result <- switch(method,
     "MCMC_OLD" = .Call(C_glm_mcmc,
@@ -684,11 +730,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   result$df <- df
   result$R2 <- 1.0 - result$deviance/null.deviance
   result$n.vars <- p
-  result$Y <- y
-  result$X <- X
-  result$weights = weights
+  # all observations, including any with zero weight (issue #111)
+  result$Y <- y.all
+  result$X <- Xorg
+  result$weights <- weights.all
   # offset is needed to recover the IRLS weights in predict (issue #52)
-  result$offset <- as.numeric(offset)
+  result$offset <- as.numeric(offset.org)
   result$call <- call
   result$terms <- mt
   result$contrasts <- attr(X, "contrasts")

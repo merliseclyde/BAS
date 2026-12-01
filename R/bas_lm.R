@@ -114,7 +114,10 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' used in the fitting process.
 #' @param weights an optional vector of weights to be used in the fitting
 #' process. Should be NULL or a numeric vector. If non-NULL, Bayes estimates
-#' are obtained assuming that \eqn{Y_i \sim N(x^T_i\beta, \sigma^2/w_i)}.
+#' are obtained assuming that \eqn{Y_i \sim N(x^T_i\beta, \sigma^2/w_i)}. Weights must be non-negative; observations with zero
+#' weight are not used in fitting (so they do not count in the sample size or
+#' degrees of freedom), as in \code{lm}, but are kept in the object for fitted
+#' values.
 #' @param contrasts an optional list. See the contrasts.arg of `model.matrix.default()`.
 #' @param na.action a function which indicates what should happen when the data
 #' contain NAs. The default is "na.omit".
@@ -711,6 +714,28 @@ bas.lm <- function(formula,
     )))
   }
 
+  # GitHub issue #111: observations with zero weight do not contribute to the
+  # likelihood, so they are dropped for fitting and the sample size n (used
+  # for the degrees of freedom and for priors that depend on n, such as BIC
+  # and g = n) is the number of observations with positive weights, as in
+  # lm().  All observations are kept in the object (X, Y, weights) so that
+  # fitted values are available for every observation.
+  if (any(is.na(weights)) || any(weights < 0)) {
+    stop("missing or negative weights not allowed")
+  }
+  Yorg <- Y
+  weights.org <- weights
+  positive <- weights > 0
+  if (!any(positive)) {
+    stop("all weights are zero")
+  }
+  if (!all(positive)) {
+    X <- X[positive, , drop = FALSE]
+    Y <- Y[positive]
+    weights <- weights[positive]
+    n <- sum(positive)
+  }
+
   mean.x <- apply(X[, -1, drop = F], 2, weighted.mean, w = weights)
   ones <- X[, 1]
   X <- cbind(ones, sweep(X[, -1, drop = FALSE], 2, mean.x))
@@ -1080,8 +1105,9 @@ bas.lm <- function(formula,
   result$probne0.RN <- result$probne0
   result$postprobs.RN <- result$postprobs
   result$include.always <- keep
-  # prior weights are needed for standard errors in predict (issue #52)
-  result$weights <- weights
+  # prior weights are needed for standard errors in predict (issue #52);
+  # all observations, including any with zero weight (issue #111)
+  result$weights <- weights.org
 
  
   if (importance.sampling) {
@@ -1132,7 +1158,7 @@ bas.lm <- function(formula,
   }
   result$df <- df
   result$n.vars <- p
-  result$Y <- Yvec
+  result$Y <- as.numeric(Yorg)
   result$X <- Xorg
   result$mean.x <- mean.x
   result$call <- call

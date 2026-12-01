@@ -32,6 +32,13 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* Observations with zero weight are now dropped for fitting in `bas.lm()` and `bas.glm()`, so that the residual degrees
+of freedom and the sample size used by priors that depend on n (e.g. BIC, `g = n`, `robust()` and `hyper.g.n()`)
+count only the observations with positive weights, as in `lm()` and `glm()`. Previously they were counted, giving
+standard errors, marginal likelihoods and posterior probabilities that differed from fitting only the observations with
+positive weights. All observations are still kept in the object, so fitted values are available for every
+observation. Negative or missing weights are now an error. GitHub issue #111
+
 * `bas.lm()` with `importance.sampling = TRUE` dropped models for methods other than `"AMCMC"`, as models with a
 sampling probability of zero were removed after sampling: `method = "BAS"` dropped the initial model (one model fewer
 than requested, and none with `n.models = 1`) and `method = "MCMC"` dropped every model. Importance sampling is only

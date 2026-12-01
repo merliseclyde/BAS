@@ -49,7 +49,10 @@ exponential family; currently only `binomial()` with the logistic link and
 \item{data}{data frame}
 
 \item{weights}{optional vector of weights to be used in the fitting process.
-May be missing in which case weights are 1.}
+May be missing in which case weights are 1. Weights must be non-negative; observations with zero weight are not
+used in fitting (so they do not count in the sample size used by priors such
+as \code{bic.prior}), as in \code{glm}, but are kept in the object for
+fitted values.}
 
 \item{subset}{subset of data used in fitting}
 
