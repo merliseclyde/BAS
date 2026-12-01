@@ -49,7 +49,7 @@ test_that("example from the issue: SEs and df agree with lm", {
 test_that("bas.lm with zero weights equals the fit without those observations", {
   d <- sim_zero_weight_data()
   d_pos <- d[d$w > 0, ]
-  for (prior in c("BIC", "g-prior", "ZS-null", "JZS", "hyper-g-n",
+  for (prior in c("BIC", "g-prior", "JZS", "hyper-g-n",
                   "EB-local")) {
     fit <- bas.lm(y ~ x1 + x2 + x3, data = d, weights = w, prior = prior)
     ref <- bas.lm(y ~ x1 + x2 + x3, data = d_pos, weights = w, prior = prior)

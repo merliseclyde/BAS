@@ -82,7 +82,7 @@ probability due to Thomas Lumley
 
 require(graphics)
 data("Hald")
-hald.ZSprior <- bas.lm(Y ~ ., data = Hald, prior = "ZS-null")
+hald.ZSprior <- bas.lm(Y ~ ., data = Hald, prior = "JZS")
 image(hald.ZSprior, drop.always.included = TRUE) # drop the intercept
 }
 \references{

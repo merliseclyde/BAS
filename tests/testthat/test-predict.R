@@ -141,9 +141,9 @@ test_that("predict with se.fit = TRUE and BMA when n < p", {
   data("bodyfat")
   for (method in c("BAS", "deterministic")) {
     bas_mod <- bas.lm(Bodyfat ~ ., data = bodyfat[1:14, ], method = method)
-    # models with shrinkage > 1 under the ZS-null Laplace approximation
-    # produce NaN for model specific SEs, but have negligible posterior
-    # probability
+    # saturated models (n - d <= 1) have no residual degrees of freedom,
+    # so their model specific SEs are not finite, but they have negligible
+    # posterior probability
     expect_no_error(pred <- suppressWarnings(
       predict(bas_mod,
         newdata = bodyfat[15:20, ], se.fit = T,

@@ -27,7 +27,7 @@ objects.
 }
 \examples{
 data(Hald)
-hald.gprior =  bas.lm(Y~ ., data=Hald, prior="ZS-null", modelprior=uniform())
+hald.gprior =  bas.lm(Y~ ., data=Hald, prior = "JZS", modelprior=uniform())
 hald.bpm = predict(hald.gprior, newdata=Hald[1,],
                    se.fit=TRUE,
                    estimator="BPM")

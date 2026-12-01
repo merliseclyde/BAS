@@ -139,17 +139,17 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \item "AIC"
 #' \item "BIC"
 #' \item "g-prior", Zellner's g prior where `g` is specified using the argument `alpha`
-#' \item "JZS"  Jeffreys-Zellner-Siow prior which uses the Jeffreys
+#' \item "JZS" (the default) Jeffreys-Zellner-Siow prior which uses the Jeffreys
 #' prior on sigma and the Zellner-Siow Cauchy prior on the coefficients.
 #' The optional parameter `alpha` can be used to control
 #' the squared scale of the prior, where the default is alpha=1. Setting
 #' `alpha` is equal to rscale^2 in the BayesFactor package of Morey.
-#' This uses QUADMATH for numerical integration of g.
-#' \item  "ZS-null", a Laplace approximation to the 'JZS' prior
-#' for integration of g.  alpha = 1 only. We recommend
-#' using 'JZS' for accuracy and compatibility
-#' with the BayesFactor package, although it is
-#' slower.
+#' The marginal likelihood and the posterior mean of the shrinkage factor
+#' g/(1 + g) are obtained by numerical integration over log(g).
+#' \item  "ZS-null" `r lifecycle::badge("deprecated")` a Laplace approximation to the 'JZS' prior
+#' for integration of g, with alpha = 1 only.  Use 'JZS' instead,
+#' which agrees with the BayesFactor package; "ZS-null" was the default
+#' prior before BAS 2.2.0.
 #' \item "ZS-full" (to be deprecated)
 #' \item "hyper-g", a mixture of g-priors where the prior on
 #' g/(1+g) is a Beta(1, alpha/2) as in Liang et al (2008).  This
@@ -565,7 +565,7 @@ bas.lm <- function(formula,
                    contrasts=NULL,
                    na.action = "na.omit",
                    n.models = NULL,
-                   prior = "ZS-null",
+                   prior = "JZS",
                    alpha = NULL,
                    modelprior = beta.binomial(1, 1),
                    initprobs = "Uniform",
@@ -614,6 +614,16 @@ bas.lm <- function(formula,
       "is not one of ",
       paste(priormethods, collapse = ", ")
     ))
+  }
+
+  if (prior == "ZS-null") {
+    lifecycle::deprecate_soft(
+      "2.2.0", I('bas.lm(prior = "ZS-null")'), I('bas.lm(prior = "JZS")'),
+      details = paste(
+        "The Laplace approximation used for \"ZS-null\" can be inaccurate;",
+        "\"JZS\" uses numerical integration and is now the default."
+      )
+    )
   }
 
   if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC"))) {

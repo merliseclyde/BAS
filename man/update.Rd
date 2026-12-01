@@ -36,7 +36,7 @@ data(UScrime)
 UScrime[,-2] <- log(UScrime[,-2])
 crime.bic <-  bas.lm(y ~ ., data=UScrime, n.models=2^10, prior="BIC",initprobs= "eplogp")
 crime.ebg <- update(crime.bic, newprior="EB-global")
-crime.zs <- update(crime.bic, newprior="ZS-null")
+crime.jzs <- update(crime.bic, newprior="JZS")
 }
 
 }

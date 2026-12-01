@@ -69,7 +69,7 @@ model it will be centered at the sample mean of Y.
 
 data("Hald")
 hald.gprior =  bas.lm(Y~ ., data=Hald, n.models=2^4, alpha=13,
-                      prior="ZS-null", initprobs="Uniform", update=10)
+                      prior = "JZS", initprobs="Uniform", update=10)
 coef.hald.gprior = coefficients(hald.gprior)
 coef.hald.gprior
 plot(coef.hald.gprior)

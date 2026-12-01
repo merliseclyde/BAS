@@ -2,6 +2,13 @@
 
 ## Changes
 
+* The default prior in `bas.lm()` is now `prior = "JZS"` (Jeffreys-Zellner-Siow), which obtains marginal likelihoods
+and posterior means of the shrinkage factor g/(1 + g) by numerical integration, rather than `prior = "ZS-null"`, which
+uses a Laplace approximation for the same prior. Results with the default prior will change slightly (e.g. marginal
+inclusion probabilities for the Hald and UScrime examples change by up to about 0.02); use `prior = "ZS-null"` for the old
+results. `prior = "ZS-null"` in `bas.lm()` and `newprior = "ZS-null"` in `update()` are deprecated (with
+`lifecycle::deprecate_soft()`), and examples, the vignette and tests now use `"JZS"`. GitHub issue #114
+
 * The argument `bestmodel` of `bas.lm()` and `bas.glm()` is renamed `initial_model`, as it is the model used to start
 sampling (and to fit a single model with `n.models = 1`) rather than a "best" model. `bestmodel` still works but is
 deprecated (with `lifecycle::deprecate_soft()`, which warns once per session when `bestmodel` is used directly, but not
@@ -31,6 +38,19 @@ the BMA fitted values for the data used in fitting, as for `coef()` and `extract
 are from that model. GitHub issue #49
 
 ## Bug Fixes
+
+* The numerical integration for `prior = "JZS"` is rewritten (GitHub issue #114). The posterior mean of the shrinkage
+factor g/(1 + g) was integrated over g without rescaling, so that for large n it overflowed and was set to 1 (e.g.
+for n = 20000), it was `NaN` for some models when n < p, and for saturated models it was not 1. The log marginal
+likelihood and the shrinkage are now obtained together by integrating over log(g), scaled at the mode, which also
+makes `"JZS"` faster (up to about twice as fast; it is still about 10 times slower than the `"ZS-null"` approximation).
+
+* `update(object, newprior = "JZS")` without `alpha` used `alpha = 0` rather than the default `alpha = 1` used by
+`bas.lm()`, giving marginal likelihoods of `-Inf`. `update()` also returned `probne0` as a one-column matrix rather
+than a vector as in `bas.lm()`. GitHub issue #114
+
+* The `lifecycle` badge for the deprecated `bestmodel` argument now renders in the help pages for `bas.lm()` and
+`bas.glm()`.
 
 * `bas.glm()` with `family = Gamma(link = "log")` used the Poisson information `weights * mu` for the linear predictor
 instead of the Gamma information `weights / dispersion`, and its log-likelihood used `1/(mu * dispersion)` as the

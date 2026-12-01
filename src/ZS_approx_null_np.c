@@ -9,50 +9,55 @@
 #include <R_ext/Applic.h>
 #include "bas.h"
 
-// legacy code not in use currently
-// # nocov start
-void LogBF_ZS_null_vect(double *r2curr, int *n, int *dim, int *nmodels, double *logmarg) {
+/* JZS (Jeffreys-Zellner-Siow) prior: log marginal likelihood (Bayes factor
+   relative to the null model) and posterior expectation of the shrinkage
+   factor g/(1 + g), by numerical integration over u = log(g)
+   (GitHub issue #114).
 
-  double LogBF_ZS_null(double r2curr, int n, int d);
-  double ZS_logmarg(double r2curr, int n, int d, double rscale);
-  double rscale = 1.0;
+   With d coefficients (including the intercept) and 1/g ~ Gamma(1/2,
+   rscale * n / 2), the integrands are
+     (1 + g)^((n - d)/2) (1 + (1 - R2) g)^(-(n - 1)/2) pi(g) g
+   and the same times g/(1 + g); g is the Jacobian of u = log(g).  Both are
+   shifted by the mode of g and scaled by the log integrand at the mode, so
+   that they do not overflow for large n.  Previously the shrinkage was
+   integrated over g without this scaling (so that it was set to 1 when the
+   integral overflowed), the log marginal likelihood was computed twice, and
+   for saturated models (n - d <= 1) the shrinkage was not 1, so that it
+   could be greater than 1. */
 
+typedef struct ZS_params
+{
+  double R2, n, d, rscale;
+  double mode;   /* log integrand at the mode, subtracted */
+  double shift;  /* mode of g; u is log(g / shift) */
+  int shrinkage; /* 1 to multiply by g/(1 + g) */
+} ZS_params;
+
+static void ZS_integrand(double *x, int n, void *ex)
+{
+  ZS_params *par = (ZS_params *) ex;
+  double u, val;
   int i;
-     for (i=0; i < *nmodels; i++) {
-          logmarg[i] = ZS_logmarg(r2curr[i], *n, dim[i], rscale);
-     }
+
+  for (i = 0; i < n; i++) {
+    u = x[i] + log(par->shift);  /* log(g) */
+    val = -par->mode;
+    val += .5 * (log1pExp(u) * (par->n - par->d) -
+                 (par->n - 1.0) * log1pExp(u + log(1.0 - par->R2)));
+    val += .5 * log(.5 * par->n * par->rscale) - lgamma(.5) -
+           1.5 * u - .5 * par->rscale * par->n * exp(-u);
+    val += u;  /* log Jacobian */
+    if (par->shrinkage) {
+      val -= log1pExp(-u);  /* log(g/(1 + g)) */
+    }
+    x[i] = exp(val);
+  }
 }
 
-// # nocov  end
-
-typedef struct C_int_struct
+static double ZS_integrate(ZS_params *par)
 {
- void (*f)(double *x, int n, SEXP theta) ;    /* function */
- SEXP theta;  /*other args to f */
-} C_int_struct, *IntStruct;
-
-static void Cintfn(double *x, int n, void *ex)
-{
-
-  IntStruct IS = (IntStruct) ex;
-
-  IS->f(x, n, IS->theta);
-
-  return;
-}
-
-// use R's integrate code from QUADPACK to obtain marginal likelihood
-double ZS_logmarg(double R2, int n, int d, double rscale) {
-
-  double mode = 0.0, status=1.0, root=0.0, bound=DBL_EPSILON, epsabs, epsrel;
-  double result, abserr, *work;
-  int inf = 1L, neval, ier, limit=200, lenw, last, *iwork;
-  SEXP Rtheta;
-  C_int_struct is;
-
-
-
-  if (d <= 1 || n - d <= 1) return(0.0);
+  double bound = 0.0, epsabs, epsrel, result, abserr, *work;
+  int inf = 2, neval, ier, limit = 200, lenw, last, *iwork;
 
   epsabs = R_pow(DBL_EPSILON, 0.25);
   epsrel = epsabs;
@@ -60,73 +65,37 @@ double ZS_logmarg(double R2, int n, int d, double rscale) {
   iwork = (int *) R_alloc((size_t) limit, sizeof(int));
   work = (double *) R_alloc((size_t) lenw, sizeof(double));
 
-  mode = find_mode_g_JZS(R2, n, d, &root, &status);  // log density at mode
- // Rprintf("mode %lf g-mode %lf status = %lf\n", mode, root, status);
-
-  PROTECT(Rtheta = allocVector(REALSXP, 6));
-  REAL(Rtheta)[0] = R2;
-  REAL(Rtheta)[1] = (double) n;
-  REAL(Rtheta)[2] = (double) d;
-  REAL(Rtheta)[3] = (double) rscale;
-  REAL(Rtheta)[4] = (double) mode;
-  REAL(Rtheta)[5] = (double) root;
-
-
-
-  is.f = ZS_density;
-  is.theta = Rtheta;
-
-  inf = 2L;  // use u = log(g) os integration range i -Inf to Inf
-
-  Rdqagi(Cintfn, (void*)&is, &bound,&inf,&epsabs,&epsrel,&result,
-         &abserr,&neval,&ier,&limit,&lenw,&last,iwork,work);
-
-//  if (!R_FINITE(result)) {
-//    Rprintf("ZS return: logBF %lf R2=%lf n= %lf d=%lf r=%lf \n", log(result), ex[0], ex[1], ex[2], ex[3]);
-//  }
-
-  UNPROTECT(1);
-  return(log(result) + mode);
+  /* inf = 2: integrate u over (-Inf, Inf) */
+  Rdqagi(ZS_integrand, (void *) par, &bound, &inf, &epsabs, &epsrel,
+         &result, &abserr, &neval, &ier, &limit, &lenw, &last, iwork, work);
+  return result;
 }
 
-double ZS_shrinkage(double R2, int n, int d, double rscale) {
+void ZS_logmarg_shrinkage(double R2, int n, int d, double rscale,
+                          double *logmarg, double *shrinkage)
+{
+  double integral, integral_shrinkage, root = 0.0, status = 1.0;
+  ZS_params par;
 
-  double mode=0.0, logmarg, root=0.0, bound=0.0, epsabs, epsrel, result=0.0;
-  double abserr, *work;
-  int inf = 1L, neval, ier, limit=200, lenw, last, *iwork;
-  SEXP Rtheta;
-  C_int_struct is;
+  /* null model, saturated models and a perfect fit: as for "ZS-null" */
+  *logmarg = 0.0;
+  *shrinkage = 1.0;
+  if (d <= 1 || n - d <= 1 || R2 >= 1.0) return;
 
-  if (d <= 1) return(1.0);
+  par.R2 = R2;
+  par.n = (double) n;
+  par.d = (double) d;
+  par.rscale = rscale;
+  par.mode = find_mode_g_JZS(R2, n, d, &root, &status);
+  par.shift = root;
 
-  epsabs = R_pow(DBL_EPSILON, 0.25);
-  epsrel = epsabs;
-  lenw = 4 * limit;
-  iwork = (int *) R_alloc((size_t) limit, sizeof(int));
-  work = (double *) R_alloc((size_t) lenw, sizeof(double));
+  par.shrinkage = 0;
+  integral = ZS_integrate(&par);
+  par.shrinkage = 1;
+  integral_shrinkage = ZS_integrate(&par);
 
-  PROTECT(Rtheta = allocVector(REALSXP, 6));
-  REAL(Rtheta)[0] = R2;
-  REAL(Rtheta)[1] = (double) n;
-  REAL(Rtheta)[2] = (double) d;
-  REAL(Rtheta)[3] = (double) rscale;
-  REAL(Rtheta)[4] = (double) mode;
-  REAL(Rtheta)[5] = (double) root;
-
-
-  is.f = ZS_density_shrinkage;
-  is.theta = Rtheta;
-
-  Rdqagi(Cintfn, (void*)&is, &bound,&inf,&epsabs,&epsrel,&result,
-         &abserr,&neval,&ier,&limit,&lenw,&last,iwork,work);
-
-  logmarg = ZS_logmarg(R2, n, d, rscale);
-  if (!R_FINITE(result) || !R_FINITE(logmarg)) result = 1.0;
-  else result = exp(log(result) - logmarg + mode);
-
-//  Rprintf("Shrinkage return: logBF %lf R2=%lf n= %lf d=%lf r=%lf \n", result, ex[0], ex[1], ex[2], ex[3]);
-  UNPROTECT(1);
-  return(result);
+  *logmarg = log(integral) + par.mode;
+  *shrinkage = integral_shrinkage / integral;
 }
 
 // // return log(1 + exp(x)), preventing cancellation and overflow */
@@ -152,104 +121,6 @@ double log1pExp(double x)
     return log1p( exp(x) );
   }
 }
-
-/*. legacy code 
-double logExpXplusExpY( const double x, const double y )
-{
-  return x + log1pExp( y - x );
-}
-*/  
-
-void ZS_density(double *x, int n, SEXP Rtheta) {
-// d is p + 1  and includes the intercept
-// prior for  1/g ~ gamma(1/2, rscale*n/2)
-// x = log(g) for increased numerical stability
-   double u, R2, rscale, d, nobs, mode, shift;
-   int i;
-
-   PROTECT(Rtheta);
-   SEXP Rex = PROTECT(duplicate(Rtheta));
-
-   R2 =  REAL(Rex)[0];
-
-   nobs = REAL(Rex)[1];
-   d = REAL(Rex)[2];
-   rscale = REAL(Rex)[3];
-   mode = REAL(Rex)[4];
-   shift = REAL(Rex)[5];
-
-   for (i=0; i < n; i++) {
-    u = x[i] +  log(shift); // on input  log(g) = u; shift by mode
-    x[i] = -mode;   //  subtract mode of f on log scale
-    x[i] += .5*(log1pExp(u)*(nobs - d) -
-               (nobs-1.0)*log1pExp(u + log(1.0 - R2)));
-    x[i] += .5*log(.5*nobs*rscale) -lgamma(.5) -
-            (1.0 + .5)*u - .5*rscale*nobs*exp(-u) ;
-    x[i] += u;   // log jacobian
-//  if (!R_FINITE(x[i]))  Rprintf("integrate: u= %lf logBF= %lf R2=%lf nobs= %lf d=%lf r=%lf mode=%lf shift%lf\n",
-//            u, x[i], R2, nobs, d, rscale, mode, shift);
-
-    x[i] = exp(x[i]);
-  }
- UNPROTECT(2);
-}
-
-/*
-void ZS_density_g(double *x, int n, SEXP Rtheta) {
-  // d is p + 1  and includes the intercept
-  // prior for  1/g ~ gamma(1/2, rscale*n/2)
-  double g, R2, rscale, d, nobs, mode;
-  int i;
-
-  PROTECT(Rtheta);
-  SEXP Rex = PROTECT(duplicate(Rtheta));
-
-  R2 =  REAL(Rex)[0];
-
-  nobs = REAL(Rex)[1];
-  d = REAL(Rex)[2];
-  rscale = REAL(Rex)[3];
-  mode = REAL(Rex)[4];
-
-  for (i=0; i < n; i++) {
-    g = x[i]; // on input
-    x[i] = -mode;   // "divide" by mode or subtract on log scale
-    x[i] += .5*(log(1.0 + g)*(nobs - d) - (nobs-1.0)*log(1.0 + (1.0 - R2)*g));
-    x[i] += .5*(log(.5*nobs*rscale) -3.0*log(g) - rscale* nobs/g) - lgamma(.5);
-    if (!R_FINITE(x[i]))  Rprintf("integrate: g= %lf BF= %lf R2=%lf nobs= %lf d=%lf r=%lf mode=%lf\n",
-        g, exp(x[i]), R2, nobs, d, rscale, mode);
-
-    x[i] = exp(x[i]);
-  }
-  UNPROTECT(2);
-}
-*/
-
-void ZS_density_shrinkage(double *x, int n, SEXP Rex) {
-  // d is p + 1  and includes the intercept
-  // prior for  1/g ~ gamma(1/2, rscale*n/2)
-  double g, R2, rscale, d, nobs, mode;
-  int i;
-
-  PROTECT(Rex);
-
-  R2     =  REAL(Rex)[0];
-  nobs   = REAL(Rex)[1];
-  d      = REAL(Rex)[2];
-  rscale = REAL(Rex)[3];
-  mode   = REAL(Rex)[4];
-
-  for (i=0; i < n; i++) {
-    g = x[i];  // on input
-    x[i]  = -mode;
-    x[i] += .5*(log(1.0 + g)* (nobs - d) - (nobs-1.0)*log(1.0 + (1.0 - R2)*g));
-    x[i] += .5*(log(.5*nobs*rscale) -3.0*log(g) - rscale* nobs/g) - lgamma(.5);
-    x[i] = exp(x[i])*g/(1.0+g);
-  }
-  UNPROTECT(1);
-}
-
-
 
 double LogBF_ZS_null(double R2, int n, int d) {
 

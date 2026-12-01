@@ -72,7 +72,7 @@ To get started, we will use `BAS` with the Zellner-Siow Cauchy prior on the coef
 library(BAS)
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(), initprobs = "eplogp",
   force.heredity = FALSE, pivot = TRUE
 )
@@ -87,12 +87,12 @@ crime.ZS <- bas.lm(y ~ .,
   * "hyper-g-laplace"
   * "hyper-g-n"
   * "JZS"
-  * "ZS-null"
+  * "ZS-null" (deprecated)
   * "ZS-full"
   * "EB-local"
   * "EB-global"
 
-where the default is the Zellner-Siow prior, ZS-null, where all Bayes factors are compared to the null model.  The newest prior option, "JZS", also corresponds to the Zellner-Siow prior on the coefficients, but uses numerical integration rather than a Laplace approximation to obtain the marginal likelihood of models.  
+where the default is the Jeffreys-Zellner-Siow prior, "JZS", with the Zellner-Siow Cauchy prior on the coefficients and Bayes factors that are compared to the null model, which are obtained by numerical integration.  The "ZS-null" option, the default before version 2.2.0, uses a Laplace approximation for the same prior and is deprecated.  
 
 By default, `BAS` will try to enumerate all models if $p < 19$ using the default `method="BAS"`.  The prior distribution over the models is a `uniform()` distribution which assigns equal probabilities to all models.  The last optional argument `initprobs = eplogp` provides a way to initialize the sampling algorithm and order the variables in the tree structure that represents the model space in BAS.  The `eplogp` option uses the Bayes factor calibration of p-values  $-e p \log(p)$ to provide an approximation to the marginal inclusion probability that the coefficient of each predictor is zero, using the p-values from the full model.  Other options for `initprobs` include
 
@@ -302,7 +302,7 @@ system.time(
   for (i in 1:10) {
     crime.ZS <- bas.lm(y ~ .,
       data = UScrime,
-      prior = "ZS-null", method = "BAS",
+      prior = "JZS", method = "BAS",
       modelprior = uniform(), initprobs = "eplogp"
     )
   }
@@ -312,7 +312,7 @@ system.time(
   for (i in 1:10) {
     crime.ZS <- bas.lm(y ~ .,
       data = UScrime,
-      prior = "ZS-null", method = "deterministic",
+      prior = "JZS", method = "deterministic",
       modelprior = uniform(), initprobs = "eplogp"
     )
   }
@@ -327,7 +327,7 @@ Many problems are too large to enumerate all possible models.  In such cases we 
 ```{r MCMC}
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC"
 )
@@ -350,7 +350,7 @@ In the left hand plot of pips, each point represents one posterior inclusion pro
 ```{r biggerMCMC, eval=FALSE}
 crime.ZS <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC", MCMC.iterations = 10^6
 )
@@ -367,7 +367,7 @@ crime.hpm <- as.numeric(0:(crime.ZS$n.vars - 1) %in%
                           crime.ZS$which[[which.max(crime.ZS$postprobs)]])
 crime.ZS2 <- bas.lm(y ~ .,
   data = UScrime,
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = uniform(),
   method = "MCMC", MCMC.iterations = 10^6,
   initial_model = crime.hpm
@@ -389,7 +389,7 @@ stackloss <- cbind(stackloss, diag(nrow(stackloss)))
 stack.bas <- bas.lm(stack.loss ~ .,
   data = stackloss,
   method = "MCMC", initprobs = "marg-eplogp",
-  prior = "ZS-null",
+  prior = "JZS",
   modelprior = tr.poisson(4, 10),
   MCMC.iterations = 200000
 )

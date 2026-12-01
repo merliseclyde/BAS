@@ -515,7 +515,7 @@ predict.bas <- function(object,
 #' @examples
 #'
 #' data(Hald)
-#' hald.gprior =  bas.lm(Y~ ., data=Hald, prior="ZS-null", initprobs="Uniform")
+#' hald.gprior =  bas.lm(Y~ ., data=Hald, prior = "JZS", initprobs="Uniform")
 #' plot(Hald$Y, fitted(hald.gprior, estimator="HPM"))
 #' plot(Hald$Y, fitted(hald.gprior, estimator="BMA", top=3))
 #' plot(Hald$Y, fitted(hald.gprior, estimator="MPM"))
@@ -814,7 +814,7 @@ fitted.bas <- function(object,
 #' @family bas methods
 #' @examples
 #' data(Hald)
-#' hald.gprior =  bas.lm(Y~ ., data=Hald, prior="ZS-null", modelprior=uniform())
+#' hald.gprior =  bas.lm(Y~ ., data=Hald, prior = "JZS", modelprior=uniform())
 #' hald.bpm = predict(hald.gprior, newdata=Hald[1,],
 #'                    se.fit=TRUE,
 #'                    estimator="BPM")

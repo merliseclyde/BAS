@@ -7,7 +7,7 @@ context("coef and predict for the MPM and BPM")
 
 test_that("BPM coefficients align with the BPM variables", {
   data(Hald, package = "BAS")
-  hald <- bas.lm(Y ~ ., data = Hald, prior = "ZS-null",
+  hald <- bas.lm(Y ~ ., data = Hald, prior = "JZS",
                  modelprior = beta.binomial(1, 1))
   pred_bpm <- predict(hald, estimator = "BPM", se.fit = TRUE)
   coef_bpm <- coef(hald, estimator = "BPM")

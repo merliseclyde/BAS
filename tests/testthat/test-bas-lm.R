@@ -44,7 +44,7 @@ test_that("initprobs out of range", {
 
 test_that("shrinkage is less than or equal to 1", {
   data(Hald)
-  hald_bas <- bas.lm(Y ~ ., prior = "ZS-null",
+  hald_bas <- bas.lm(Y ~ ., prior = "JZS",
                      modelprior = uniform(), data = Hald)
   expect_equal(0, sum(hald_bas$shrinkage > 1))
   hald_bas <- bas.lm(Y ~ ., prior = "EB-local", modelprior = uniform(), data = Hald)
@@ -157,7 +157,7 @@ test_that("pivoting with non-full rank design", {
 test_that("prediction versus fitted", {
   data(Hald)
   hald_ZS <- bas.lm(Y ~ .,
-    prior = "ZS-null", modelprior = uniform(),
+    prior = "JZS", modelprior = uniform(),
     data = Hald
   )
   expect_equal(

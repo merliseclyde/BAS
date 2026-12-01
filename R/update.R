@@ -32,7 +32,7 @@
 #' UScrime[,-2] <- log(UScrime[,-2])
 #' crime.bic <-  bas.lm(y ~ ., data=UScrime, n.models=2^10, prior="BIC",initprobs= "eplogp")
 #' crime.ebg <- update(crime.bic, newprior="EB-global")
-#' crime.zs <- update(crime.bic, newprior="ZS-null")
+#' crime.jzs <- update(crime.bic, newprior="JZS")
 #' }
 #'
 #' @rdname update
@@ -53,12 +53,24 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     "hyper-g-n" = 8,
     "JZS" = 9,
   )
+  if (newprior == "ZS-null") {
+    lifecycle::deprecate_soft(
+      "2.2.0", I('update(newprior = "ZS-null")'), I('update(newprior = "JZS")'),
+      details = paste(
+        "The Laplace approximation used for \"ZS-null\" can be inaccurate;",
+        "\"JZS\" uses numerical integration."
+      )
+    )
+  }
   if (is.null(alpha) &&
     (method.num == 0 || method.num == 1 || method.num == 6 || method.num == 8)) {
     stop(paste("Must specify a value of alpha for", newprior))
   }
 
-  if (is.null(alpha)) alpha <- 0.0
+  if (is.null(alpha)) {
+    # as in bas.lm(); previously alpha = 0 was used for "JZS" (GitHub issue #114)
+    alpha <- if (newprior %in% c("JZS", "ZS-null")) 1.0 else 0.0
+  }
   object$alpha <- alpha
 
   if (newprior == "EB-global") {
@@ -81,7 +93,7 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     object$postprobs <- exp(object$logmarg - min(object$logmarg)) * object$priorprobs
     object$postprobs <- object$postprobs / sum(object$postprobs)
     which <- which.matrix(object$which, object$n.vars)
-    object$probne0 <- object$postprobs %*% which
+    object$probne0 <- as.vector(object$postprobs %*% which)
   }
   return(object)
 }

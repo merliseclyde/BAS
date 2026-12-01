@@ -101,7 +101,7 @@
 #' @examples
 #'
 #' data(bodyfat)
-#' bodyfat.bas = bas.lm(Bodyfat ~ Abdomen, data=bodyfat, prior="ZS-null")
+#' bodyfat.bas = bas.lm(Bodyfat ~ Abdomen, data=bodyfat, prior = "JZS")
 #' summary(bodyfat.bas)
 #' plot(Bodyfat ~ Abdomen, data=bodyfat, xlab="abdomen circumference (cm)")
 #' betas = coef(bodyfat.bas)$postmean   # current version has that intercept is ybar

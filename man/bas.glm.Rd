@@ -142,7 +142,7 @@ algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
 
-\item{bestmodel}{`r lifecycle::badge("deprecated")` Use
+\item{bestmodel}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use
 \code{initial_model} instead; \code{bestmodel} is the old name of that
 argument.}
 

@@ -117,8 +117,7 @@ void gexpectations(int p, int pmodel, int nobs, double R2, double alpha, int met
       break;
     case 9:
       // alpha is rscale as in BayesFactor package
-      *logmarg = ZS_logmarg(R2, nobs, pmodel, alpha);
-      *shrinkage = ZS_shrinkage(R2,nobs,pmodel,alpha);
+      ZS_logmarg_shrinkage(R2, nobs, pmodel, alpha, logmarg, shrinkage);
       break;
   default:
       error("Method must be one of g-prior, hyper-g, laplace (hyper-g), AIC, BIC, ZS-null, or ZS-full\n");

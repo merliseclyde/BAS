@@ -57,7 +57,7 @@ collinearity may drop relevant predictors.
 \examples{
 
 data(Hald)
-hald.gprior =  bas.lm(Y~ ., data=Hald, prior="ZS-null", initprobs="Uniform")
+hald.gprior =  bas.lm(Y~ ., data=Hald, prior = "JZS", initprobs="Uniform")
 plot(Hald$Y, fitted(hald.gprior, estimator="HPM"))
 plot(Hald$Y, fitted(hald.gprior, estimator="BMA", top=3))
 plot(Hald$Y, fitted(hald.gprior, estimator="MPM"))

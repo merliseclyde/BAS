@@ -14,7 +14,7 @@ bas.lm(
   contrasts = NULL,
   na.action = "na.omit",
   n.models = NULL,
-  prior = "ZS-null",
+  prior = "JZS",
   alpha = NULL,
   modelprior = beta.binomial(1, 1),
   initprobs = "Uniform",
@@ -84,17 +84,17 @@ include
 \item "AIC"
 \item "BIC"
 \item "g-prior", Zellner's g prior where `g` is specified using the argument `alpha`
-\item "JZS"  Jeffreys-Zellner-Siow prior which uses the Jeffreys
+\item "JZS" (the default) Jeffreys-Zellner-Siow prior which uses the Jeffreys
 prior on sigma and the Zellner-Siow Cauchy prior on the coefficients.
 The optional parameter `alpha` can be used to control
 the squared scale of the prior, where the default is alpha=1. Setting
 `alpha` is equal to rscale^2 in the BayesFactor package of Morey.
-This uses QUADMATH for numerical integration of g.
-\item  "ZS-null", a Laplace approximation to the 'JZS' prior
-for integration of g.  alpha = 1 only. We recommend
-using 'JZS' for accuracy and compatibility
-with the BayesFactor package, although it is
-slower.
+The marginal likelihood and the posterior mean of the shrinkage factor
+g/(1 + g) are obtained by numerical integration over log(g).
+\item  "ZS-null" \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} a Laplace approximation to the 'JZS' prior
+for integration of g, with alpha = 1 only.  Use 'JZS' instead,
+which agrees with the BayesFactor package; "ZS-null" was the default
+prior before BAS 2.2.0.
 \item "ZS-full" (to be deprecated)
 \item "hyper-g", a mixture of g-priors where the prior on
 g/(1+g) is a Beta(1, alpha/2) as in Liang et al (2008).  This
@@ -203,7 +203,7 @@ algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
 
-\item{bestmodel}{`r lifecycle::badge("deprecated")` Use
+\item{bestmodel}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use
 \code{initial_model} instead; \code{bestmodel} is the old name of that
 argument.}
 

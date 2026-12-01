@@ -210,10 +210,9 @@ double logBF_intrinsic_hyperGprior(double Rsquare, double RSquareFull, int n, in
 double logBF_EB(double Rsquare, int n, int p, double alpha);
 double LogBF_ZS_full(double r2full, double r2curr, int n, int ptotal, int d);
 double LogBF_ZS_null(double R2, int n, int d);
-double ZS_logmarg(double R2, int n, int d, double rscale);
-double ZS_shrinkage(double R2, int n, int d, double rscale);
-void ZS_density(double *x, int n, SEXP Rtheta);
-void ZS_density_shrinkage(double *x, int n, SEXP Rtheta);
+void ZS_logmarg_shrinkage(double R2, int n, int d, double rscale,
+                          double *logmarg, double *shrinkage);
+double log1pExp(double x);
 double find_mode_g_JZS(double R2, int n, int d, double *root, double *status);
 double E_ZS_approx_null(double R2, int n, int d);
 void phi1(double *a, double *b, double *c, double *x, double *y, int *div, double *scale, double*phi, 

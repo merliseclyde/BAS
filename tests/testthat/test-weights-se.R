@@ -145,8 +145,8 @@ test_that("weighted regression: se.fit and se.pred agree with predict.lm", {
 test_that("weights equal to one give the same SEs as no weights", {
   d <- sim_weights_data()
   d$one <- 1
-  no_wt <- bas.lm(y ~ x1 + x2 + x3, data = d, prior = "ZS-null")
-  wt_one <- bas.lm(y ~ x1 + x2 + x3, data = d, weights = one, prior = "ZS-null")
+  no_wt <- bas.lm(y ~ x1 + x2 + x3, data = d, prior = "JZS")
+  wt_one <- bas.lm(y ~ x1 + x2 + x3, data = d, weights = one, prior = "JZS")
   for (estimator in c("HPM", "MPM", "BMA")) {
     p0 <- predict(no_wt,
       newdata = newdata_weights, estimator = estimator,

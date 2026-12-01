@@ -2,7 +2,7 @@ context("coefficients.bas")
 
 test_that("coefficients", {
   data("Hald")
-  hald_gprior <- bas.lm(Y ~ ., data = Hald, prior = "ZS-null",
+  hald_gprior <- bas.lm(Y ~ ., data = Hald, prior = "JZS",
                         modelprior = beta.binomial(1, 1))
   expect_is(coefficients(hald_gprior), "coef.bas")
   expect_length(coefficients(hald_gprior, estimator='MPM'),11)
