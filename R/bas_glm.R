@@ -428,12 +428,21 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     nobs <- sum(positive)
   }
 
-  null.model = glm(Y ~ 1,
-                      offset = offset,
-                      family = eval(call$family))
+  # null model with the same weights and offset as the other models
+  # (GitHub issue #112); previously the weights were omitted, so that R2 and
+  # loglik_null were unweighted
+  null.model <- glm(Y ~ 1,
+                    offset = offset,
+                    weights = weights,
+                    family = family)
 
-  null.deviance = null.model$null.deviance
-  loglik_null <- as.numeric(-0.5 * null.deviance)
+  null.deviance <- null.model$deviance
+  # log-likelihood of the null model on the same scale as the
+  # log-likelihoods computed in C for the other models (issue #112);
+  # previously -0.5 * null.deviance, which is the log-likelihood only for a
+  # binary response
+  loglik_null <- .glm.loglik(Y, weights, null.model$fitted.values,
+                             null.deviance, family)
  
 
 
@@ -827,3 +836,32 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   return(probs)
 }
 
+
+# Log-likelihood of a GLM with fitted means mu, computed as in the C
+# functions binomial_loglik, poisson_loglik and gamma_loglik in family.c, so
+# that it is comparable with the log-likelihoods of the models fit in C
+# (GitHub issue #112).  Y and weights are coerced by the family's initialize
+# expression as in bas.glm (e.g. a binomial matrix response becomes
+# proportions with the number of trials in the weights).
+.glm.loglik <- function(Y, weights, mu, deviance, family) {
+  coerced <- local({
+    y <- Y
+    nobs <- length(weights)
+    eval(family$initialize)
+    list(y = as.double(y), weights = weights)
+  })
+  y <- coerced$y
+  w <- coerced$weights
+  switch(family$family,
+    binomial = sum(w * (y * log(mu / (1 - mu)) + log(1 - mu))),
+    poisson = sum(w * stats::dpois(y, mu, log = TRUE)),
+    # as in gamma_loglik in family.c, with dispersion deviance / sum(w);
+    # see GitHub issue #113 for the Gamma family
+    Gamma = {
+      disp <- deviance / sum(w)
+      sum(w * stats::dgamma(y, shape = 1 / disp, scale = 1 / (mu * disp),
+                            log = TRUE))
+    },
+    -0.5 * deviance
+  )
+}

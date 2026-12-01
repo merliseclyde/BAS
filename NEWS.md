@@ -32,6 +32,14 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* In `bas.glm()` the null model, used for `R2` and for `loglik_null` (used by `testBF.prior()`), is now fit with the
+prior weights. Previously the weights were omitted, so that `R2` compared a weighted deviance with an unweighted null
+deviance. `loglik_null` is now the log-likelihood of the null model on the same scale as the log-likelihoods of the
+other models; previously it was `-0.5` times the null deviance, which is the log-likelihood only for a binary response,
+so that `testBF.prior()` was incorrect for Poisson responses and binomial responses with more than one trial. The null
+model also no longer evaluates `family` from the call, which failed when `family` was a variable inside a function.
+GitHub issue #112
+
 * Observations with zero weight are now dropped for fitting in `bas.lm()` and `bas.glm()`, so that the residual degrees
 of freedom and the sample size used by priors that depend on n (e.g. BIC, `g = n`, `robust()` and `hyper.g.n()`)
 count only the observations with positive weights, as in `lm()` and `glm()`. Previously they were counted, giving
