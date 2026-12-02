@@ -105,6 +105,13 @@ test_that("bas.lm warns about perfect fits with residual degrees of freedom", {
   expect_equal(fit$probne0[2:3], c(1, 1))
   expect_no_warning(bas.lm(y ~ ., data = transform(d, y = y + rnorm(20)),
                            prior = "JZS"))
+  # models with NA R2 (e.g. rank deficient models with pivot = FALSE) are
+  # skipped rather than giving an error
+  fit <- bas.lm(y ~ ., data = transform(d, y = y + rnorm(20)), prior = "JZS")
+  fit$R2[2] <- NA
+  expect_no_warning(BAS:::.warn.perfect.fit(fit))
+  fit$R2[3] <- 1
+  expect_warning(BAS:::.warn.perfect.fit(fit), "fit the data exactly")
 })
 
 test_that("update.bas with hyper-g priors agrees with bas.lm", {

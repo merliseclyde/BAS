@@ -143,8 +143,11 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
 
 .warn.perfect.fit <- function(object) {
   if (!(object$prior %in% c("JZS", "hyper-g", "hyper-g-n"))) return(invisible(NULL))
+  # R2 and rank are NA for models that could not be fit (e.g. rank deficient
+  # models with pivot = FALSE)
   perfect <- (1 - object$R2) <= .perfect.fit.tol(object) & object$rank > 1 &
     object$rank < object$n
+  perfect <- !is.na(perfect) & perfect
   if (any(perfect)) {
     warning(paste0(
       sum(perfect), " model(s) fit the data exactly (R2 = 1 up to rounding ",
