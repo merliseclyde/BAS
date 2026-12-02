@@ -49,7 +49,9 @@
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug Fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
-<ul><li>
+<ul><li><p><code><a href="../reference/diagnostics.html">diagnostics()</a></code> gave the error “argument is of length zero” unless <code>method</code> was given explicitly in the call (for example with the default <code>method = "MCMC"</code> of <code><a href="../reference/bas.glm.html">bas.glm()</a></code>), and refused <code>method = "AMCMC"</code>, which also stores the MCMC estimates. It now checks for the MCMC estimates in the object.</p></li>
+<li><p>Tests now cover every reachable line of <code>R/bas_lm.R</code>, including missing data (results are the same as with <code><a href="https://rdrr.io/r/stats/na.fail.html" class="external-link">na.omit()</a></code>), an unknown sampling method, <code>initprobs = "eplogp"</code> when p &gt;= n, and <code>initprobs = "uniform"</code>; lines that cannot be reached are marked <code># nocov</code> with a note.</p></li>
+<li>
 <p><code><a href="../reference/update.html">update()</a></code> for <code><a href="../reference/bas.lm.html">bas.lm()</a></code> objects (tests now cover every prior, with and without weights):</p>
 <ul><li>
 <code>"ZS-full"</code> ignored the weights in the R2 of the full model, giving the wrong marginal likelihoods for weighted fits, and the sum of squares of the response was not weighted.</li>

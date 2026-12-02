@@ -108,6 +108,21 @@
 
 ### Bug Fixes
 
+- [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md)
+  gave the error “argument is of length zero” unless `method` was given
+  explicitly in the call (for example with the default `method = "MCMC"`
+  of
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)),
+  and refused `method = "AMCMC"`, which also stores the MCMC estimates.
+  It now checks for the MCMC estimates in the object.
+
+- Tests now cover every reachable line of `R/bas_lm.R`, including
+  missing data (results are the same as with
+  [`na.omit()`](https://rdrr.io/r/stats/na.fail.html)), an unknown
+  sampling method, `initprobs = "eplogp"` when p \>= n, and
+  `initprobs = "uniform"`; lines that cannot be reached are marked
+  `# nocov` with a note.
+
 - [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
   for
   [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
