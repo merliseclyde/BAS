@@ -24,7 +24,10 @@ update(object, newprior, alpha = NULL, ...)
 
 - alpha:
 
-  optional new value of hyperparameter in prior for method
+  optional new value of hyperparameter in prior for method; if `NULL`
+  (the default), the default for `prior = newprior` in
+  [`bas.lm`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  is used (for example, n for the g-prior and 3 for the hyper-g priors)
 
 - ...:
 

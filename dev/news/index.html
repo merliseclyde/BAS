@@ -50,6 +50,15 @@
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug Fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<p><code><a href="../reference/update.html">update()</a></code> for <code><a href="../reference/bas.lm.html">bas.lm()</a></code> objects (tests now cover every prior, with and without weights):</p>
+<ul><li>
+<code>"ZS-full"</code> ignored the weights in the R2 of the full model, giving the wrong marginal likelihoods for weighted fits, and the sum of squares of the response was not weighted.</li>
+<li>
+<code>newprior = "EB-global"</code> did not change <code>object$prior</code>.</li>
+<li>The default <code>alpha</code> is now the same as in <code><a href="../reference/bas.lm.html">bas.lm()</a></code>: n for <code>"g-prior"</code>, <code>"BIC"</code> and <code>"ZS-full"</code>, 3 for the hyper-g priors, 2 for the EB priors and 1 for <code>"JZS"</code>. Previously <code>alpha</code> had to be given for the g-prior and the hyper-g priors, and was 0 for the others.</li>
+<li>An unknown <code>newprior</code> now gives an error listing the available priors, rather than “missing value where TRUE/FALSE needed”, and updating an object with non-finite log marginal likelihoods (e.g. BIC for a perfect fit) no longer gives an error from <code><a href="https://rdrr.io/r/base/Foreign.html" class="external-link">.C()</a></code>.</li>
+</ul></li>
+<li>
 <p>Marginal likelihoods and shrinkage for the hyper-g priors in <code><a href="../reference/bas.lm.html">bas.lm()</a></code> (GitHub issue <a href="https://github.com/merliseclyde/BAS/issues/115" class="external-link">#115</a>):</p>
 <ul><li>
 <code>"hyper-g"</code> set the log marginal likelihood to 0 for models with n - d &lt;= <code>alpha</code> residual degrees of freedom (d is the rank including the intercept), although the Gauss hypergeometric function is valid there; for <code>bodyfat[1:14, ]</code> this was wrong by up to 9.6 on the log scale. When the hypergeometric function overflows (e.g. n = 5000 and R2 &gt; 0.25) <code>"hyper-g"</code> now uses numerical integration rather than the Laplace approximation.</li>

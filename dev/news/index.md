@@ -108,6 +108,27 @@
 
 ### Bug Fixes
 
+- [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md)
+  for
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  objects (tests now cover every prior, with and without weights):
+
+  - `"ZS-full"` ignored the weights in the R2 of the full model, giving
+    the wrong marginal likelihoods for weighted fits, and the sum of
+    squares of the response was not weighted.
+  - `newprior = "EB-global"` did not change `object$prior`.
+  - The default `alpha` is now the same as in
+    [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md):
+    n for `"g-prior"`, `"BIC"` and `"ZS-full"`, 3 for the hyper-g
+    priors, 2 for the EB priors and 1 for `"JZS"`. Previously `alpha`
+    had to be given for the g-prior and the hyper-g priors, and was 0
+    for the others.
+  - An unknown `newprior` now gives an error listing the available
+    priors, rather than “missing value where TRUE/FALSE needed”, and
+    updating an object with non-finite log marginal likelihoods
+    (e.g. BIC for a perfect fit) no longer gives an error from
+    [`.C()`](https://rdrr.io/r/base/Foreign.html).
+
 - Marginal likelihoods and shrinkage for the hyper-g priors in
   [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
   (GitHub issue
