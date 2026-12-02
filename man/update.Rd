@@ -14,7 +14,10 @@
 logmarg, etc, using prior based on newprior.  See \code{\link{bas}} for
 available methods}
 
-\item{alpha}{optional new value of hyperparameter in prior for method}
+\item{alpha}{optional new value of hyperparameter in prior for method; if
+\code{NULL} (the default), the default for \code{prior = newprior} in
+\code{\link{bas.lm}} is used (for example, n for the g-prior and 3 for the
+hyper-g priors)}
 
 \item{...}{optional arguments}
 }

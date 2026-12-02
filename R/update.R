@@ -14,7 +14,10 @@
 #' @param newprior Update posterior model probabilities, probne0, shrinkage,
 #' logmarg, etc, using prior based on newprior.  See \code{\link{bas}} for
 #' available methods
-#' @param alpha optional new value of hyperparameter in prior for method
+#' @param alpha optional new value of hyperparameter in prior for method; if
+#' \code{NULL} (the default), the default for \code{prior = newprior} in
+#' \code{\link{bas.lm}} is used (for example, n for the g-prior and 3 for the
+#' hyper-g priors)
 #' @param ... optional arguments
 #' @return A new object of class BMA
 #' @author Merlise Clyde \email{clyde@@stat.duke.edu}
@@ -40,19 +43,19 @@
 #' @family bas methods
 #' @export
 update.bas <- function(object, newprior, alpha = NULL, ...) {
-  method.num <- switch(newprior,
-    "g-prior" = 0,
-    "hyper-g" = 1,
-    "EB-local" = 2,
-    "BIC" = 3,
-    "ZS-null" = 4,
-    "ZS-full" = 5,
-    "hyper-g-laplace" = 6,
-    "AIC" = 7,
-    "EB-global" = 2,
-    "hyper-g-n" = 8,
-    "JZS" = 9,
+  methods <- c(
+    "g-prior" = 0, "hyper-g" = 1, "EB-local" = 2, "BIC" = 3, "ZS-null" = 4,
+    "ZS-full" = 5, "hyper-g-laplace" = 6, "AIC" = 7, "EB-global" = 2,
+    "hyper-g-n" = 8, "JZS" = 9
   )
+  if (!(is.character(newprior) && length(newprior) == 1 &&
+        newprior %in% names(methods))) {
+    stop(paste0(
+      "newprior must be one of ",
+      paste0("\"", names(methods), "\"", collapse = ", ")
+    ))
+  }
+  method.num <- methods[[newprior]]
   if (newprior == "ZS-null") {
     lifecycle::deprecate_soft(
       "2.2.0", I('update(newprior = "ZS-null")'), I('update(newprior = "JZS")'),
@@ -71,26 +74,33 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
       )
     )
   }
-  if (is.null(alpha) &&
-    (method.num == 0 || method.num == 1 || method.num == 6 || method.num == 8)) {
-    stop(paste("Must specify a value of alpha for", newprior))
-  }
-
   if (is.null(alpha)) {
-    # as in bas.lm(); previously alpha = 0 was used for "JZS" (GitHub issue #114)
-    alpha <- if (newprior %in% c("JZS", "ZS-null")) 1.0 else 0.0
+    # defaults as in bas.lm(); previously alpha had to be given for the g-prior
+    # and the hyper-g priors, and was 0 for the others, which gave -Inf
+    # marginal likelihoods for "JZS" (GitHub issue #114)
+    alpha <- switch(newprior,
+      "g-prior" = object$n, "hyper-g" = 3, "hyper-g-laplace" = 3,
+      "hyper-g-n" = 3, "EB-local" = 2, "EB-global" = 2, "BIC" = object$n,
+      "ZS-full" = object$n, "AIC" = 0, "ZS-null" = 1, "JZS" = 1
+    )
   }
   .check.alpha(newprior, alpha)
   object$alpha <- alpha
+  # previously the prior was not updated for "EB-global"
+  object$prior <- newprior
 
   if (newprior == "EB-global") {
     object <- EB.global(object)
   } else {
-    object$prior <- newprior
-    SSY <- sum((object$Y - mean(object$Y))^2)
-    R2Full <- summary(lm(object$Y ~ object$X[, -1]))$r.squared
-    logmarg <- object$logmarg
-    shrinkage <- object$shrinkage
+    # weighted, as in bas.lm(); previously the weights were ignored here, so
+    # that "ZS-full" gave the wrong marginal likelihoods for weighted fits
+    w <- object$weights
+    SSY <- sum(w * (object$Y - sum(w * object$Y) / sum(w))^2)
+    R2Full <- summary(lm(object$Y ~ object$X[, -1], weights = w))$r.squared
+    # outputs only: the old values may not be finite (e.g. BIC for a perfect
+    # fit), which .C() does not allow
+    logmarg <- double(length(object$which))
+    shrinkage <- double(length(object$which))
     tmp <- .C(C_gexpectations_vect,
       nmodels = as.integer(length(object$which)),
       p = as.integer(object$n.vars), pmodel = as.integer(object$rank),

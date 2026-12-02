@@ -51,6 +51,17 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* `update()` for `bas.lm()` objects (tests now cover every prior, with and without weights):
+  - `"ZS-full"` ignored the weights in the R2 of the full model, giving the wrong marginal likelihoods for weighted
+  fits, and the sum of squares of the response was not weighted.
+  - `newprior = "EB-global"` did not change `object$prior`.
+  - The default `alpha` is now the same as in `bas.lm()`: n for `"g-prior"`, `"BIC"` and `"ZS-full"`, 3 for the
+  hyper-g priors, 2 for the EB priors and 1 for `"JZS"`. Previously `alpha` had to be given for the g-prior and the
+  hyper-g priors, and was 0 for the others.
+  - An unknown `newprior` now gives an error listing the available priors, rather than "missing value where TRUE/FALSE
+  needed", and updating an object with non-finite log marginal likelihoods (e.g. BIC for a perfect fit) no longer
+  gives an error from `.C()`.
+
 * Marginal likelihoods and shrinkage for the hyper-g priors in `bas.lm()` (GitHub issue #115):
   - `"hyper-g"` set the log marginal likelihood to 0 for models with n - d <= `alpha` residual degrees of freedom (d
   is the rank including the intercept), although the Gauss hypergeometric function is valid there; for
