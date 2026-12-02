@@ -21,6 +21,7 @@ extern void tcch(void *, void *, void *, void *, void *, void *, void *, void*);
 /* .Call calls */
 extern SEXP glm_deterministic(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_fit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP resize_vector(SEXP, SEXP);
 extern SEXP glm_mcmc(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_mcmc_grow(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_mcmcbas(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -60,6 +61,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"amcmc",             (DL_FUNC) &amcmc,             21},
   {"amcmc_grow",             (DL_FUNC) &amcmc_grow,   23},
   {"deterministic",     (DL_FUNC) &deterministic,     11},
+  {"resize_vector",     (DL_FUNC) &resize_vector,      2},
   {"mcmcbas",           (DL_FUNC) &mcmcbas,           21},
   {"sampleworep_new",   (DL_FUNC) &sampleworep_new,   15},
   {"sampleworep_grow",   (DL_FUNC) &sampleworep_grow,   15},
