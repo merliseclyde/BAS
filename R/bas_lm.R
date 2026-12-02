@@ -44,10 +44,12 @@ normalize.modelprior <- function(modelprior, p) {
 
 normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 
-  if (is.null(n.models)) {
+  # should not be reached: bas.lm() and bas.glm() set n.models before calling
+  # this function
+  if (is.null(n.models)) { # nocov start
     p = max(25, p)
     n.models <- 2^(p - 1)
-  }
+  } # nocov end
   if (n.models > 2^(p - 1)) n.models <- 2^(p - 1)
   deg <- sum(initprobs >= 1) + sum(initprobs <= 0)
   if (deg > 1 & n.models == 2^(p - 1)) {
@@ -774,11 +776,13 @@ bas.lm <- function(formula,
     weights <- rep(1, n)
   }
 
-  if (length(weights) != n) {
+  # should not be reached: model.frame() already gives an error when the
+  # weights are not the same length as the response
+  if (length(weights) != n) { # nocov start
     stop(simpleError(paste(
       "weights are of length ", length(weights), "not of length ", n
     )))
-  }
+  } # nocov end
 
   # GitHub issue #111: observations with zero weight do not contribute to the
   # likelihood, so they are dropped for fitting and the sample size n (used
@@ -911,7 +915,7 @@ bas.lm <- function(formula,
       "EB-global" = 2,
       "hyper-g-n" = 3,
       "JZS" = 1,
-      NULL
+      NULL # nocov: should not be reached, as prior has been checked above
     )
   }
   

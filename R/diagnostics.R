@@ -39,7 +39,11 @@
 #' @family bas methods
 #' @export
 diagnostics <- function(obj, type = c("pip", "model"), ...) {
-  if (obj$call$method == "MCMC") {
+  # the MCMC estimates are available for method = "MCMC" and "AMCMC", and for
+  # the default method of bas.glm() (MCMC); previously this checked
+  # obj$call$method, which is NULL when the method is not given explicitly
+  # and so gave the error "argument is of length zero"
+  if (!is.null(obj$probne0.MCMC) && !is.null(obj$postprobs.MCMC)) {
     for (i in 1:length(type)) {
       if (type[i] == "pip") {
         plot(obj$probne0.RN, obj$probne0.MCMC,
@@ -63,7 +67,7 @@ diagnostics <- function(obj, type = c("pip", "model"), ...) {
     }
   }
   else {
-    stop("Diagnostic plots are only availble using method='MCMC'
-                    for sampling with bas. Please rerun.")
+    stop(paste("Diagnostic plots are only available using method = 'MCMC'",
+               "or 'AMCMC' for sampling. Please rerun."))
   }
 }

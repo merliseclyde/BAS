@@ -51,6 +51,14 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* `diagnostics()` gave the error "argument is of length zero" unless `method` was given explicitly in the call (for
+example with the default `method = "MCMC"` of `bas.glm()`), and refused `method = "AMCMC"`, which also stores the MCMC
+estimates. It now checks for the MCMC estimates in the object.
+
+* Tests now cover every reachable line of `R/bas_lm.R`, including missing data (results are the same as with
+`na.omit()`), an unknown sampling method, `initprobs = "eplogp"` when p >= n, and `initprobs = "uniform"`; lines that
+cannot be reached are marked `# nocov` with a note.
+
 * `update()` for `bas.lm()` objects (tests now cover every prior, with and without weights):
   - `"ZS-full"` ignored the weights in the R2 of the full model, giving the wrong marginal likelihoods for weighted
   fits, and the sum of squares of the response was not weighted.
