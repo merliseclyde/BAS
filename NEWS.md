@@ -51,6 +51,17 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* The tCCH integral used by `bas.glm()` for the `hyper.g.n()`, `intrinsic()` and `tCCH()` priors, and by `trCCH()`,
+was computed without scaling and with an absolute tolerance of 1.2e-4, which was met by the first, inaccurate, estimate
+whenever the integral was small (large numbers of predictors or large Wald statistics), with errors in the log
+marginal likelihood of 0.01 to 55 and in the shrinkage of up to 0.003. It is now integrated over the logit of u = 1/(1
++ g), centred at the mode and scaled by the curvature, with a relative tolerance; this removes the endpoint
+singularities (such as (1 - v u)^(-1/2) for the intrinsic prior) and agrees with `integrate()` to about 1e-8 over p up to
+200 and Wald statistics up to 1e5. The last few values are cached, as the prior's normalizing constant and the numerator
+of the marginal likelihood are needed again for the shrinkage, so that `bas.glm()` is not slower. Inclusion
+probabilities can change slightly (for example by 0.006 with `tCCH()` in a logistic regression with n = 20,000). GitHub
+issue #116
+
 * `resizeVector()` in `src/resizeVectors.c`, used by the samplers to grow and shrink their output, did not set the new
 elements of a double vector to `NA` (the loop bounds were reversed), and did not protect the new names vector from
 garbage collection; new elements now have empty names, as for `length<-`, rather than `NA`. Neither bug affected

@@ -1,0 +1,177 @@
+// Copyright (c) 2024 Merlise Clyde and contributors to BAS. All rights reserved.
+// This work is licensed under a GNU GENERAL PUBLIC LICENSE Version 3.0
+// License text is available at https://www.gnu.org/licenses/gpl-3.0.html
+// SPDX-License-Identifier: GPL-3.0
+//
+#include <R.h>
+#include <math.h>
+#include <Rmath.h>
+#include <R_ext/Applic.h>
+#include "bas.h"
+
+/* Log of the (truncated) compound confluent hypergeometric integral
+
+     tCCH(a, b, r, s, v, theta) =
+       int_0^(1/v) z^(a - 1) (1 - v z)^(b - 1) (theta + (1 - theta) v z)^(-r)
+                   exp(-s z) dz,                  a > 0, b > 0, theta > 0,
+
+   which gives the marginal likelihoods and shrinkage for the mixtures of
+   g-priors in bas.glm() (Li and Clyde, 2018) through u = 1/(1 + g).
+   GitHub issue #116.
+
+   With x = v z in (0, 1) and t = log(x / (1 - x)), this is
+
+     v^(-a) int exp(f(t)) dt,
+     f(t) = a log(x) + b log(1 - x) - r log(theta + (1 - theta) x) - (s/v) x,
+
+   whose integrand is smooth on the real line, with no endpoint
+   singularities (for example (1 - v z)^(-1/2) for the intrinsic prior), and
+   decays like exp(a t) and exp(-b t) in the tails.  The integrand is
+   centred at the mode of f, scaled by the curvature there and divided by
+   exp(f) at the mode, so that it is about a standard normal density and
+   neither underflows nor is too narrow for the quadrature rule, which is
+   then run with a relative tolerance of 1e-6; QUADPACK's error estimate is
+   conservative, and the error in the log integral is below 1e-8 over
+   a, b up to 100, s up to 5e4, and the priors used by bas.glm()
+   (tests/testthat/test-tcch.R), at about 9 microseconds per integral,
+   similar to the Cephes 1F1 function.
+
+   Previously the integral was computed over z with Rdqags(), without
+   scaling and with an absolute tolerance of 1.2e-4, which was met by the
+   first, inaccurate, estimate whenever the integral was small (for large
+   p, large Wald statistics, or the intrinsic and hyper-g/n priors), with
+   errors in the log marginal likelihood of 0.01 to 55. */
+
+typedef struct tcch_params
+{
+  double a, b, r, c, theta;  /* c = s / v */
+  double tmode, scale, fmax;
+} tcch_params;
+
+/* f(t) */
+static double tcch_logf(double t, tcch_params *par)
+{
+  double logx = -log1pExp(-t), log1mx = -log1pExp(t), x = exp(logx);
+  double val = par->a * logx + par->b * log1mx - par->c * x;
+
+  if (par->r != 0.0) val -= par->r * log(par->theta + (1.0 - par->theta) * x);
+  return val;
+}
+
+/* f'(t) and f''(t), with x' = x (1 - x) = q and D = theta + (1 - theta) x */
+static void tcch_derivs(double t, tcch_params *par, double *d1, double *d2)
+{
+  double x = exp(-log1pExp(-t)), omx = exp(-log1pExp(t)), q = x * omx;
+  double dq = q * (omx - x);  /* q' = q (1 - 2 x) */
+  double D, k;
+
+  *d1 = par->a * omx - par->b * x - par->c * q;
+  *d2 = -(par->a + par->b) * q - par->c * dq;
+  if (par->r != 0.0) {
+    k = par->r * (1.0 - par->theta);
+    D = par->theta + (1.0 - par->theta) * x;
+    *d1 -= k * q / D;
+    *d2 -= k * (dq * D - (1.0 - par->theta) * q * q) / (D * D);
+  }
+}
+
+static void tcch_integrand(double *w, int n, void *ex)
+{
+  tcch_params *par = (tcch_params *) ex;
+  int i;
+
+  for (i = 0; i < n; i++) {
+    w[i] = exp(tcch_logf(par->tmode + par->scale * w[i], par) - par->fmax);
+  }
+}
+
+/* Find the mode of f, a root of f', which is positive as t -> -Inf (a > 0)
+   and negative as t -> Inf (b > 0), by Newton's method safeguarded by
+   bisection.  The starting value is the mode for r = 0 and small x,
+   log(a / (b + c)).  Returns the mode and sets *curv = -f''(mode). */
+static double tcch_mode(tcch_params *par, double *curv)
+{
+  double lo = R_NegInf, hi = R_PosInf, t, tnew, d1, d2, step;
+  int i;
+
+  t = log(par->a) - log(par->b + par->c);
+  for (i = 0; i < 100; i++) {
+    tcch_derivs(t, par, &d1, &d2);
+    if (d1 > 0.0) lo = t; else hi = t;
+    if (fabs(d1) < 1e-10 * (par->a + par->b + par->c + fabs(par->r))) break;
+    tnew = (d2 < 0.0) ? t - d1 / d2 : R_NaN;
+    if (!R_FINITE(tnew) || tnew <= lo || tnew >= hi) {
+      /* bisect, or expand the bracket if it is not yet finite */
+      if (R_FINITE(lo) && R_FINITE(hi)) {
+        tnew = 0.5 * (lo + hi);
+      } else {
+        step = 1.0 + fabs(t);
+        tnew = R_FINITE(lo) ? t + step : t - step;
+      }
+    }
+    if (fabs(tnew - t) < 1e-8 * (1.0 + fabs(t))) {
+      t = tnew;
+      break;
+    }
+    t = tnew;
+  }
+  tcch_derivs(t, par, &d1, &d2);
+  *curv = -d2;
+  return t;
+}
+
+static double log_tcch_compute(double a, double b, double r, double s,
+                               double v, double theta)
+{
+  double bound = 0.0, epsabs = 1e-8, epsrel = 1e-6, result, abserr, curv;
+  double work[4 * 100];
+  int inf = 2, neval, ier, limit = 100, lenw = 4 * 100, last, iwork[100];
+  tcch_params par;
+
+  if (!(a > 0.0) || !(b > 0.0) || !(theta > 0.0) || !(v > 0.0) ||
+      !R_FINITE(s) || !R_FINITE(r)) {
+    return R_NaN;
+  }
+  par.a = a;
+  par.b = b;
+  par.r = r;
+  par.c = s / v;
+  par.theta = theta;
+  par.tmode = tcch_mode(&par, &curv);
+  par.fmax = tcch_logf(par.tmode, &par);
+
+  /* scale by the curvature at the mode */
+  par.scale = (R_FINITE(curv) && curv > 0.0) ? 1.0 / sqrt(curv) : 1.0;
+
+  Rdqagi(tcch_integrand, (void *) &par, &bound, &inf, &epsabs, &epsrel,
+         &result, &abserr, &neval, &ier, &limit, &lenw, &last, iwork, work);
+
+  return log(result) + log(par.scale) + par.fmax - a * log(v);
+}
+
+/* bas.glm() evaluates the same integrals repeatedly: the normalizing
+   constant of the prior for every model, and the numerator of the marginal
+   likelihood again for the shrinkage.  Keep the last few values. */
+#define TCCH_CACHE 4
+
+double log_tcch_integral(double a, double b, double r, double s, double v,
+                         double theta)
+{
+  static double key[TCCH_CACHE][6], value[TCCH_CACHE];
+  static int used = 0, next = 0;
+  int i;
+
+  for (i = 0; i < used; i++) {
+    if (key[i][0] == a && key[i][1] == b && key[i][2] == r &&
+        key[i][3] == s && key[i][4] == v && key[i][5] == theta) {
+      return value[i];
+    }
+  }
+  i = next;
+  key[i][0] = a; key[i][1] = b; key[i][2] = r;
+  key[i][3] = s; key[i][4] = v; key[i][5] = theta;
+  value[i] = log_tcch_compute(a, b, r, s, v, theta);
+  next = (next + 1) % TCCH_CACHE;
+  if (used < TCCH_CACHE) used++;
+  return value[i];
+}

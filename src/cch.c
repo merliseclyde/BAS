@@ -148,88 +148,12 @@ for (i=0; i < n; i++) {
   UNPROTECT(2);
 }
 
+/* log of the tCCH integral, int_0^(1/v) z^(a-1) (1 - v z)^(b-1)
+   (k + (1 - k) v z)^(-r) exp(-s z) dz, by the scaled integration in
+   tcch_integrate.c (GitHub issue #116) */
 double tcch_int(double a, double b, double r, double s, double v,  double k) {
-  
-  
-  
-  // use R's integrate code from QUADPACK to obtain marginal likelihood
-  
-  double lower = 0.0, upper,  epsabs, epsrel;
-  double result, abserr, *work;
-  int neval, ier, limit=200, lenw, last, *iwork;
-  SEXP Rtheta;
-  C_int_struct is;
-  
-  
-  epsabs = R_pow(DBL_EPSILON, 0.25);
-  epsrel = epsabs;
-  lenw = 4 * limit;
-  iwork = (int *) R_alloc((size_t) limit, sizeof(int));
-  work = (double *) R_alloc((size_t) lenw, sizeof(double));
-  
-  
-  PROTECT(Rtheta = allocVector(REALSXP, 8));
-  REAL(Rtheta)[0] = a;
-  REAL(Rtheta)[1] = b;
-  REAL(Rtheta)[2] = r;
-  REAL(Rtheta)[3] = s;
-  REAL(Rtheta)[4] = v;
-  REAL(Rtheta)[5] = k;
-
-  
- // if (v <= 0 | v > 1)  Rprintf("Error in tcch: v is outside [0, 1)");
-  upper = 1.0/v;
-  
-  is.f = tcch_density;
-  is.theta = Rtheta;
-  
-  
-  Rdqags(Cintfn, (void*)&is, &lower,&upper,&epsabs,&epsrel,&result,
-         &abserr,&neval,&ier,&limit,&lenw,&last,iwork,work);
-  
-  if (!R_FINITE(result)) {
-    // # nocov start
-    warning("ttch return Inf: int %lf s=%lf a=%lf b=%lf r=%lf  v= %lf k=%lf lower=%lf upper=%lf\n", 
-            log(result), s, a, b, r, v, k, lower, upper);
-    // # nocov end
-  }
-  UNPROTECT(1);
-  return(log(result));
+  return log_tcch_integral(a, b, r, s, v, k);
 }
-
-void tcch_density(double *u, int n, SEXP Rtheta) {
-  
-  double a, b, r, s, v, k, z;
-  int i;
-  
-  PROTECT(Rtheta);
-  SEXP Rex = PROTECT(duplicate(Rtheta));
-  
-  a = REAL(Rex)[0];
-  b = REAL(Rex)[1];
-  r = REAL(Rex)[2];
-  s = REAL(Rex)[3];
-  v = REAL(Rex)[4];
-  k = REAL(Rex)[5];
- 
-  
-  for (i=0; i < n; i++) {
-    z = u[i];
-    u[i] =  (a - 1.0)*log(z) + 
-            (b - 1.0)*log(1.0 - v*z) - r*log(k + (1.0 - k)*v*z);
-//    for (j=0; j < (int) div; j++) {
-    u[i] += -z*s;
-//    }
-    u[i] = exp(u[i]);
- /*   if (!R_FINITE(u[i])) {
-      Rprintf("integrate: z= %lf tcch=%lf W=%lf a=%lf b=%lf r=%lf v=%lf  k = %lf, scale=%le div=%lf\n", 
-              z, u[i], a, b, r, v, k, scale, div);
-    }
-*/
-  }
-  UNPROTECT(2);
-}
-
 
 /*--------------------------------------------------------------------------
   HyperTwo
