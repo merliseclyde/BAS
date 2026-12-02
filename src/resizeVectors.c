@@ -53,6 +53,7 @@ SEXP resizeVector(SEXP x, R_xlen_t len_new)
     if (xnames != R_NilValue)
       names = allocVector(STRSXP, len_new);
     else names = R_NilValue;	/*- just for -Wall --- should we do this ? */
+    PROTECT(names);
 
 switch (TYPEOF(x)) {
 case NILSXP:
@@ -68,8 +69,9 @@ case INTSXP:
    break;
 case REALSXP:
    dval = REAL(rval);
-   if (lenx < len_new) // fill rest with NAs
-     for (i = len_new; i < lenx; i++) {
+   if (lenx < len_new) // fill rest with NAs (previously the loop bounds were
+                       // reversed, so that the new elements were not set)
+     for (i = lenx; i < len_new; i++) {
        REAL(rval)[i] = NA_REAL;
        }
    memcpy(dval, REAL(x), fmin2(len_new,lenx) * sizeof(double));
@@ -122,8 +124,9 @@ if (xnames != R_NilValue) {
     SET_STRING_ELT(names, i, STRING_ELT(xnames, i));
   }
   if (lenx < len_new) {
+    // new elements have empty names, as for length<- in base R
     for (i = lenx; i < len_new; i++) {
-      SET_STRING_ELT(names, i, NA_STRING);
+      SET_STRING_ELT(names, i, R_BlankString);
     }
   }
 }
@@ -131,6 +134,19 @@ if (xnames != R_NilValue) {
 if (isVector(x) && xnames != R_NilValue)
   setAttrib(rval, R_NamesSymbol, names);
 // *not* keeping "class": in line with  x[1:k]
-UNPROTECT(2);
+UNPROTECT(3);
 return rval;
   }
+
+/* .Call() entry point so that resizeVector() can be tested from R (see
+   tests/testthat/test-resize-vector.R); not used by BAS itself.  len is the
+   new length, as a numeric or integer scalar. */
+SEXP resize_vector(SEXP x, SEXP len)
+{
+  double len_new;
+
+  if (length(len) != 1) error("len must be a single number");
+  len_new = asReal(len);
+  if (!R_FINITE(len_new)) error("len must be finite");
+  return resizeVector(x, (R_xlen_t) len_new);
+}
