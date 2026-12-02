@@ -545,7 +545,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##   9.392   0.020   9.414
+    ##  43.971   0.027  11.262
 
 ``` r
 
@@ -561,7 +561,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##   8.877   0.006   8.884
+    ##  42.629   0.018  10.798
 
 which is faster for enumeration than the default method=“BAS”.
 

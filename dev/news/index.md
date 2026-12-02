@@ -108,6 +108,17 @@
 
 ### Bug Fixes
 
+- `resizeVector()` in `src/resizeVectors.c`, used by the samplers to
+  grow and shrink their output, did not set the new elements of a double
+  vector to `NA` (the loop bounds were reversed), and did not protect
+  the new names vector from garbage collection; new elements now have
+  empty names, as for `length<-`, rather than `NA`. Neither bug affected
+  results: the samplers write every new element before it is used, and
+  their vectors have no names. An internal wrapper,
+  `BAS:::.resize_vector()`, now lets the function be tested from R; the
+  tests compare it with `length<-` for logical, integer, double,
+  complex, character, list, raw and pairlist vectors.
+
 - [`diagnostics()`](http://merliseclyde.github.io/BAS/dev/reference/diagnostics.md)
   gave the error “argument is of length zero” unless `method` was given
   explicitly in the call (for example with the default `method = "MCMC"`
