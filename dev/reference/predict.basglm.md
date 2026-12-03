@@ -16,6 +16,7 @@ predict(
   estimator = "BMA",
   na.action = na.pass,
   bpm = c("newdata", "insample"),
+  weights = NULL,
   ...
 )
 ```
@@ -84,6 +85,16 @@ predict(
   and then predicts at `newdata` with that model. The two are the same
   when `newdata` is missing.
 
+- weights:
+
+  weights of the new observations, used by
+  [`confint.pred.bas`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md)
+  for prediction intervals and for `se.pred`: the numbers of trials for
+  the binomial family (with predictions of the proportion of successes)
+  and the prior weights for the Gamma family. The default is 1 for
+  `newdata`, and the prior weights used in fitting for in-sample
+  predictions.
+
 - ...:
 
   optional extra arguments
@@ -107,6 +118,26 @@ a list of
 - best:
 
   index of top models included
+
+- se.fit, se.bma.fit:
+
+  posterior standard deviations of the mean, for each model and under
+  BMA, if `se.fit = TRUE`
+
+- se.pred, se.bma.pred:
+
+  for `type = "response"`, posterior predictive standard deviations of a
+  new observation with weight `weights`, sqrt(Var(mu) + E\[dispersion
+  V(mu) / weights\]); a summary of the predictive distribution, as
+  [`confint.pred.bas`](http://merliseclyde.github.io/BAS/dev/reference/confint.pred.md)
+  obtains intervals by simulation. `NULL` for `type = "link"`, where a
+  new observation is not defined.
+
+- df:
+
+  degrees of freedom for the t distribution of the linear predictor;
+  `Inf` (normal) for the binomial and Poisson families, where the
+  dispersion is 1
 
 ## Details
 

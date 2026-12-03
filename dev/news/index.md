@@ -4,6 +4,43 @@
 
 ### Changes
 
+- Credible intervals for predictions from
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  on the response scale
+  ([`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md)
+  for `predict(..., type = "response", se.fit = TRUE)`) are now obtained
+  by simulation for all estimators, as an approximation to what a full
+  MCMC analysis would give: a model is drawn with its posterior
+  probability (the selected model for HPM, MPM and BPM), the linear
+  predictor is drawn from its approximate posterior, and the inverse
+  link is applied. Intervals for the mean are HPD intervals; previously,
+  for HPM, MPM and BPM, the endpoints of the interval for the linear
+  predictor were transformed, which gives an equal-tailed interval.
+  GitHub issue [\#117](https://github.com/merliseclyde/BAS/issues/117)
+
+- Prediction intervals for new observations from
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  (`parm = "pred"`) are now HPD sets of draws from the posterior
+  predictive distribution of the family given the mean (binomial with
+  the number of trials given by the new `weights` argument of
+  [`predict.basglm()`](http://merliseclyde.github.io/BAS/dev/reference/predict.basglm.md),
+  Poisson, or Gamma), computed from the estimated probability mass
+  function for the binomial and Poisson families, with coverage at least
+  the nominal level. Previously they were based on a delta-method
+  standard deviation on the link scale, which gave intervals for a
+  probability rather than for a binary outcome or a count. `se.pred` and
+  `se.bma.pred` are now the posterior predictive standard deviations of
+  a new observation on the response scale, sqrt(Var(mu) + E\[dispersion
+  V(mu) / weights\]), and are `NULL` for `type = "link"`, for which
+  `confint(parm = "pred")` gives an error. GitHub issue
+  [\#117](https://github.com/merliseclyde/BAS/issues/117)
+
+- For the binomial and Poisson families, where the dispersion is 1,
+  intervals use the normal distribution for the linear predictor rather
+  than a t distribution with n - rank degrees of freedom (`df` is
+  `Inf`). GitHub issue
+  [\#117](https://github.com/merliseclyde/BAS/issues/117)
+
 - The `laplace` arguments of
   [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
   and
@@ -122,6 +159,14 @@
   [\#49](https://github.com/merliseclyde/BAS/issues/49)
 
 ### Bug Fixes
+
+- Tests now cover every reachable line of `R/predict.R`: an unknown
+  `estimator`, `newdata` given as a matrix or vector (whose error
+  message now reads “deprecated”), the Pearson dispersion for Gamma GLMs
+  (against [`predict.glm()`](https://rdrr.io/r/stats/predict.glm.html))
+  and a saturated model with estimated dispersion; lines that cannot be
+  reached are marked `# nocov` with a note. GitHub issue
+  [\#117](https://github.com/merliseclyde/BAS/issues/117)
 
 - [`robust()`](http://merliseclyde.github.io/BAS/dev/reference/robust.md)
   in

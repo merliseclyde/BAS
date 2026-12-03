@@ -62,7 +62,8 @@ the regression function</p>
 
 
 <dt id="arg-nsim">nsim<a class="anchor" aria-label="anchor" href="#arg-nsim"></a></dt>
-<dd><p>number of Monte Carlo simulations for sampling methods with BMA</p></dd>
+<dd><p>number of Monte Carlo simulations for sampling methods with BMA
+and for GLMs</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -77,16 +78,34 @@ for either the mean of the regression function or predicted values.  <!-- %% -->
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>This constructs approximate 95 percent Highest Posterior Density intervals
-for 'pred.bas' objects.  If the estimator is based on model selection, the
-intervals use a Student t distribution using the estimate of g.  If the
-estimator is based on BMA, then nsim draws from the mixture of Student t
-distributions are obtained with the HPD interval obtained from the Monte
-Carlo draws. <!-- %% ~~ If necessary, more details than the description above ~~ --></p>
+    <p>For linear models, if the estimator is based on model selection, the
+intervals use a Student t distribution using the estimate of g, and are
+HPD intervals.  If the estimator is based on BMA, then nsim draws from
+the mixture of Student t distributions are obtained with the HPD interval
+obtained from the Monte Carlo draws.</p>
+<p>For GLMs fit with <code><a href="bas.glm.html">bas.glm</a></code> and predictions on the response
+scale (<code>type = "response"</code> in <code><a href="predict.basglm.html">predict.basglm</a></code>), the
+intervals are obtained by simulation for all estimators, as an
+approximation to the posterior distribution that a full MCMC analysis
+would give: a model is drawn with its posterior probability (the selected
+model for HPM, MPM and BPM), the linear predictor is drawn from that
+model's approximate posterior distribution (normal for the binomial and
+Poisson families, and Student t when the dispersion is estimated), and the
+inverse link is applied.  For <code>parm = "mean"</code> the interval is the HPD
+interval of these draws of the mean.  For <code>parm = "pred"</code> a new
+observation is drawn from the family given the mean (binomial with the
+number of trials given by the <code>weights</code> argument of
+<code><a href="predict.basglm.html">predict.basglm</a></code>, as a proportion; Poisson; Gamma with shape
+weight/dispersion), and the interval is the HPD set of these draws; for
+the binomial and Poisson families this is computed from the estimated
+probability mass function, and because of the discreteness its coverage
+is at least the nominal level (for a single Bernoulli observation it is
+{0}, {1} or {0, 1}).  For predictions on the scale of the linear
+predictor (<code>type = "link"</code>) only <code>parm = "mean"</code> is available.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="predict.bas.html">predict.bas</a></code></p>
+    <div class="dont-index"><p><code><a href="predict.bas.html">predict.bas</a></code>, <code><a href="predict.basglm.html">predict.basglm</a></code></p>
 <p>Other bas methods:
 <code><a href="BAS.html">BAS</a></code>,
 <code><a href="bas.lm.html">bas.lm()</a></code>,
@@ -177,6 +196,33 @@ Carlo draws. <!-- %% ~~ If necessary, more details than the description above ~~
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "confint.bas"</span>
 <span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">Pima.tr</span>, package <span class="op">=</span> <span class="st">"MASS"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">Pima.te</span>, package <span class="op">=</span> <span class="st">"MASS"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">pima.bas</span> <span class="op">&lt;-</span> <span class="fu"><a href="bas.glm.html">bas.glm</a></span><span class="op">(</span><span class="va">type</span> <span class="op">~</span> <span class="va">.</span>, data <span class="op">=</span> <span class="va">Pima.tr</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                    betaprior <span class="op">=</span> <span class="fu"><a href="IC.prior.html">bic.prior</a></span><span class="op">(</span><span class="op">)</span>, modelprior <span class="op">=</span> <span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">pima.pred</span> <span class="op">&lt;-</span> <span class="fu"><a href="predict.bas.html">predict</a></span><span class="op">(</span><span class="va">pima.bas</span>, newdata <span class="op">=</span> <span class="va">Pima.te</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">pima.pred</span>, parm <span class="op">=</span> <span class="st">"mean"</span><span class="op">)</span>  <span class="co"># probabilities</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            2.5%      97.5%       mean</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 0.54601228 0.87756419 0.72427127</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 0.01357744 0.12374446 0.05853824</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.01097320 0.08855227 0.03864984</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.01413822 0.09741321 0.04652123</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 0.56226357 0.97848970 0.82489302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "confint.bas"</span>
+<span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">pima.pred</span>, parm <span class="op">=</span> <span class="st">"pred"</span><span class="op">)</span>  <span class="co"># a new binary observation</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      2.5% 97.5%       pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,]    0     1 0.72427127</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,]    0     1 0.05853824</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3,]    0     0 0.03864984</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [4,]    0     0 0.04652123</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5,]    0     1 0.82489302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "confint.bas"</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

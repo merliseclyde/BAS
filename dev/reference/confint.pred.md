@@ -27,7 +27,8 @@ confint(object, parm, level = 0.95, nsim = 10000, ...)
 
 - nsim:
 
-  number of Monte Carlo simulations for sampling methods with BMA
+  number of Monte Carlo simulations for sampling methods with BMA and
+  for GLMs
 
 - ...:
 
@@ -41,16 +42,39 @@ for either the mean of the regression function or predicted values.
 
 ## Details
 
-This constructs approximate 95 percent Highest Posterior Density
-intervals for 'pred.bas' objects. If the estimator is based on model
-selection, the intervals use a Student t distribution using the estimate
-of g. If the estimator is based on BMA, then nsim draws from the mixture
-of Student t distributions are obtained with the HPD interval obtained
-from the Monte Carlo draws.
+For linear models, if the estimator is based on model selection, the
+intervals use a Student t distribution using the estimate of g, and are
+HPD intervals. If the estimator is based on BMA, then nsim draws from
+the mixture of Student t distributions are obtained with the HPD
+interval obtained from the Monte Carlo draws.
+
+For GLMs fit with
+[`bas.glm`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+and predictions on the response scale (`type = "response"` in
+[`predict.basglm`](http://merliseclyde.github.io/BAS/dev/reference/predict.basglm.md)),
+the intervals are obtained by simulation for all estimators, as an
+approximation to the posterior distribution that a full MCMC analysis
+would give: a model is drawn with its posterior probability (the
+selected model for HPM, MPM and BPM), the linear predictor is drawn from
+that model's approximate posterior distribution (normal for the binomial
+and Poisson families, and Student t when the dispersion is estimated),
+and the inverse link is applied. For `parm = "mean"` the interval is the
+HPD interval of these draws of the mean. For `parm = "pred"` a new
+observation is drawn from the family given the mean (binomial with the
+number of trials given by the `weights` argument of
+[`predict.basglm`](http://merliseclyde.github.io/BAS/dev/reference/predict.basglm.md),
+as a proportion; Poisson; Gamma with shape weight/dispersion), and the
+interval is the HPD set of these draws; for the binomial and Poisson
+families this is computed from the estimated probability mass function,
+and because of the discreteness its coverage is at least the nominal
+level (for a single Bernoulli observation it is {0}, {1} or {0, 1}). For
+predictions on the scale of the linear predictor (`type = "link"`) only
+`parm = "mean"` is available.
 
 ## See also
 
-[`predict.bas`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+[`predict.bas`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md),
+[`predict.basglm`](http://merliseclyde.github.io/BAS/dev/reference/predict.basglm.md)
 
 Other bas methods:
 [`BAS`](http://merliseclyde.github.io/BAS/dev/reference/BAS.md),
@@ -143,4 +167,31 @@ confint(hald.pred)
 #> attr(,"class")
 #> [1] "confint.bas"
 
+data(Pima.tr, package = "MASS")
+data(Pima.te, package = "MASS")
+pima.bas <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                    betaprior = bic.prior(), modelprior = uniform())
+pima.pred <- predict(pima.bas, newdata = Pima.te[1:5, ], se.fit = TRUE)
+confint(pima.pred, parm = "mean")  # probabilities
+#>            2.5%      97.5%       mean
+#> [1,] 0.54601228 0.87756419 0.72427127
+#> [2,] 0.01357744 0.12374446 0.05853824
+#> [3,] 0.01097320 0.08855227 0.03864984
+#> [4,] 0.01413822 0.09741321 0.04652123
+#> [5,] 0.56226357 0.97848970 0.82489302
+#> attr(,"Probability")
+#> [1] 0.95
+#> attr(,"class")
+#> [1] "confint.bas"
+confint(pima.pred, parm = "pred")  # a new binary observation
+#>      2.5% 97.5%       pred
+#> [1,]    0     1 0.72427127
+#> [2,]    0     1 0.05853824
+#> [3,]    0     0 0.03864984
+#> [4,]    0     0 0.04652123
+#> [5,]    0     1 0.82489302
+#> attr(,"Probability")
+#> [1] 0.95
+#> attr(,"class")
+#> [1] "confint.bas"
 ```

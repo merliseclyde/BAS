@@ -380,9 +380,10 @@ BMA <- predict(crime.ZS, estimator = "BMA")
 names(BMA)
 ```
 
-    ##  [1] "fit"         "Ybma"        "Ypred"       "postprobs"   "se.fit"     
-    ##  [6] "se.pred"     "se.bma.fit"  "se.bma.pred" "df"          "best"       
-    ## [11] "bestmodel"   "best.vars"   "estimator"
+    ##  [1] "fit"            "Ybma"           "Ypred"          "postprobs"     
+    ##  [5] "se.fit"         "se.pred"        "se.bma.fit"     "se.bma.pred"   
+    ##  [9] "residual.scale" "df"             "best"           "bestmodel"     
+    ## [13] "best.vars"      "estimator"
 
 Plotting the two sets of fitted values,
 
@@ -545,7 +546,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  34.163   0.016   8.741
+    ##  43.032   0.014  10.870
 
 ``` r
 
@@ -561,7 +562,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  32.627   0.009   8.235
+    ##  41.870   0.004  10.575
 
 which is faster for enumeration than the default method=“BAS”.
 

@@ -51,6 +51,7 @@ under different loss functions.</p>
 <span>  estimator <span class="op">=</span> <span class="st">"BMA"</span>,</span>
 <span>  na.action <span class="op">=</span> <span class="va">na.pass</span>,</span>
 <span>  bpm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"newdata"</span>, <span class="st">"insample"</span><span class="op">)</span>,</span>
+<span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -118,6 +119,15 @@ at <code>newdata</code> with that model.  The two are the same when
 <code>newdata</code> is missing.</p></dd>
 
 
+<dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
+<dd><p>weights of the new observations, used by
+<code><a href="confint.pred.html">confint.pred.bas</a></code> for prediction intervals and for
+<code>se.pred</code>: the numbers of trials for the binomial family (with
+predictions of the proportion of successes) and the prior weights for the
+Gamma family.  The default is 1 for <code>newdata</code>, and the prior weights
+used in fitting for in-sample predictions.</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>optional extra arguments</p></dd>
 
@@ -137,6 +147,23 @@ the top models</p></dd>
 
 <dt>best</dt>
 <dd><p>index of top models included</p></dd>
+
+<dt>se.fit, se.bma.fit</dt>
+<dd><p>posterior standard deviations of the mean, for
+each model and under BMA, if <code>se.fit = TRUE</code></p></dd>
+
+<dt>se.pred, se.bma.pred</dt>
+<dd><p>for <code>type = "response"</code>, posterior
+predictive standard deviations of a new observation with weight
+<code>weights</code>, sqrt(Var(mu) + E[dispersion V(mu) / weights]); a summary of
+the predictive distribution, as <code><a href="confint.pred.html">confint.pred.bas</a></code> obtains
+intervals by simulation.  <code>NULL</code> for <code>type = "link"</code>, where a new
+observation is not defined.</p></dd>
+
+<dt>df</dt>
+<dd><p>degrees of freedom for the t distribution of the linear
+predictor; <code>Inf</code> (normal) for the binomial and Poisson families,
+where the dispersion is 1</p></dd>
 
 </dl></div>
     <div class="section level2">
