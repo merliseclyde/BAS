@@ -28,7 +28,7 @@ bas.glm(
   MCMC.iterations = NULL,
   thin = 1,
   control = glm.control(),
-  laplace = FALSE,
+  laplace = deprecated(),
   renormalize = FALSE,
   force.heredity = FALSE,
   GROW = TRUE,
@@ -238,10 +238,10 @@ bas.glm(
 
 - laplace:
 
-  logical variable for whether to use a Laplace approximate for
-  integration with respect to g to obtain the marginal likelihood. If
-  FALSE the Cephes library is used which may be inaccurate for large n
-  or large values of the Wald Chisquared statistic.
+  **\[deprecated\]** no longer used. The Laplace approximation to the
+  integral over g could be inaccurate (errors of up to 136 in the log
+  marginal likelihood) and was not faster; the integrals are now
+  computed accurately by a series or numerical integration.
 
 - renormalize:
 

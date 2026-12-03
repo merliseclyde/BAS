@@ -76,7 +76,7 @@ Merlise Clyde (<clyde@duke.edu>)
 
 k = 10; a = 1.5; b = 2; r = 2;  
 trCCH(a, b, r, s=0, v = 1, k=k) *k^r/beta(a,b)
-#> [1] 4.74679
+#> [1] 4.746772
 hypergeometric2F1(a, r, a + b, 1 - 1/k, log = FALSE)
 #> [1] 4.746772
 
@@ -86,7 +86,7 @@ s = 3; r = 0; v = 1; k = 1
 beta(a, b)*hypergeometric1F1(a, a+b, -s, log = FALSE)
 #> [1] 0.0923551
 trCCH(a, b, r, s, v, k)
-#> [1] 0.09235518
+#> [1] 0.0923551
 
 # Equivalence with the Phi1 function 
 a = 1.5; b = 3; k = 1.25; s = 400;  r = 2;  v = 1; 
@@ -94,5 +94,5 @@ a = 1.5; b = 3; k = 1.25; s = 400;  r = 2;  v = 1;
 phi1(a, r,  a + b, -s, 1 - 1/k,  log=FALSE)*(k^-r)*gamma(a)*gamma(b)/gamma(a+b)
 #> [1] 7.04733e-05
 trCCH(a,b,r,s,v,k)
-#> [1] 7.052186e-05
+#> [1] 7.04733e-05
 ```

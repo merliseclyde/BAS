@@ -4,6 +4,21 @@
 
 ### Changes
 
+- The `laplace` arguments of
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  and
+  [`hypergeometric1F1()`](http://merliseclyde.github.io/BAS/dev/reference/hypergeometric1F1.md)
+  are deprecated (with
+  [`lifecycle::deprecate_soft()`](https://lifecycle.r-lib.org/reference/deprecate_soft.html))
+  and ignored. The Laplace approximation to the integral over g was
+  inaccurate (errors of up to 136 in the log marginal likelihood, and
+  1.6 in log 1F1 for Wald statistics below 1000) and not faster for a
+  whole fit: it saves about 1 microsecond per integral, which is
+  negligible beside fitting the GLM for each model (the 2^15 models of a
+  logistic regression for UScrime take 1.7 s either way). The integrals
+  are now computed by a series or numerical integration. GitHub issue
+  [\#116](https://github.com/merliseclyde/BAS/issues/116)
+
 - `prior = "hyper-g-laplace"` in
   [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
   and `newprior = "hyper-g-laplace"` in
@@ -107,6 +122,85 @@
   [\#49](https://github.com/merliseclyde/BAS/issues/49)
 
 ### Bug Fixes
+
+- [`robust()`](http://merliseclyde.github.io/BAS/dev/reference/robust.md)
+  in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  gave `NaN` for a Wald statistic Q of 0; Q is now at least machine
+  epsilon. GitHub issue
+  [\#116](https://github.com/merliseclyde/BAS/issues/116)
+
+- The marginal likelihoods and shrinkage for the
+  [`CCH()`](http://merliseclyde.github.io/BAS/dev/reference/CCH.md)
+  priors in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md),
+  including the default `CCH(0.5, n, 0)`,
+  [`hyper.g()`](http://merliseclyde.github.io/BAS/dev/reference/hyper.g.md),
+  [`Jeffreys()`](http://merliseclyde.github.io/BAS/dev/reference/Jeffreys.md)
+  and
+  [`beta.prime()`](http://merliseclyde.github.io/BAS/dev/reference/beta.prime.md),
+  and the exported
+  [`hypergeometric1F1()`](http://merliseclyde.github.io/BAS/dev/reference/hypergeometric1F1.md),
+  now use the tCCH integral (with r =
+
+0.  rather than the Cephes 1F1 function. Cephes overflowed for Wald
+    statistics Q above about 1000 to 1400, returning a finite but wrong
+    value (so that the fallback to the Laplace approximation was not
+    used): log marginal likelihoods were wrong by 100 to 49,000 and the
+    shrinkage could be outside \[0, 1\]; in a logistic regression with n
+    = 20,000 the inclusion probabilities of noise variables under
+    `hyper.g(3)` were three times too large (0.113 rather than 0.036).
+    It was also inaccurate for some parameters with small Q (errors up
+    to 0.15 in the log marginal likelihood for
+    [`hyper.g()`](http://merliseclyde.github.io/BAS/dev/reference/hyper.g.md)).
+    For moderate Q a positive-term series for Kummer’s transformation is
+    used (about 0.5 microseconds), and the scaled numerical integration
+    otherwise, so that
+    [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+    is not slower; both agree with
+    [`integrate()`](https://rdrr.io/r/stats/integrate.html) to about
+    1e-10. GitHub issue
+    [\#116](https://github.com/merliseclyde/BAS/issues/116)
+
+- [`beta.prime()`](http://merliseclyde.github.io/BAS/dev/reference/beta.prime.md)
+  gave `NaN` log marginal likelihoods for models with p \>= n - 1.5, for
+  which its prior is improper; these models now have zero posterior
+  probability.
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  gave the error “REAL() can only be applied to a ‘numeric’, not a
+  ‘integer’” for integer hyperparameters, such as
+  `CCH(0.5, nrow(data))`; they are now converted to double.
+
+- The tCCH integral used by
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  for the
+  [`hyper.g.n()`](http://merliseclyde.github.io/BAS/dev/reference/hyper.g.n.md),
+  [`intrinsic()`](http://merliseclyde.github.io/BAS/dev/reference/intrinsic.md)
+  and
+  [`tCCH()`](http://merliseclyde.github.io/BAS/dev/reference/tCCH.md)
+  priors, and by
+  [`trCCH()`](http://merliseclyde.github.io/BAS/dev/reference/trCCH.md),
+  was computed without scaling and with an absolute tolerance of 1.2e-4,
+  which was met by the first, inaccurate, estimate whenever the integral
+  was small (large numbers of predictors or large Wald statistics), with
+  errors in the log marginal likelihood of 0.01 to 55 and in the
+  shrinkage of up to 0.003. It is now integrated over the logit of u =
+  1/(1
+
+- g), centred at the mode and scaled by the curvature, with a relative
+  tolerance; this removes the endpoint singularities (such as (1 - v
+  u)^(-1/2) for the intrinsic prior) and agrees with
+  [`integrate()`](https://rdrr.io/r/stats/integrate.html) to about 1e-8
+  over p up to 200 and Wald statistics up to 1e5. The last few values
+  are cached, as the prior’s normalizing constant and the numerator of
+  the marginal likelihood are needed again for the shrinkage, so that
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  is not slower. Inclusion probabilities can change slightly (for
+  example by 0.006 with
+  [`tCCH()`](http://merliseclyde.github.io/BAS/dev/reference/tCCH.md) in
+  a logistic regression with n = 20,000). GitHub issue
+  [\#116](https://github.com/merliseclyde/BAS/issues/116)
 
 - `resizeVector()` in `src/resizeVectors.c`, used by the samplers to
   grow and shrink their output, did not set the new elements of a double

@@ -41,7 +41,7 @@ Gamma(b)/(Gamma(b-a)Gamma(a)) Int_0^1 t^(a-1) (1 - t)^(b-a-1) exp(c t) dt</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">hypergeometric1F1</span><span class="op">(</span><span class="va">a</span>, <span class="va">b</span>, <span class="va">c</span>, laplace <span class="op">=</span> <span class="cn">FALSE</span>, log <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">hypergeometric1F1</span><span class="op">(</span><span class="va">a</span>, <span class="va">b</span>, <span class="va">c</span>, laplace <span class="op">=</span> <span class="fu">deprecated</span><span class="op">(</span><span class="op">)</span>, log <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -61,9 +61,11 @@ Gamma(b)/(Gamma(b-a)Gamma(a)) Int_0^1 t^(a-1) (1 - t)^(b-a-1) exp(c t) dt</p>
 
 
 <dt id="arg-laplace">laplace<a class="anchor" aria-label="anchor" href="#arg-laplace"></a></dt>
-<dd><p>The default is to use the Cephes library; for large a or s
-this may return an NA, Inf or negative values,, in which case you should use
-the Laplace approximation.</p></dd>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> no longer used.  For
+b &gt; a &gt; 0 the function is computed from its integral representation by a
+series or numerical integration, which is accurate for large |c| (where the
+Cephes library overflowed) and as fast as the Laplace approximation, which
+could be inaccurate; otherwise the Cephes library is used.</p></dd>
 
 
 <dt id="arg-log">log<a class="anchor" aria-label="anchor" href="#arg-log"></a></dt>
@@ -72,7 +74,7 @@ the Laplace approximation.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
-    <p>Cephes library hyp1f1.c</p>
+    <p>Cephes library hyp1f1.c; GitHub issue #116</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

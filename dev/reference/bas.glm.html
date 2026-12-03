@@ -61,7 +61,7 @@
 <span>  MCMC.iterations <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  thin <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.control.html" class="external-link">glm.control</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  laplace <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  laplace <span class="op">=</span> <span class="fu">deprecated</span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  renormalize <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  force.heredity <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  GROW <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -266,10 +266,10 @@ process.  See the documentation for <code><a href="https://rdrr.io/r/stats/glm.c
 
 
 <dt id="arg-laplace">laplace<a class="anchor" aria-label="anchor" href="#arg-laplace"></a></dt>
-<dd><p>logical variable for whether to use a Laplace approximate for
-integration with respect to g to obtain the marginal likelihood.  If FALSE
-the Cephes library is used which may be inaccurate for large n or large
-values of the Wald Chisquared statistic.</p></dd>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> no longer used.  The
+Laplace approximation to the integral over g could be inaccurate (errors of
+up to 136 in the log marginal likelihood) and was not faster; the integrals
+are now computed accurately by a series or numerical integration.</p></dd>
 
 
 <dt id="arg-renormalize">renormalize<a class="anchor" aria-label="anchor" href="#arg-renormalize"></a></dt>

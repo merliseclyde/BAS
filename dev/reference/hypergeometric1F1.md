@@ -7,7 +7,7 @@ dt
 ## Usage
 
 ``` r
-hypergeometric1F1(a, b, c, laplace = FALSE, log = TRUE)
+hypergeometric1F1(a, b, c, laplace = deprecated(), log = TRUE)
 ```
 
 ## Arguments
@@ -26,9 +26,11 @@ hypergeometric1F1(a, b, c, laplace = FALSE, log = TRUE)
 
 - laplace:
 
-  The default is to use the Cephes library; for large a or s this may
-  return an NA, Inf or negative values,, in which case you should use
-  the Laplace approximation.
+  **\[deprecated\]** no longer used. For b \> a \> 0 the function is
+  computed from its integral representation by a series or numerical
+  integration, which is accurate for large \|c\| (where the Cephes
+  library overflowed) and as fast as the Laplace approximation, which
+  could be inaccurate; otherwise the Cephes library is used.
 
 - log:
 
@@ -36,7 +38,7 @@ hypergeometric1F1(a, b, c, laplace = FALSE, log = TRUE)
 
 ## References
 
-Cephes library hyp1f1.c
+Cephes library hyp1f1.c; GitHub issue \#116
 
 ## See also
 
