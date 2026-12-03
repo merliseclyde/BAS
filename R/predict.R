@@ -330,8 +330,7 @@ predict.bas <- function(object,
       insample <- FALSE
     }
     else {
-      stop("use of newdata as a vector is depricated,
-           please supply newdata as a dataframe")
+      stop("use of newdata as a vector or matrix is deprecated; please supply newdata as a data frame")
       # if (is.vector(newdata)) newdata=matrix(newdata, nrow=1)
     }
   }
@@ -341,8 +340,10 @@ predict.bas <- function(object,
   if (ncol(newdata) == object$n.vars) {
     newdata <- newdata[, -1, drop = FALSE]
   }  # drop intercept
+  # should not be reached: model.matrix() gives an error first when
+  # variables are missing from newdata
   if (ncol(newdata) != (object$n.vars - 1)) {
-    stop("Dimension of newdata does not match orginal model")
+    stop("Dimension of newdata does not match orginal model") # nocov
   }
   if (!is.null(object$mean.x)) {
     newdata <- sweep(newdata, 2, object$mean.x)
@@ -590,8 +591,9 @@ fitted.bas <- function(object,
     return(NULL)
   }
   family <- eval(object$family)
+  # should not be reached: bas.glm() stores the family object
   if (is.function(family)) {
-    family <- family()
+    family <- family() # nocov
   }
   family
 }
@@ -601,8 +603,10 @@ fitted.bas <- function(object,
 .info.weights <- function(object, model, best) {
   nobs <- nrow(object$X)
   prior.weights <- object$weights
+  # bas.lm() and bas.glm() store the weights and offset; these are only
+  # for objects created by older versions
   if (is.null(prior.weights)) {
-    prior.weights <- rep(1, nobs)
+    prior.weights <- rep(1, nobs) # nocov
   }
   family <- .bas.family(object)
   if (is.null(family)) {
@@ -611,7 +615,7 @@ fitted.bas <- function(object,
 
   offset <- object$offset
   if (is.null(offset)) {
-    offset <- rep(0, nobs)
+    offset <- rep(0, nobs) # nocov
   }
   eta <- as.vector(object$X[, model + 1, drop = FALSE] %*% object$mle[[best]]) +
     offset
@@ -689,7 +693,7 @@ fitted.bas <- function(object,
   }
   wts <- object$weights
   if (is.null(wts)) {
-    wts <- rep(1, nrow(Xold))
+    wts <- rep(1, nrow(Xold)) # nocov: weights are stored by bas.lm()
   }
   crossprod(sqrt(wts) * Xold)
 }
@@ -708,7 +712,7 @@ fitted.bas <- function(object,
 .weighted.ssy <- function(object) {
   wts <- object$weights
   if (is.null(wts)) {
-    wts <- rep(1, length(object$Y))
+    wts <- rep(1, length(object$Y)) # nocov: weights are stored by bas.lm()
   }
   sum(wts * (object$Y - weighted.mean(object$Y, wts))^2)
 }

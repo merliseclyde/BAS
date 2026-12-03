@@ -58,6 +58,11 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* Tests now cover every reachable line of `R/predict.R`: an unknown `estimator`, `newdata` given as a matrix or vector
+(whose error message now reads "deprecated"), the Pearson dispersion for Gamma GLMs (against `predict.glm()`) and a
+saturated model with estimated dispersion; lines that cannot be reached are marked `# nocov` with a note. GitHub issue
+#117
+
 * `robust()` in `bas.glm()` gave `NaN` for a Wald statistic Q of 0; Q is now at least machine epsilon. GitHub issue
 #116
 
