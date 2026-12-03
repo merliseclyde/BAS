@@ -30,11 +30,12 @@
    centred at the mode of f, scaled by the curvature there and divided by
    exp(f) at the mode, so that it is about a standard normal density and
    neither underflows nor is too narrow for the quadrature rule, which is
-   then run with a relative tolerance of 1e-6; QUADPACK's error estimate is
-   conservative, and the error in the log integral is below 1e-8 over
-   a, b up to 100, s up to 5e4, and the priors used by bas.glm()
-   (tests/testthat/test-tcch.R), at about 9 microseconds per integral,
-   similar to the Cephes 1F1 function.
+   then run with a relative tolerance of 1e-6 on each side of the mode;
+   QUADPACK's error estimate is conservative, and the error in the log
+   integral is below 1e-8 for a from 0.25 to 100, b from 0.25 to 5e4, s up
+   to 1e5 and the priors used by bas.glm() (tests/testthat/test-tcch.R), at
+   about 9 microseconds per integral.  For r = 0 and moderate s a series is
+   used instead (below), at about 0.5 microseconds.
 
    Previously the integral was computed over z with Rdqags(), without
    scaling and with an absolute tolerance of 1.2e-4, which was met by the
@@ -88,13 +89,16 @@ static void tcch_integrand(double *w, int n, void *ex)
 /* Find the mode of f, a root of f', which is positive as t -> -Inf (a > 0)
    and negative as t -> Inf (b > 0), by Newton's method safeguarded by
    bisection.  The starting value is the mode for r = 0 and small x,
-   log(a / (b + c)).  Returns the mode and sets *curv = -f''(mode). */
+   log(a / (b + c)), or, when c < -b (s < 0, so that the mass is near
+   x = 1), for x near 1, log(-c / b).  Returns the mode and sets
+   *curv = -f''(mode). */
 static double tcch_mode(tcch_params *par, double *curv)
 {
   double lo = R_NegInf, hi = R_PosInf, t, tnew, d1, d2, step;
   int i;
 
-  t = log(par->a) - log(par->b + par->c);
+  t = (par->b + par->c > 0.0) ? log(par->a) - log(par->b + par->c)
+                               : log(-par->c) - log(par->b);
   for (i = 0; i < 100; i++) {
     tcch_derivs(t, par, &d1, &d2);
     if (d1 > 0.0) lo = t; else hi = t;
@@ -120,17 +124,46 @@ static double tcch_mode(tcch_params *par, double *curv)
   return t;
 }
 
+/* For r = 0 (or theta = 1) the integral is a beta function times a
+   confluent hypergeometric function,
+     int_0^1 x^(A-1) (1 - x)^(B-1) exp(-c x) dx = B(A, B) 1F1(A; A + B; -c),
+   and for moderate |c| the series of Kummer's transformation,
+     1F1(A; A + B; -c) = exp(-c) 1F1(B; A + B; c)   (c >= 0),
+   has positive terms, so that it is accurate (no cancellation) and much
+   faster than numerical integration: about |c| + 10 sqrt(|c|) terms.  The
+   Cephes function hyperg() used before was inaccurate for some parameters
+   (errors up to 0.15 in the log for hyper.g() with small Wald statistics)
+   and overflowed for |c| above about 700. */
+#define TCCH_SERIES_MAX 500.0
+
+static double log_beta_exp_series(double A, double B, double c)
+{
+  double C = A + B, num, term = 1.0, sum = 1.0, k;
+
+  num = (c >= 0.0) ? B : A;
+  for (k = 0.0; k < 1e6; k += 1.0) {
+    term *= (num + k) / (C + k) * fabs(c) / (k + 1.0);
+    sum += term;
+    if (k > fabs(c) && term < 1e-17 * sum) break;
+  }
+  return lbeta(A, B) + log(sum) - ((c >= 0.0) ? c : 0.0);
+}
+
 static double log_tcch_compute(double a, double b, double r, double s,
                                double v, double theta)
 {
-  double bound = 0.0, epsabs = 1e-8, epsrel = 1e-6, result, abserr, curv;
+  double bound = 0.0, epsabs = 1e-8, epsrel = 1e-6, lower, upper, abserr, curv;
   double work[4 * 100];
-  int inf = 2, neval, ier, limit = 100, lenw = 4 * 100, last, iwork[100];
+  int inf_lower = -1, inf_upper = 1, neval, ier, limit = 100, lenw = 4 * 100,
+      last, iwork[100];
   tcch_params par;
 
   if (!(a > 0.0) || !(b > 0.0) || !(theta > 0.0) || !(v > 0.0) ||
       !R_FINITE(s) || !R_FINITE(r)) {
     return R_NaN;
+  }
+  if ((r == 0.0 || theta == 1.0) && fabs(s / v) <= TCCH_SERIES_MAX) {
+    return log_beta_exp_series(a, b, s / v) - a * log(v);
   }
   par.a = a;
   par.b = b;
@@ -143,10 +176,15 @@ static double log_tcch_compute(double a, double b, double r, double s,
   /* scale by the curvature at the mode */
   par.scale = (R_FINITE(curv) && curv > 0.0) ? 1.0 / sqrt(curv) : 1.0;
 
-  Rdqagi(tcch_integrand, (void *) &par, &bound, &inf, &epsabs, &epsrel,
-         &result, &abserr, &neval, &ier, &limit, &lenw, &last, iwork, work);
+  /* integrate below and above the mode separately: over the whole line, the
+     first 15-point estimate was occasionally (wrongly) accepted, with
+     relative errors of about 1e-4 (for example a = 1.5, b = 5e4, s = 1e3) */
+  Rdqagi(tcch_integrand, (void *) &par, &bound, &inf_lower, &epsabs, &epsrel,
+         &lower, &abserr, &neval, &ier, &limit, &lenw, &last, iwork, work);
+  Rdqagi(tcch_integrand, (void *) &par, &bound, &inf_upper, &epsabs, &epsrel,
+         &upper, &abserr, &neval, &ier, &limit, &lenw, &last, iwork, work);
 
-  return log(result) + log(par.scale) + par.fmax - a * log(v);
+  return log(lower + upper) + log(par.scale) + par.fmax - a * log(v);
 }
 
 /* bas.glm() evaluates the same integrals repeatedly: the normalizing

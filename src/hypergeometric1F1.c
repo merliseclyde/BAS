@@ -4,39 +4,36 @@
 
 extern double hyperg(double, double, double), lgammafn(double);
 double loghyperg1F1_laplace(double, double, double);
+double log_tcch_integral(double a, double b, double r, double s, double v,
+                         double theta);
 
 double loghyperg1F1(double a, double b, double x, int laplace)
 {
-  double y = 1.0;
+  /* laplace is no longer used: the laplace arguments of bas.glm() and
+     hypergeometric1F1() are deprecated and ignored (GitHub issue #116) */
+  double y;
 
-  if (laplace == 0) {
-    if (x <0) {
-      /*  Since Linux system tends to report error for negative x, we
-	  use the following fomular to convert it to positive value
-	  1F1(a, b, x) = 1F1(b - a, b, -x) * exp(x) */
-      y = log(hyperg(b-a, b, -x)) + x;
-    }
-    else {
-      y = log( hyperg(a, b, x));
-    }
+  if (b > a && a > 0.0) {
+    /* 1F1(a; b; x) = int_0^1 u^(a-1) (1-u)^(b-a-1) exp(x u) du / B(a, b - a),
+       by the series or the scaled integration in tcch_integrate.c, which
+       are accurate where the Cephes function hyperg() is not, and do not
+       overflow for large -x */
+    return log_tcch_integral(a, b - a, 0.0, -x, 1.0, 1.0) - lbeta(a, b - a);
+  }
+  /* otherwise the Cephes function */
+  if (x < 0) {
+    /*  Since Linux system tends to report error for negative x, we
+        use the following fomular to convert it to positive value
+        1F1(a, b, x) = 1F1(b - a, b, -x) * exp(x) */
+    y = log(hyperg(b-a, b, -x)) + x;
   }
   else {
-    /* Laplace approximation assumes -x  for x positive
-    if ( x <= 0.0 ){y = loghyperg1F1_laplace(a, b, -x); }
-    else { y = loghyperg1F1_laplace(b - a, b, x) + x;} */
-    y = loghyperg1F1_laplace(a, b, x);
+    y = log( hyperg(a, b, x));
   }
-
-    //    Rprintf("LOG Cephes 1F1(%lf, %lf, %lf) = %lf (%lf)\n", a,b,x,log(y), y);
-
-
-    //    ly = hyperg1F1_laplace(a,b,x);
-    //    Rprintf("called from hyperg1F1: LOG Pos 1F1(%lf, %lf, %lf) = %lf (%lf)\n", a,b,x,ly, exp(ly));
-  if (!R_FINITE(y)  &&  laplace == 0) {
+  if (!R_FINITE(y)) {
     warning("Cephes 1F1 function returned NA, using Laplace approximation");
     y = loghyperg1F1_laplace(a, b, x);  // try Laplace approximation
   }
-
   return(y);
 }
 

@@ -147,10 +147,10 @@
 #' every p iterations,similar to the Gibbs sampler in SSVS.
 #' @param control a list of parameters that control convergence in the fitting
 #' process.  See the documentation for \code{glm.control()}
-#' @param laplace logical variable for whether to use a Laplace approximate for
-#' integration with respect to g to obtain the marginal likelihood.  If FALSE
-#' the Cephes library is used which may be inaccurate for large n or large
-#' values of the Wald Chisquared statistic.
+#' @param laplace `r lifecycle::badge("deprecated")` no longer used.  The
+#' Laplace approximation to the integral over g could be inaccurate (errors of
+#' up to 136 in the log marginal likelihood) and was not faster; the integrals
+#' are now computed accurately by a series or numerical integration.
 #' @param renormalize logical variable for whether posterior probabilities
 #' should be based on renormalizing marginal likelihoods times prior
 #' probabilities or use Monte Carlo frequencies. Applies only to MCMC sampling.
@@ -291,7 +291,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     initial_model = NULL,
                     prob.rw = 0.5,
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
-                    control = glm.control(), laplace = FALSE, renormalize = FALSE,
+                    control = glm.control(), laplace = deprecated(), renormalize = FALSE,
                     force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
                     bigmem = FALSE) {
   num.updates <- 10
@@ -333,7 +333,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   
   if (!inherits(modelprior, "prior")) stop("modelprior should be an object of class prior,  uniform(),  beta.binomial(), etc")
 
-  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC"))) {
+  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS"))) {
     stop(paste("No available sampling method:", method))
   }
 
@@ -355,7 +355,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # hyperparameters) given the model, handle the single-model case here
   # instead of switching methods.
   single.model <- !is.null(n.models) && n.models == 1
-  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC")) {
+  if (single.model && method %in% c("MCMC", "MCMC+BAS")) {
     method <- "BAS"
     call$method <- "BAS"   # so that methods for the object use the BAS output
   }
@@ -572,6 +572,18 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
 
   #  check on priors
   
+  if (lifecycle::is_present(laplace)) {
+    lifecycle::deprecate_soft(
+      "2.2.0", "bas.glm(laplace)",
+      details = paste(
+        "The integrals over g are now computed accurately by a series or",
+        "numerical integration, which is as fast as the Laplace",
+        "approximation, so `laplace` is ignored."
+      )
+    )
+  }
+  laplace <- FALSE
+
   if (!inherits(betaprior, "prior")) stop("prior on coeeficients must be an object of type 'prior'")
   
 
@@ -596,6 +608,13 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   if (betaprior$family == "betaprime" & is.null(betaprior$hyper.parameters$n)) {
     betaprior$hyper.parameters$n <- as.numeric(nobs)
   }
+  # the C code reads the hyperparameters as doubles; previously integer
+  # values, such as CCH(0.5, nrow(data)), gave the error "REAL() can only be
+  # applied to a 'numeric', not a 'integer'"
+  betaprior$hyper.parameters <- lapply(
+    betaprior$hyper.parameters,
+    function(x) if (is.integer(x)) as.numeric(x) else x
+  )
 
   # call this to coerce response as needed for glm
  

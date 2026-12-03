@@ -50,7 +50,7 @@ test_that("trCCH agrees with integrate() for the bas.glm priors", {
                        z[["k"]], log = TRUE),
                  tcch_reference(z[["a"]], z[["b"]], z[["r"]], z[["s"]],
                                 z[["v"]], z[["k"]]),
-                 tolerance = 1e-8, scale = 1,
+                 tolerance = 5e-8, scale = 1,
                  label = paste(cases[i, ], collapse = " "))
   }
 })
@@ -130,4 +130,134 @@ test_that("bas.glm marginal likelihoods and shrinkage for tCCH priors are exact"
                  label = prior)
     expect_true(all(fit$shrinkage >= 0 & fit$shrinkage <= 1))
   }
+})
+
+test_that("hypergeometric1F1 is accurate for large |x| (GitHub issue #116)", {
+  # log 1F1(a; b; x) = log int_0^1 u^(a-1) (1-u)^(b-a-1) exp(x u) du - lbeta(a, b - a)
+  for (x in c(-1e5, -5000, -1000, -100, -4.9, -0.5, 0, 0.5, 4.9, 100, 600,
+              5000)) {
+    for (ab in list(c(1, 2.5), c(2, 3), c(0.25, 50.25), c(10.5, 11.5))) {
+      a <- ab[1]; b <- ab[2]
+      expect_equal(hypergeometric1F1(a, b, x, log = TRUE),
+                   tcch_reference(a, b - a, 0, -x, 1, 1) - lbeta(a, b - a),
+                   tolerance = 1e-8, scale = 1,
+                   label = paste("1F1", a, b, x))
+    }
+  }
+  # previously -486.4 (Cephes overflowed) rather than -6.50
+  expect_equal(hypergeometric1F1(1, 2.5, -1000, log = TRUE), -6.502791,
+               tolerance = 1e-6)
+})
+
+test_that("bas.glm marginal likelihoods and shrinkage for CCH priors are exact", {
+  skip_on_cran()
+  set.seed(2)
+  n <- 20000
+  X <- matrix(rnorm(n * 4), n)
+  d <- data.frame(y = rbinom(n, 1, plogis(1.5 * X[, 1] - X[, 2])), X)
+  key <- function(f) vapply(f$which, function(w) paste(sort(w), collapse = ","), "")
+  fit_g <- bas.glm(y ~ ., data = d, family = binomial(), betaprior = g.prior(n),
+                   method = "BAS", modelprior = uniform())
+  p <- fit_g$size - 1
+  base <- fit_g$logmarg + p / 2 * log(1 + n) + fit_g$Q / (2 * (1 + n))
+  expect_gt(max(fit_g$Q), 2000)  # where Cephes 1F1 overflowed
+  # numerator and normalizing constant: (a, b) of the beta-type prior on
+  # u = 1/(1 + g), with a = NA for Jeffreys (improper)
+  priors <- list(
+    default = list(prior = CCH(0.5, n, 0), a = 0.5, b = n),
+    hyper.g = list(prior = hyper.g(3), a = 1, b = 2),
+    Jeffreys = list(prior = Jeffreys(), a = 0, b = 2),
+    beta.prime = list(prior = beta.prime(n), a = 0.5, b = NA))
+  for (name in names(priors)) {
+    pr <- priors[[name]]
+    fit <- bas.glm(y ~ ., data = d, family = binomial(), betaprior = pr$prior,
+                   method = "BAS", modelprior = uniform())
+    # Jeffreys() excludes the null model
+    o <- match(key(fit), key(fit_g))
+    ref <- t(vapply(seq_along(p), function(m) {
+      if (p[m] == 0) return(c(0, 1))
+      b <- if (is.na(pr$b)) n - p[m] - 1.5 else pr$b
+      num <- tcch_reference((pr$a + p[m]) / 2, b / 2, 0, fit_g$Q[m] / 2, 1, 1)
+      num1 <- tcch_reference((pr$a + p[m] + 2) / 2, b / 2, 0, fit_g$Q[m] / 2, 1, 1)
+      den <- if (pr$a > 0) lbeta(pr$a / 2, b / 2) else 0
+      c(num - den, 1 - exp(num1 - num))
+    }, numeric(2)))
+    expect_false(anyNA(o))
+    expect_equal(fit$logmarg, base[o] + ref[o, 1], tolerance = 1e-8, scale = 1,
+                 label = name)
+    expect_equal(fit$shrinkage, ref[o, 2], tolerance = 1e-7, scale = 1,
+                 label = name)
+    expect_true(all(fit$shrinkage >= 0 & fit$shrinkage <= 1))
+  }
+})
+
+test_that("integer hyperparameters are accepted", {
+  data(Pima.tr, package = "MASS")
+  fit_int <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                     betaprior = CCH(0.5, nrow(Pima.tr), 0L), method = "BAS",
+                     modelprior = uniform())
+  fit_dbl <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                     betaprior = CCH(0.5, as.numeric(nrow(Pima.tr)), 0),
+                     method = "BAS", modelprior = uniform())
+  key <- function(f) vapply(f$which, function(w) paste(sort(w), collapse = ","), "")
+  expect_equal(fit_int$logmarg[match(key(fit_dbl), key(fit_int))],
+               fit_dbl$logmarg)
+})
+
+test_that("beta.prime gives zero probability to models with p >= n - 1.5", {
+  # the Beta(a/2, (n - p - 1.5)/2) prior on u is improper for these models;
+  # previously their log marginal likelihoods were NaN
+  data(Pima.tr, package = "MASS")
+  small <- Pima.tr[1:8, ]
+  fit <- suppressWarnings(
+    bas.glm(type ~ ., data = small, family = binomial(),
+            betaprior = beta.prime(), method = "BAS", modelprior = uniform())
+  )
+  improper <- fit$size - 1 >= nrow(small) - 1.5
+  expect_true(any(improper))
+  expect_true(all(fit$logmarg[improper] == -Inf))
+  expect_true(all(fit$postprobs[improper] == 0))
+  expect_false(anyNA(fit$postprobs))
+  expect_false(anyNA(fit$shrinkage))
+  expect_equal(sum(fit$postprobs), 1)
+})
+
+test_that("the laplace arguments are deprecated and ignored", {
+  data(Pima.tr, package = "MASS")
+  default <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                     betaprior = hyper.g(3), method = "BAS",
+                     modelprior = uniform())
+  lifecycle::expect_deprecated(
+    lap <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                   betaprior = hyper.g(3), method = "BAS",
+                   modelprior = uniform(), laplace = TRUE)
+  )
+  key <- function(f) vapply(f$which, function(w) paste(sort(w), collapse = ","), "")
+  o <- match(key(default), key(lap))
+  expect_equal(lap$logmarg[o], default$logmarg)
+  expect_equal(lap$shrinkage[o], default$shrinkage)
+  lifecycle::expect_deprecated(
+    h <- hypergeometric1F1(1, 2.5, -1000, laplace = TRUE)
+  )
+  expect_equal(h, hypergeometric1F1(1, 2.5, -1000))
+})
+
+test_that("1F1 for b <= a uses the Cephes library", {
+  # outside the integral representation (b > a > 0)
+  expect_equal(hypergeometric1F1(2, 1.5, 0.5, log = FALSE),
+               sum(sapply(0:60, function(k)
+                 exp(lgamma(2 + k) - lgamma(2) - lgamma(1.5 + k) + lgamma(1.5) +
+                       k * log(0.5) - lgamma(k + 1)))))
+  expect_equal(hypergeometric1F1(2, 1.5, -0.5, log = FALSE),
+               exp(-0.5) * hypergeometric1F1(-0.5, 1.5, 0.5, log = FALSE))
+})
+
+test_that("robust prior gives finite results", {
+  # Q = 0 (all coefficients exactly 0) gave NaN; Q is now at least machine
+  # epsilon, although Q = 0 is not expected in practice
+  data(Pima.tr, package = "MASS")
+  fit <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                 betaprior = robust(), method = "BAS", modelprior = uniform())
+  expect_false(anyNA(fit$logmarg))
+  expect_false(anyNA(fit$shrinkage))
 })

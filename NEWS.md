@@ -2,6 +2,13 @@
 
 ## Changes
 
+* The `laplace` arguments of `bas.glm()` and `hypergeometric1F1()` are deprecated (with `lifecycle::deprecate_soft()`)
+and ignored. The Laplace approximation to the integral over g was inaccurate (errors of up to 136 in the log
+marginal likelihood, and 1.6 in log 1F1 for Wald statistics below 1000) and not faster for a whole fit: it saves about
+1 microsecond per integral, which is negligible beside fitting the GLM for each model (the 2^15 models of a logistic
+regression for UScrime take 1.7 s either way). The integrals are now computed by a series or numerical integration.
+GitHub issue #116
+
 * `prior = "hyper-g-laplace"` in `bas.lm()` and `newprior = "hyper-g-laplace"` in `update()` are deprecated (with
 `lifecycle::deprecate_soft()`) in favour of `"hyper-g"`, which is exact. The Laplace approximation has errors of about
 0.1 in the log marginal likelihood and up to about 0.035 in the shrinkage for all n. GitHub issue #115
@@ -50,6 +57,26 @@ the BMA fitted values for the data used in fitting, as for `coef()` and `extract
 are from that model. GitHub issue #49
 
 ## Bug Fixes
+
+* `robust()` in `bas.glm()` gave `NaN` for a Wald statistic Q of 0; Q is now at least machine epsilon. GitHub issue
+#116
+
+* The marginal likelihoods and shrinkage for the `CCH()` priors in `bas.glm()`, including the default `CCH(0.5, n, 0)`,
+`hyper.g()`, `Jeffreys()` and `beta.prime()`, and the exported `hypergeometric1F1()`, now use the tCCH integral (with r =
+0) rather than the Cephes 1F1 function. Cephes overflowed for Wald statistics Q above about 1000 to 1400, returning a
+finite but wrong value (so that the fallback to the Laplace approximation was not used): log marginal likelihoods were
+wrong by 100 to 49,000 and the shrinkage could be outside [0, 1]; in a logistic regression with n = 20,000 the
+inclusion probabilities of noise variables under `hyper.g(3)` were three times too large (0.113 rather than 0.036). It
+was also inaccurate for some parameters with small Q (errors up to 0.15 in the log marginal likelihood for
+`hyper.g()`). For moderate Q a positive-term series for Kummer's transformation is used (about 0.5 microseconds), and
+the scaled numerical integration otherwise, so that `bas.glm()` is not slower; both agree with `integrate()` to about
+1e-10. GitHub issue #116
+
+* `beta.prime()` gave `NaN` log marginal likelihoods for models with p >= n - 1.5, for which its prior is improper;
+these models now have zero posterior probability.
+
+* `bas.glm()` gave the error "REAL() can only be applied to a 'numeric', not a 'integer'" for integer hyperparameters,
+such as `CCH(0.5, nrow(data))`; they are now converted to double.
 
 * The tCCH integral used by `bas.glm()` for the `hyper.g.n()`, `intrinsic()` and `tCCH()` priors, and by `trCCH()`,
 was computed without scaling and with an absolute tolerance of 1.2e-4, which was met by the first, inaccurate, estimate
