@@ -87,23 +87,43 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' Compute credible intervals for in-sample or out of sample prediction or for
 #' the regression function
 #'
-#' This constructs approximate 95 percent Highest Posterior Density intervals
-#' for 'pred.bas' objects.  If the estimator is based on model selection, the
-#' intervals use a Student t distribution using the estimate of g.  If the
-#' estimator is based on BMA, then nsim draws from the mixture of Student t
-#' distributions are obtained with the HPD interval obtained from the Monte
-#' Carlo draws. %% ~~ If necessary, more details than the description above ~~
+#' For linear models, if the estimator is based on model selection, the
+#' intervals use a Student t distribution using the estimate of g, and are
+#' HPD intervals.  If the estimator is based on BMA, then nsim draws from
+#' the mixture of Student t distributions are obtained with the HPD interval
+#' obtained from the Monte Carlo draws.
+#'
+#' For GLMs fit with \code{\link{bas.glm}} and predictions on the response
+#' scale (\code{type = "response"} in \code{\link{predict.basglm}}), the
+#' intervals are obtained by simulation for all estimators, as an
+#' approximation to the posterior distribution that a full MCMC analysis
+#' would give: a model is drawn with its posterior probability (the selected
+#' model for HPM, MPM and BPM), the linear predictor is drawn from that
+#' model's approximate posterior distribution (normal for the binomial and
+#' Poisson families, and Student t when the dispersion is estimated), and the
+#' inverse link is applied.  For \code{parm = "mean"} the interval is the HPD
+#' interval of these draws of the mean.  For \code{parm = "pred"} a new
+#' observation is drawn from the family given the mean (binomial with the
+#' number of trials given by the \code{weights} argument of
+#' \code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
+#' weight/dispersion), and the interval is the HPD set of these draws; for
+#' the binomial and Poisson families this is computed from the estimated
+#' probability mass function, and because of the discreteness its coverage
+#' is at least the nominal level (for a single Bernoulli observation it is
+#' \{0\}, \{1\} or \{0, 1\}).  For predictions on the scale of the linear
+#' predictor (\code{type = "link"}) only \code{parm = "mean"} is available.
 #'
 #' @param object an object created by \code{\link{predict.bas}}
 #' @param parm character variable, "mean" or "pred".  If missing parm='pred'.
 #' @param level the nominal level of the (point-wise) credible interval
 #' @param nsim number of Monte Carlo simulations for sampling methods with BMA
+#' and for GLMs
 #' @param ... optional arguments to pass on to next function call; none at this
 #' time.
 #' @return a matrix with lower and upper level * 100 percent credible intervals
 #' for either the mean of the regression function or predicted values.  %%
 #' @author Merlise A Clyde
-#' @seealso \code{\link{predict.bas}}
+#' @seealso \code{\link{predict.bas}}, \code{\link{predict.basglm}}
 #' @keywords regression
 #' @examples
 #'
@@ -115,6 +135,13 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' hald.pred = predict(hald.gprior, estimator="BMA", predict=FALSE, se.fit=TRUE)
 #' confint(hald.pred)
 #'
+#' data(Pima.tr, package = "MASS")
+#' data(Pima.te, package = "MASS")
+#' pima.bas <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+#'                     betaprior = bic.prior(), modelprior = uniform())
+#' pima.pred <- predict(pima.bas, newdata = Pima.te[1:5, ], se.fit = TRUE)
+#' confint(pima.pred, parm = "mean")  # probabilities
+#' confint(pima.pred, parm = "pred")  # a new binary observation
 #'
 #' @rdname confint.pred
 #' @family bas methods
@@ -123,51 +150,55 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' @export
 confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
   if (missing(parm)) parm <- "pred"
-
-  # For predictions from a GLM on the response scale, intervals are
-  # constructed on the scale of the linear predictor, where the means and
-  # standard deviations of the models are defined, and then transformed
-  # to the response scale with the inverse link function.
-  link <- object$link
-  src <- if (is.null(link)) object else link
-
-  if (parm == "pred") {
-    sd <- src$se.pred
-  } else {
-    sd <- src$se.fit
+  if (!(parm %in% c("mean", "pred"))) {
+    stop("parm must be 'mean' or 'pred'")
   }
 
-  if (is.null(sd)) {
+  family <- object$family
+  link <- object$link
+  if (is.null(object$se.fit)) {
     warning("object does not have fitted or prediction standard deviations")
     return()
   }
-  if (object$estimator == "BMA") {
-    n.models <- length(object$postprob)
-    models <- sample(1:n.models, size = nsim, prob = object$postprobs, replace = TRUE)
-    means <- src$Ypred[models, ]
-    df <- object$df[models]
-    #   browser()
-    sd <- sd[models, ]
-    npred <- length(object$fit)
-    pred <- matrix(rt(nsim * npred, df = df),
-      nrow = nsim, ncol = npred, byrow = FALSE
-    )
-    pred <- pred * sd + means
-    if (!is.null(link)) {
-      pred <- link$linkinv(pred)
-    }
-    ci <- .HPDinterval(pred, prob = level)
-  }
-  else {
-    df <- object$df
-    means <- src$fit
-    tq <- -qt((1 - level) / 2, df = df)
-    ci <- cbind(means - tq * sd, means + tq * sd)
-    if (!is.null(link)) {
-      ci <- link$linkinv(ci)
-    }
+  if (!is.null(family) && is.null(link) && parm == "pred") {
+    stop(paste(
+      "prediction intervals for new observations from a GLM are on the",
+      "scale of the response; use predict(..., type = 'response')"
+    ))
   }
 
+  if (!is.null(family) && !is.null(link)) {
+    # GLM on the response scale: simulation for all estimators
+    ci <- .ci.glm.sim(object, parm, level, nsim)
+  }
+  else {
+    # linear models, and GLMs on the scale of the linear predictor
+    if (parm == "pred") {
+      sd <- object$se.pred
+    } else {
+      sd <- object$se.fit
+    }
+    if (object$estimator == "BMA") {
+      n.models <- length(object$postprobs)
+      models <- sample(1:n.models, size = nsim, prob = object$postprobs,
+                       replace = TRUE)
+      means <- object$Ypred[models, , drop = FALSE]
+      df <- object$df[models]
+      sd <- sd[models, , drop = FALSE]
+      npred <- length(object$fit)
+      pred <- matrix(rt(nsim * npred, df = df),
+        nrow = nsim, ncol = npred, byrow = FALSE
+      )
+      pred <- pred * sd + means
+      ci <- .HPDinterval(pred, prob = level)
+    }
+    else {
+      df <- object$df
+      means <- object$fit
+      tq <- -qt((1 - level) / 2, df = df)
+      ci <- cbind(means - tq * sd, means + tq * sd)
+    }
+  }
 
   ci <- cbind(ci, object$fit)
   attr(ci, "Probability") <- level
@@ -179,6 +210,72 @@ confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 
 
   return(ci)
+}
+
+# Simulation from the approximate posterior (parm = "mean") or posterior
+# predictive (parm = "pred") distribution of a GLM on the response scale,
+# for any estimator (GitHub issue #117)
+.ci.glm.sim <- function(object, parm, level, nsim) {
+  link <- object$link
+  family <- object$family
+  if (object$estimator == "BMA") {
+    means <- link$Ypred
+    sds <- link$se.fit
+    probs <- object$postprobs
+  } else {
+    means <- matrix(link$fit, nrow = 1)
+    sds <- matrix(link$se.fit, nrow = 1)
+    probs <- 1
+  }
+  df <- rep_len(object$df, nrow(means))
+  dispersion <- rep_len(object$dispersion, nrow(means))
+  npred <- ncol(means)
+
+  models <- sample.int(nrow(means), size = nsim, prob = probs, replace = TRUE)
+  # rows are draws, columns are observations; rt(df = Inf) is normal
+  z <- matrix(rt(nsim * npred, df = df[models]), nrow = nsim, ncol = npred)
+  mu <- link$linkinv(means[models, , drop = FALSE] +
+                       z * sds[models, , drop = FALSE])
+  if (parm == "mean") {
+    return(.HPDinterval(mu, prob = level))
+  }
+
+  w <- matrix(object$weights, nrow = nsim, ncol = npred, byrow = TRUE)
+  y <- switch(family$family,
+    "binomial" = matrix(rbinom(nsim * npred, size = round(w), prob = mu),
+                        nrow = nsim) / round(w),
+    "poisson" = matrix(rpois(nsim * npred, lambda = mu), nrow = nsim),
+    "Gamma" = {
+      shape <- w / dispersion[models]
+      matrix(rgamma(nsim * npred, shape = shape, rate = shape / mu),
+             nrow = nsim)
+    },
+    # nocov start: bas.glm() implements only these families
+    stop(paste("prediction intervals are not available for family",
+               family$family))
+    # nocov end
+  )
+  if (family$family == "Gamma") {
+    return(.HPDinterval(y, prob = level))
+  }
+  .HPDdiscrete(y, prob = level)
+}
+
+# HPD set for the columns of a matrix of draws from discrete distributions:
+# the values with the largest estimated probabilities whose total
+# probability is at least prob, reported by their smallest and largest
+# values (an interval for unimodal distributions)
+.HPDdiscrete <- function(obj, prob = 0.95) {
+  ans <- t(apply(obj, 2, function(x) {
+    p <- table(x) / length(x)
+    vals <- as.numeric(names(p))
+    ord <- order(-p, vals)
+    k <- which(cumsum(p[ord]) >= prob - sqrt(.Machine$double.eps))[1]
+    range(vals[ord[seq_len(k)]])
+  }))
+  colnames(ans) <- c(as.character(round(100 * (1 - prob) / 2, 2)),
+                     as.character(round(100 * (prob + 1) / 2, 2)))
+  ans
 }
 
 

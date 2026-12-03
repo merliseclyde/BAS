@@ -13,7 +13,8 @@
 
 \item{level}{the nominal level of the (point-wise) credible interval}
 
-\item{nsim}{number of Monte Carlo simulations for sampling methods with BMA}
+\item{nsim}{number of Monte Carlo simulations for sampling methods with BMA
+and for GLMs}
 
 \item{...}{optional arguments to pass on to next function call; none at this
 time.}
@@ -27,12 +28,31 @@ Compute credible intervals for in-sample or out of sample prediction or for
 the regression function
 }
 \details{
-This constructs approximate 95 percent Highest Posterior Density intervals
-for 'pred.bas' objects.  If the estimator is based on model selection, the
-intervals use a Student t distribution using the estimate of g.  If the
-estimator is based on BMA, then nsim draws from the mixture of Student t
-distributions are obtained with the HPD interval obtained from the Monte
-Carlo draws. %% ~~ If necessary, more details than the description above ~~
+For linear models, if the estimator is based on model selection, the
+intervals use a Student t distribution using the estimate of g, and are
+HPD intervals.  If the estimator is based on BMA, then nsim draws from
+the mixture of Student t distributions are obtained with the HPD interval
+obtained from the Monte Carlo draws.
+
+For GLMs fit with \code{\link{bas.glm}} and predictions on the response
+scale (\code{type = "response"} in \code{\link{predict.basglm}}), the
+intervals are obtained by simulation for all estimators, as an
+approximation to the posterior distribution that a full MCMC analysis
+would give: a model is drawn with its posterior probability (the selected
+model for HPM, MPM and BPM), the linear predictor is drawn from that
+model's approximate posterior distribution (normal for the binomial and
+Poisson families, and Student t when the dispersion is estimated), and the
+inverse link is applied.  For \code{parm = "mean"} the interval is the HPD
+interval of these draws of the mean.  For \code{parm = "pred"} a new
+observation is drawn from the family given the mean (binomial with the
+number of trials given by the \code{weights} argument of
+\code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
+weight/dispersion), and the interval is the HPD set of these draws; for
+the binomial and Poisson families this is computed from the estimated
+probability mass function, and because of the discreteness its coverage
+is at least the nominal level (for a single Bernoulli observation it is
+\{0\}, \{1\} or \{0, 1\}).  For predictions on the scale of the linear
+predictor (\code{type = "link"}) only \code{parm = "mean"} is available.
 }
 \examples{
 
@@ -44,10 +64,17 @@ confint(hald.pred)  #default
 hald.pred = predict(hald.gprior, estimator="BMA", predict=FALSE, se.fit=TRUE)
 confint(hald.pred)
 
+data(Pima.tr, package = "MASS")
+data(Pima.te, package = "MASS")
+pima.bas <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                    betaprior = bic.prior(), modelprior = uniform())
+pima.pred <- predict(pima.bas, newdata = Pima.te[1:5, ], se.fit = TRUE)
+confint(pima.pred, parm = "mean")  # probabilities
+confint(pima.pred, parm = "pred")  # a new binary observation
 
 }
 \seealso{
-\code{\link{predict.bas}}
+\code{\link{predict.bas}}, \code{\link{predict.basglm}}
 
 Other bas methods:
 \code{\link{BAS}},

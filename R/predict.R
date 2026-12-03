@@ -41,6 +41,12 @@
 #' \code{\link{coef.bas}} and \code{\link{extract_model}}, and then predicts
 #' at \code{newdata} with that model.  The two are the same when
 #' \code{newdata} is missing.
+#' @param weights weights of the new observations, used by
+#' \code{\link{confint.pred.bas}} for prediction intervals and for
+#' \code{se.pred}: the numbers of trials for the binomial family (with
+#' predictions of the proportion of successes) and the prior weights for the
+#' Gamma family.  The default is 1 for \code{newdata}, and the prior weights
+#' used in fitting for in-sample predictions.
 #' @param ... optional extra arguments
 #' @return a list of
 #'  \item{fit}{predictions using BMA or other estimators}
@@ -48,6 +54,17 @@
 #'  \item{postprobs}{renormalized probabilities of
 #' the top models}
 #' \item{best}{index of top models included}
+#' \item{se.fit, se.bma.fit}{posterior standard deviations of the mean, for
+#' each model and under BMA, if \code{se.fit = TRUE}}
+#' \item{se.pred, se.bma.pred}{for \code{type = "response"}, posterior
+#' predictive standard deviations of a new observation with weight
+#' \code{weights}, sqrt(Var(mu) + E[dispersion V(mu) / weights]); a summary of
+#' the predictive distribution, as \code{\link{confint.pred.bas}} obtains
+#' intervals by simulation.  \code{NULL} for \code{type = "link"}, where a new
+#' observation is not defined.}
+#' \item{df}{degrees of freedom for the t distribution of the linear
+#' predictor; \code{Inf} (normal) for the binomial and Poisson families,
+#' where the dispersion is 1}
 #' @details  This function first calls the predict method for class bas
 #' (linear models) to form predictions on the linear predictor
 #' scale for `BMA`, `HPM`, `MPM` etc. If the estimator is `BMA`
@@ -85,8 +102,8 @@ predict.basglm <- function(object,
                            estimator = "BMA",
                            na.action = na.pass,
                            bpm = c("newdata", "insample"),
+                           weights = NULL,
                            ...) {
-  #    browser()
   if (estimator == "HPM") {
     top <- 1
   }
@@ -103,70 +120,86 @@ predict.basglm <- function(object,
     ...
   )
 
-  if (length(type) > 1) {
-    type <- type[1]
+  type <- match.arg(type)
+  family <- .bas.family(object)
+  pred$family <- family
+  # the dispersion is 1 for the binomial and Poisson families, so that the
+  # posterior of the linear predictor is approximately normal rather than t
+  # (GitHub issue #117)
+  if (family$family %in% c("binomial", "poisson")) {
+    pred$df <- rep(Inf, length(pred$df))
   }
-  #
-  # if type is 'link' do not need to do  anything; just return
-  # pred at end
-  #
-  if (type == "response") {
-    model.specs <- attributes(pred$fit)
+  # weights (numbers of trials for the binomial family) of the new
+  # observations, used for prediction intervals and se.pred
+  npred <- length(pred$fit)
+  if (is.null(weights)) {
+    weights <- if (missing(newdata)) object$weights else rep(1, npred)
+  }
+  if (length(weights) == 1) weights <- rep(weights, npred)
+  if (length(weights) != npred) {
+    stop("weights must have one value for each prediction")
+  }
+  pred$weights <- weights
+  if (se.fit) {
+    pred$dispersion <- pred$residual.scale^2
+  }
+
+  if (type == "link") {
+    # a new observation is not defined on the scale of the linear predictor
+    pred$se.pred <- NULL
+    pred$se.bma.pred <- NULL
+    return(pred)
+  }
+
+  model.specs <- attributes(pred$fit)
+  if (estimator == "BMA") {
+    # rows are models, columns are observations
+    Ypred <- family$linkinv(pred$Ypred)
+    fit <- as.vector(pred$postprobs %*% Ypred)
+  }
+  else {
+    fit <- family$linkinv(pred$fit)
+  }
+  attributes(fit) <- model.specs
+
+  # standard errors on the response scale using the delta method;
+  # mu.eta must be evaluated at the linear predictor (issue #52)
+  if (se.fit) {
+    # keep results on the scale of the linear predictor so that
+    # confint.pred.bas can simulate from the posterior of the linear
+    # predictor and transform the draws
+    pred$link <- list(
+      fit = as.vector(pred$fit),
+      Ypred = pred$Ypred,
+      se.fit = pred$se.fit,
+      linkinv = family$linkinv
+    )
+    # se.pred summarizes the posterior predictive distribution of a new
+    # observation with weight w (GitHub issue #117):
+    #   Var(y) = Var(mu) + E[dispersion V(mu) / w]
     if (estimator == "BMA") {
-      Ypred <- apply(
-        pred$Ypred,
-        1,
-        FUN = function(x) {
-          eval(object$family)$linkinv(x)
-        }
-      )
-      if (length(pred$postprobs) > 1) {
-        fit <- as.vector(Ypred %*% pred$postprobs)
-      } else {
-        fit <- as.vector(Ypred)
-      }
+      dmu <- abs(family$mu.eta(pred$Ypred))
+      pred$se.fit <- pred$se.fit * dmu
+      var.obs <- sweep(family$variance(Ypred), 1, pred$dispersion, "*")
+      var.obs <- sweep(var.obs, 2, weights, "/")
+      pred$se.pred <- sqrt(pred$se.fit^2 + var.obs)
+      # variance of the model specific means about the BMA mean
+      var.efit <- as.vector(pred$postprobs %*% sweep(Ypred, 2, fit)^2)
+      pred$se.bma.fit <- sqrt(as.vector(pred$postprobs %*% pred$se.fit^2) +
+        var.efit)
+      pred$se.bma.pred <- sqrt(as.vector(pred$postprobs %*% pred$se.pred^2) +
+        var.efit)
     }
     else {
-      fit <- eval(object$family)$linkinv(pred$fit)
+      mu <- as.vector(fit)
+      pred$se.fit <- pred$se.fit * abs(family$mu.eta(as.vector(pred$fit)))
+      pred$se.pred <- sqrt(pred$se.fit^2 +
+        pred$dispersion * family$variance(mu) / weights)
     }
-    attributes(fit) <- model.specs
-
-    # standard errors on the response scale using the delta method;
-    # mu.eta must be evaluated at the linear predictor (issue #52)
-    if (se.fit) {
-      # keep results on the scale of the linear predictor so that
-      # confint.pred.bas can transform intervals from the link scale
-      pred$link <- list(
-        fit = as.vector(pred$fit),
-        Ypred = pred$Ypred,
-        se.fit = pred$se.fit,
-        se.pred = pred$se.pred,
-        linkinv = eval(object$family)$linkinv
-      )
-      mu.eta <- eval(object$family)$mu.eta
-      if (estimator == "BMA") {
-        # rows are models, columns are observations
-        dmu <- abs(mu.eta(pred$Ypred))
-        pred$se.fit <- pred$se.fit * dmu
-        pred$se.pred <- pred$se.pred * dmu
-        # variance of the model specific means about the BMA mean
-        var.efit <- as.vector(((Ypred - fit)^2) %*% pred$postprobs)
-        pred$se.bma.fit <- sqrt(as.vector(pred$postprobs %*% pred$se.fit^2) +
-          var.efit)
-        pred$se.bma.pred <- sqrt(as.vector(pred$postprobs %*% pred$se.pred^2) +
-          var.efit)
-      }
-      else {
-        dmu <- abs(mu.eta(as.vector(pred$fit)))
-        pred$se.fit <- pred$se.fit * dmu
-        pred$se.pred <- pred$se.pred * dmu
-      }
-    }
-
-    # replace predictions
-    #
-    pred$fit <- fit
   }
+
+  # replace predictions
+  pred$fit <- fit
   return(pred)
 }
 
@@ -456,6 +489,7 @@ predict.bas <- function(object,
     se.pred = se$se.pred,
     se.bma.fit = se$se.bma.fit,
     se.bma.pred = se$se.bma.pred,
+    residual.scale = se$residual.scale,
     df = df,
     best = best,
     bestmodel = models,

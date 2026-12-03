@@ -13,6 +13,7 @@
   estimator = "BMA",
   na.action = na.pass,
   bpm = c("newdata", "insample"),
+  weights = NULL,
   ...
 )
 }
@@ -60,6 +61,13 @@ the BMA fitted values for the data used in fitting, as in
 at \code{newdata} with that model.  The two are the same when
 \code{newdata} is missing.}
 
+\item{weights}{weights of the new observations, used by
+\code{\link{confint.pred.bas}} for prediction intervals and for
+\code{se.pred}: the numbers of trials for the binomial family (with
+predictions of the proportion of successes) and the prior weights for the
+Gamma family.  The default is 1 for \code{newdata}, and the prior weights
+used in fitting for in-sample predictions.}
+
 \item{...}{optional extra arguments}
 }
 \value{
@@ -69,6 +77,17 @@ a list of
  \item{postprobs}{renormalized probabilities of
 the top models}
 \item{best}{index of top models included}
+\item{se.fit, se.bma.fit}{posterior standard deviations of the mean, for
+each model and under BMA, if \code{se.fit = TRUE}}
+\item{se.pred, se.bma.pred}{for \code{type = "response"}, posterior
+predictive standard deviations of a new observation with weight
+\code{weights}, sqrt(Var(mu) + E[dispersion V(mu) / weights]); a summary of
+the predictive distribution, as \code{\link{confint.pred.bas}} obtains
+intervals by simulation.  \code{NULL} for \code{type = "link"}, where a new
+observation is not defined.}
+\item{df}{degrees of freedom for the t distribution of the linear
+predictor; \code{Inf} (normal) for the binomial and Poisson families,
+where the dispersion is 1}
 }
 \description{
 Predictions under model averaging from a BMA (BAS) object for GLMs

@@ -188,8 +188,11 @@ test_that("predict.basglm with se.fit = TRUE", {
   expect_true(all(ci[, 1] < pred$fit & pred$fit < ci[, 2]))
   expect_equivalent(ci[, 3], pred$fit)
 
-  # single models: intervals agree with transforming the intervals for
-  # the linear predictor (HPD intervals under BMA are not invariant)
+  # single models: HPD intervals for the probabilities, by simulation from
+  # the normal posterior of the linear predictor (GitHub issue #117);
+  # previously the endpoints of the interval for the linear predictor were
+  # transformed, which gives an equal-tailed interval
+  set.seed(117)
   for (estimator in c("HPM", "BPM")) {
     pred <- predict(pima.cch,
       newdata = Pima.tr[1:10, ], estimator = estimator,
@@ -203,7 +206,19 @@ test_that("predict.basglm with se.fit = TRUE", {
     ci_link <- confint(pred_link, parm = "mean")
     expect_true(all(ci[, 1:2] >= 0 & ci[, 1:2] <= 1))
     expect_true(all(ci[, 1] < pred$fit & pred$fit < ci[, 2]))
-    expect_equal(unclass(ci)[, 1:2], plogis(unclass(ci_link)[, 1:2]),
+    m <- as.vector(pred_link$fit)
+    s <- pred_link$se.fit
+    lo <- unclass(ci)[, 1]
+    hi <- unclass(ci)[, 2]
+    # posterior probability of the interval
+    coverage <- pnorm((qlogis(hi) - m) / s) - pnorm((qlogis(lo) - m) / s)
+    expect_equal(coverage, rep(0.95, 10), tolerance = 0.01)
+    # HPD: the posterior density of the probability is about the same at
+    # both endpoints
+    dens <- function(p) dnorm((qlogis(p) - m) / s) / (s * p * (1 - p))
+    expect_equal(dens(lo) / dens(hi), rep(1, 10), tolerance = 0.25)
+    # the interval for the linear predictor is the normal interval
+    expect_equal(unclass(ci_link)[, 1], m - qnorm(0.975) * s,
                  check.attributes = FALSE)
   }
 })
