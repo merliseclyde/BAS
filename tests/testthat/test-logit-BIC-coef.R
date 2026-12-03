@@ -11,7 +11,6 @@ test_that("coef in logistic glm", {
   birthwt.bas.glm <- bas.glm(low ~ . -bwt, data=birthwt,
                              family=binomial(link = "logit"),
                              method="MCMC",
-                             MCMC.iterations=Nrep,
-                             laplace=TRUE)
+                             MCMC.iterations=Nrep)
   expect_no_error(coef(birthwt.bas.glm))
 })

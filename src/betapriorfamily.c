@@ -92,6 +92,18 @@ struct betapriorfamilystruc * make_betaprior_structure(SEXP betaprior, SEXP glmf
 
 
 
+/* log int_0^1 u^(A-1) (1 - u)^(B-1) exp(-S u) du = log(B(A, B) 1F1(A; A+B; -S)),
+   for the CCH priors on u = 1/(1 + g) (CCH, hyper.g, Jeffreys, beta.prime),
+   by the series or scaled numerical integration of log_tcch_integral(),
+   rather than the Cephes 1F1 function, which overflowed for S above about
+   700 and was inaccurate for some parameters (GitHub issue #116).  The
+   Laplace argument is no longer used: the laplace argument of bas.glm() is
+   deprecated and ignored. */
+static double log_cch(double A, double B, double S, int Laplace)
+{
+  return log_tcch_integral(A, B, 0.0, S, 1.0, 1.0);
+}
+
 double CCH_glm_logmarg(SEXP hyperparams, int pmodel, double W,
 		       double loglik_mle, double logdet_Iintercept, int Laplace ) {
   double a, b, s, logmarglik, p;
@@ -107,10 +119,8 @@ double CCH_glm_logmarg(SEXP hyperparams, int pmodel, double W,
 
   logmarglik =   loglik_mle + M_LN_SQRT_2PI - 0.5* logdet_Iintercept;
   if (p >= 1.0) {
-    logmarglik +=   lbeta((a + p) / 2.0, b / 2.0)
-                  + loghyperg1F1((a + p)/2.0, (a + b + p)/2.0, -(s+W)/2.0, Laplace)
-                  - lbeta(a / 2.0, b / 2.0)
-                  - loghyperg1F1(a/2.0, (a + b)/2.0, - s/2.0, Laplace);
+    logmarglik += log_cch((a + p)/2.0, b/2.0, (s + W)/2.0, Laplace)
+                  - log_cch(a/2.0, b/2.0, s/2.0, Laplace);
   }
 
   return(logmarglik);
@@ -131,11 +141,8 @@ double CCH_glm_shrinkage(SEXP hyperparams, int pmodel, double W, int Laplace ) {
   shrinkage = 1.0;
   if (p >= 1.0)
     // shrinkage = shrinkage_chg(a + p, a + b + p, -(s+W), Laplace);
-    shrinkage = 1.0 - exp(loghyperg1F1((a+p+2.0)/2.0, (a+p+b +2.0)/2.0, -(s+W)/2, Laplace) 
-                          + lbeta((a+p+2.0)/2.0,b/2.0) 
-                          - loghyperg1F1((a+p)/2,(a+p+b)/2.0, -(s+W)/2, Laplace) 
-                          - lbeta((a+p)/2.0,b/2.0)
-    );
+    shrinkage = 1.0 - exp(log_cch((a + p + 2.0)/2.0, b/2.0, (s + W)/2.0, Laplace)
+                          - log_cch((a + p)/2.0, b/2.0, (s + W)/2.0, Laplace));
   
   return(shrinkage);
 }
@@ -156,8 +163,7 @@ double Jeffreys_glm_logmarg(SEXP hyperparams, int pmodel, double W,
 
   logmarglik =   loglik_mle + M_LN_SQRT_2PI - 0.5* logdet_Iintercept;
   if (p >= 1.0) {
-    logmarglik +=   lbeta((a + p) / 2.0, b / 2.0)
-      + loghyperg1F1((a + p)/2.0, (a + b + p)/2.0, -(s+W)/2.0, Laplace);
+    logmarglik += log_cch((a + p)/2.0, b/2.0, (s + W)/2.0, Laplace);
   }
 
   return(logmarglik);
@@ -269,10 +275,12 @@ double betaprime_glm_logmarg(SEXP hyperparams, int pmodel, double W,
 
   logmarglik =   loglik_mle + M_LN_SQRT_2PI - 0.5* logdet_Iintercept;
   if (p >= 1.0) {
-    logmarglik +=   lbeta((a + p) / 2.0, (n - p - 1.5) / 2.0)
-      + loghyperg1F1((a + p)/2.0, (a + n - 1.5)/2.0, -W/2.0, Laplace)
-      - lbeta(a / 2.0, (n - p - 1.5)/ 2.0)
-      - loghyperg1F1(a/2.0, (a + n - p - 1.5)/2.0, 0.0, Laplace);
+    /* the prior on u is Beta(a/2, (n - p - 1.5)/2), which is improper
+       when p >= n - 1.5: such models get zero posterior probability
+       (previously the log marginal likelihood was NaN) */
+    if (n - p - 1.5 <= 0.0) return(R_NegInf);
+    logmarglik += log_cch((a + p)/2.0, (n - p - 1.5)/2.0, W/2.0, Laplace)
+                  - log_cch(a/2.0, (n - p - 1.5)/2.0, 0.0, Laplace);
   }
 
   return(logmarglik);
@@ -291,13 +299,9 @@ double betaprime_glm_shrinkage(SEXP hyperparams, int pmodel, double W, int Lapla
   // Rprintf("b = %lf\n", b);
   // Rprintf("s = %lf\n", s);
   shrinkage = 1.0;
-  if (p >= 1.0)
-    if (p >= 1.0)
-      // shrinkage = shrinkage_chg(a + p, a + b + p, -(s+W), Laplace);
-      shrinkage = 1.0 - exp(log(a + p) -log(a + b + p)
-                            +loghyperg1F1((a+p+2.0)/2.0, (a+p+b +2.0)/2.0, -W/2.0, Laplace)
-                            -loghyperg1F1((a+p)/2,(a+p+b)/2.0, -W/2.0, Laplace)
-      );
+  if (p >= 1.0 && b > 0.0)
+    shrinkage = 1.0 - exp(log_cch((a + p + 2.0)/2.0, b/2.0, W/2.0, Laplace)
+                          - log_cch((a + p)/2.0, b/2.0, W/2.0, Laplace));
   return(shrinkage);
 }
 
@@ -309,6 +313,8 @@ double robust_glm_logmarg(SEXP hyperparams, int pmodel, double W,
   n = REAL(getListElement(hyperparams, "n"))[0];
   p = (double) pmodel;
 
+  /* W > 0 in practice; W = 0 (all coefficients exactly 0) gave NaN */
+  if (W < DBL_EPSILON) W = DBL_EPSILON;
   logmarglik =   loglik_mle + M_LN_SQRT_2PI - 0.5* logdet_Iintercept;
   if (p >= 1.0) {
     logmarglik += -log(2.0) + 0.5 *(log(n + 1.0) - log(p + 1.0))
@@ -329,6 +335,7 @@ double robust_glm_shrinkage(SEXP hyperparams, int pmodel, double W, int Laplace 
   // Rprintf("b = %lf\n", b);
   // Rprintf("s = %lf\n", s);
   p = (double) pmodel;
+  if (W < DBL_EPSILON) W = DBL_EPSILON;  /* as for robust_glm_logmarg */
 
   if (pmodel >= 1.0) {
     shrinkage = 1.0 - exp(log(0.5*(p+1.0)) - log(W/2.0) +

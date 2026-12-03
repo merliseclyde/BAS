@@ -294,11 +294,10 @@ test_that("hyper.g prior for GLM", {
   )
 })
 
-# code coverage with Laplace 
 test_that("hyper.g prior for GLM", {
   data(Pima.tr, package = "MASS")
   pima_BAS <- bas.glm(type ~ ., data = Pima.tr, method = "BAS",
-                      betaprior = CCH(alpha=3,beta=1), laplace= TRUE,
+                      betaprior = CCH(alpha=3,beta=1),
                       family = binomial(),
                       modelprior = uniform()
   )
@@ -510,7 +509,7 @@ test_that("MCMC+BAS", {
 # issue 38 (in progress)  check that it works with other prior
 # with prior probabilities; i.e. failed with Jeffreys
 
-test_that("herdity and BAS", {
+test_that("heredity and BAS", {
   skip_on_os("solaris")
   data(Pima.tr, package="MASS")
   pima_BAS <-  bas.glm(type ~ (bp + glu + npreg)^2,
@@ -582,7 +581,6 @@ test_that("phi1 and NAs in bas.glm", {
   # Do not expect error  so second arg is NA
   expect_error(bas.glm(formula = formula, data = Pima.tr, 
                         family = binomial(), 
-                        laplace = FALSE, 
                         betaprior = Jeffreys(), 
                         modelprior = uniform(), 
                         method = "BAS", 
@@ -597,7 +595,6 @@ test_that("regression coef and IC priors", {
   covariates <- ~ 1 + npreg + glu + bp + bmi + ped;
   pima.bas = bas.glm(formula = formula, data = Pima.tr, 
                        family = binomial(), 
-                       laplace = FALSE, 
                        betaprior = bic.prior(), 
                        modelprior = uniform(), 
                        include.always = covariates,
@@ -678,3 +675,17 @@ expect_no_error(bas.glm(cbind(Gegevens$MentionFB.1,Gegevens$MentionFB.2) ~
   expect_equal(as.numeric(bin.mod$coefficients), unlist(bin.mod.bas$mle))
 
 })
+
+# missing sampling method; note AMCMC not yet implemented for bas.glm
+test_that("sampling method not available", {
+          data(Pima.tr, package = "MASS")
+          set.seed(1)
+          expect_error(bas.glm(type ~ .,
+                              data = Pima.tr, method = "abcd",
+                              betaprior = bic.prior(),
+                              family = binomial(),
+                              modelprior = uniform())
+                       )
+})
+
+  

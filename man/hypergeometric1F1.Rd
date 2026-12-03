@@ -4,7 +4,7 @@
 \alias{hypergeometric1F1}
 \title{Confluent hypergeometric1F1 function}
 \usage{
-hypergeometric1F1(a, b, c, laplace = FALSE, log = TRUE)
+hypergeometric1F1(a, b, c, laplace = deprecated(), log = TRUE)
 }
 \arguments{
 \item{a}{arbitrary}
@@ -13,9 +13,11 @@ hypergeometric1F1(a, b, c, laplace = FALSE, log = TRUE)
 
 \item{c}{arbitrary}
 
-\item{laplace}{The default is to use the Cephes library; for large a or s
-this may return an NA, Inf or negative values,, in which case you should use
-the Laplace approximation.}
+\item{laplace}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} no longer used.  For
+b > a > 0 the function is computed from its integral representation by a
+series or numerical integration, which is accurate for large |c| (where the
+Cephes library overflowed) and as fast as the Laplace approximation, which
+could be inaccurate; otherwise the Cephes library is used.}
 
 \item{log}{if TRUE, return log(1F1)}
 }
@@ -29,7 +31,7 @@ hypergeometric1F1(11.14756, 0.5, 0.00175097)
 
 }
 \references{
-Cephes library hyp1f1.c
+Cephes library hyp1f1.c; GitHub issue #116
 }
 \seealso{
 Other special functions:
