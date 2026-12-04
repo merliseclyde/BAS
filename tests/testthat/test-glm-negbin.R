@@ -1,8 +1,9 @@
 context("bas.glm with the negative binomial family")
 
-# GitHub issue #15.  negbin() is the NB2 model of MASS (variance
-# mu + mu^2/theta), with theta fixed or estimated for each model;
-# negbin(type = "NB1") is approximated by quasipoisson().
+# GitHub issue #15.  negbin() = negbin_EB() is the NB2 model of MASS
+# (variance mu + mu^2/theta) with theta estimated for each model;
+# negbin_FB() integrates over theta; MASS::negative.binomial(theta) fixes
+# theta; variance = "NB1" is approximated by quasipoisson().
 
 nb_data <- function(n = 120, theta = 2) {
   set.seed(15)
@@ -42,7 +43,7 @@ test_that("negbin with a fixed theta", {
   dat <- nb_data()
   n <- nrow(dat)
   ctl <- glm.control(epsilon = 1e-12, maxit = 100)
-  fit <- bas.glm(y ~ ., data = dat, family = negbin(theta = 2),
+  fit <- bas.glm(y ~ ., data = dat, family = MASS::negative.binomial(2),
                  betaprior = g.prior(n), modelprior = uniform(),
                  method = "BAS", control = ctl)
   expected <- sapply(fit$which, function(w) {
@@ -60,12 +61,10 @@ test_that("negbin with a fixed theta", {
   expect_equal(fit$mle.se[[full]],
                unname(sqrt(diag(vcov(gfit, dispersion = 1)))),
                tolerance = 1e-6)
-  # MASS::negative.binomial(theta) gives the same fit
-  fit2 <- bas.glm(y ~ ., data = dat, family = MASS::negative.binomial(2),
-                  betaprior = g.prior(n), modelprior = uniform(),
-                  method = "BAS", control = ctl)
-  expect_equal(fit2$family$family, "negbin")
-  expect_equal(fit2$logmarg[match(nb_key(fit), nb_key(fit2))], fit$logmarg)
+  expect_equal(fit$family$family, "negbin")
+  expect_null(fit$family$bas.dispersion)
+  expect_error(bas.glm(y ~ ., data = dat,
+                       family = MASS::negative.binomial(2, link = "sqrt")))
 })
 
 test_that("negbin with theta estimated for each model", {
@@ -151,7 +150,11 @@ test_that("negbin family objects", {
   fam <- negbin()
   expect_s3_class(fam, "family")
   expect_true(is.na(fam$theta))
-  fam <- negbin(theta = 3)
+  expect_equal(fam$bas.dispersion, "EB")
+  expect_equal(negbin_FB()$bas.dispersion, "FB")
+  expect_equal(negbin_EB(variance = "mu + mu^2/theta")$family, "negbin")
+  expect_equal(negbin_FB(variance = "phi * mu")$bas.dispersion, "FB")
+  fam <- BAS:::.negbin.family(3)
   expect_equal(fam$variance(2), 2 + 4 / 3)
   expect_equal(fam$dev.resids(c(0, 2), c(1, 2), c(1, 1)),
                c(2 * 3 * log(4 / 3), 0))
@@ -161,14 +164,59 @@ test_that("negbin family objects", {
   # glm with the family agrees with MASS
   skip_if_not_installed("MASS")
   dat <- nb_data()
-  expect_equal(coef(glm(y ~ x1, data = dat, family = negbin(2))),
+  expect_equal(coef(glm(y ~ x1, data = dat, family = BAS:::.negbin.family(2))),
                coef(glm(y ~ x1, data = dat,
                         family = MASS::negative.binomial(2))))
-  expect_error(glm(y ~ 1, family = negbin(2), data = data.frame(y = -1)))
+  expect_error(glm(y ~ 1, family = BAS:::.negbin.family(2),
+                   data = data.frame(y = -1)))
   # NB1 is approximated by quasipoisson
-  expect_equal(negbin(type = "NB1")$family, "quasipoisson")
+  expect_equal(negbin(variance = "NB1")$family, "quasipoisson")
+  expect_equal(negbin(variance = "NB1")$bas.dispersion, "EB")
+  # a negative binomial family with theta to estimate defaults to EB
+  fit <- bas.glm(y ~ x1, data = dat, family = BAS:::.negbin.family(NA_real_),
+                 betaprior = g.prior(nrow(dat)), method = "BAS",
+                 modelprior = uniform())
+  expect_equal(fit$family$bas.dispersion, "EB")
   expect_error(negbin(link = "sqrt"))
-  expect_error(negbin(theta = -1))
+  expect_error(negbin(variance = "mu^2"))
+})
+
+test_that("negbin_FB integrates over theta", {
+  skip_if_not_installed("MASS")
+  dat <- nb_data()
+  n <- nrow(dat)
+  ctl <- glm.control(epsilon = 1e-12, maxit = 100)
+  fit <- bas.glm(y ~ ., data = dat, family = negbin_FB(),
+                 betaprior = g.prior(n), modelprior = uniform(),
+                 method = "BAS", control = ctl)
+  # half-Cauchy(0, 1) prior on 1/theta, as a density of log(theta)
+  lprior <- function(t) log(2 / pi) - t - log1p(exp(-2 * t))
+  for (m in seq_along(fit$which)) {
+    vars <- fit$namesx[fit$which[[m]][-1] + 1]
+    f <- function(t) {
+      vapply(t, function(tt) nb_logmarg(dat, vars, exp(tt), n) + lprior(tt),
+             numeric(1))
+    }
+    opt <- optimize(f, c(-3, 8), maximum = TRUE, tol = 1e-9)
+    expected <- log(integrate(function(t) exp(f(t) - opt$objective),
+                              opt$maximum - 3, opt$maximum + 4,
+                              rel.tol = 1e-8)$value) + opt$objective
+    expect_equal(fit$logmarg[m], expected, tolerance = 1e-6, scale = 1)
+    # theta is the posterior mode
+    expect_equal(fit$theta[m], exp(opt$maximum), tolerance = 1e-4)
+  }
+  expect_equal(fit$shrinkage[lengths(fit$which) > 1],
+               rep(n / (1 + n), sum(lengths(fit$which) > 1)))
+  # with the mixtures of g-priors and other samplers
+  set.seed(1)
+  fit <- bas.glm(y ~ ., data = dat[1:60, ], family = negbin_FB(),
+                 betaprior = hyper.g(3), method = "MCMC",
+                 MCMC.iterations = 300, modelprior = uniform())
+  expect_true(all(is.finite(fit$logmarg) & fit$theta > 0))
+  nonnull <- lengths(fit$which) > 1
+  expect_true(all(fit$shrinkage[nonnull] > 0 & fit$shrinkage[nonnull] < 1))
+  pred <- predict(fit, type = "response", se.fit = TRUE)
+  expect_true(all(is.infinite(pred$df)))
 })
 
 # glm_sampleworep.c (method = "BAS" with GROW = FALSE): updating the

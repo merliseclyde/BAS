@@ -31,9 +31,49 @@
 #' `poisson()`, `quasipoisson()` and `Gamma()` with the log link, and
 #' `gaussian()` with the identity link are available, as is the negative
 #' binomial with the log link, \code{\link{negbin}()} (or
-#' `MASS::negative.binomial(theta)`).  For the `Gamma()`,
-#' `quasipoisson()` and `gaussian()` families the dispersion is unknown; see
-#' the `dispersion` argument.  `quasipoisson()` uses the Poisson fit with the
+#' `MASS::negative.binomial(theta)`).
+#'
+#' The unknown dispersion \eqn{\phi} of the `Gamma()`, `quasipoisson()`
+#' and `gaussian()` families is integrated out under the
+#' reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
+#' \eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
+#' \eqn{I} at unit dispersion.  With the saddlepoint (extended
+#' quasi-likelihood) form of the likelihood, which is exact for the
+#' Gaussian family and the definition of the likelihood for the
+#' quasi-Poisson family, this gives the marginal likelihood
+#' \deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
+#'   (D + Q/(1 + g))^{-(n-1)/2},}
+#' where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
+#' dispersion; for the Gaussian family this is the marginal likelihood of
+#' Liang et al. (2008) used by \code{\link{bas.lm}}.  For the Gamma
+#' family the exact likelihood is used: the saddlepoint form drops the
+#' term \eqn{-\sum_i \phi/(12 w_i)} (and higher-order terms) of Stirling's
+#' series for \eqn{\log\Gamma(w_i/\phi)}, which understates the log Bayes
+#' factors by about \eqn{n(\phi_0 - \phi_M)/12} (1 to 1.5 for n = 60 and
+#' shape 4).  The exact correction \eqn{c(A) = \log E(e^{R(\phi)})}, with
+#' \eqn{A = D + Q/(1 + g)} and \eqn{\phi} from its posterior under the
+#' saddlepoint form, is computed by adaptive Gauss-Hermite quadrature; it is
+#' exact for the g-prior and local EB, and expanded to second order in
+#' \eqn{A} for the mixtures of g-priors, with errors in the log marginal
+#' likelihood of about \eqn{10^{-6}} for n = 60 and \eqn{5 \times 10^{-4}}
+#' or less for n = 15.  This adds about 5 to 50 percent to the time of a
+#' Gamma fit with the mixtures of g-priors, for which fitting the GLM for
+#' each model dominates; the
+#' empirical Bayes families, which maximize over \eqn{\phi} for each model,
+#' can take up to three times as long for the tCCH priors (hyper-g/n,
+#' robust, intrinsic) that require numerical integration.  With the families
+#' `Gamma_EB()`, `quasipoisson_EB()` and `gaussian_EB()`, \eqn{\phi} is the empirical Bayes (marginal maximum likelihood)
+#' estimate for each model, maximizing the marginal likelihood with g
+#' integrated out and the exact log-likelihood at \eqn{\phi}.  The AIC,
+#' BIC and test-based Bayes factor priors use the log-likelihood at the
+#' plug-in estimate \eqn{D/\sum w} of the dispersion with either
+#' choice.  Previously the dispersion of the `Gamma()` family was always
+#' the plug-in estimate (GitHub issue #106).  See
+#' \code{\link{overdispersion_families}} for the families `Gamma_EB()` etc., and
+#' the negative binomial.
+#'  For the `Gamma()`,
+#' `quasipoisson()` and `gaussian()` families the dispersion is unknown (see
+#' below).  `quasipoisson()` uses the Poisson fit with the
 #' extended quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,
 #' which is also that of the negative binomial model with variance
 #' \eqn{\phi\mu}, for over-dispersed counts (GitHub issue #15).  The
@@ -182,45 +222,6 @@
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25.
-#' @param dispersion how the unknown dispersion \eqn{\phi} of the `Gamma()`,
-#' `quasipoisson()` and `gaussian()` families is handled (ignored for the
-#' other families).
-#' With `"integrate"` (the default) \eqn{\phi} is integrated out under the
-#' reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
-#' \eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
-#' \eqn{I} at unit dispersion.  With the saddlepoint (extended
-#' quasi-likelihood) form of the likelihood, which is exact for the
-#' Gaussian family and the definition of the likelihood for the
-#' quasi-Poisson family, this gives the marginal likelihood
-#' \deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
-#'   (D + Q/(1 + g))^{-(n-1)/2},}
-#' where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
-#' dispersion; for the Gaussian family this is the marginal likelihood of
-#' Liang et al. (2008) used by \code{\link{bas.lm}}.  For the Gamma
-#' family the exact likelihood is used: the saddlepoint form drops the
-#' term \eqn{-\sum_i \phi/(12 w_i)} (and higher-order terms) of Stirling's
-#' series for \eqn{\log\Gamma(w_i/\phi)}, which understates the log Bayes
-#' factors by about \eqn{n(\phi_0 - \phi_M)/12} (1 to 1.5 for n = 60 and
-#' shape 4).  The exact correction \eqn{c(A) = \log E(e^{R(\phi)})}, with
-#' \eqn{A = D + Q/(1 + g)} and \eqn{\phi} from its posterior under the
-#' saddlepoint form, is computed by adaptive Gauss-Hermite quadrature; it is
-#' exact for the g-prior and local EB, and expanded to second order in
-#' \eqn{A} for the mixtures of g-priors, with errors in the log marginal
-#' likelihood of about \eqn{10^{-6}} for n = 60 and \eqn{5 \times 10^{-4}}
-#' or less for n = 15.  This adds about 5 to 50 percent to the time of a
-#' Gamma fit with the mixtures of g-priors, for which fitting the GLM for
-#' each model dominates; the
-#' empirical Bayes choice, which maximizes over \eqn{\phi} for each model,
-#' can take up to three times as long for the tCCH priors (hyper-g/n,
-#' robust, intrinsic) that require numerical integration.  With `"EB"`
-#' \eqn{\phi} is the empirical Bayes (marginal maximum likelihood)
-#' estimate for each model, maximizing the marginal likelihood with g
-#' integrated out and the exact log-likelihood at \eqn{\phi}.  The AIC,
-#' BIC and test-based Bayes factor priors use the log-likelihood at the
-#' plug-in estimate \eqn{D/\sum w} of the dispersion with either
-#' choice.  Previously the dispersion of the `Gamma()` family was always
-#' the plug-in estimate (GitHub issue #106).
-#'
 #' @return \code{bas.glm} returns an object of class \code{basglm}
 #'
 #' An object of class \code{basglm} is a list containing at least the following
@@ -245,13 +246,16 @@
 #' \item{dispersion}{for the `Gamma()`, `quasipoisson()` and `gaussian()`
 #' families, the
 #' estimate of the dispersion for each model: with
-#' `dispersion = "integrate"`, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
+#' the fully Bayes families, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
 #' its posterior distribution, with \eqn{u = 1/(1 + g)}, which is used with
 #' \eqn{n - 1} degrees of freedom for predictions (for the Gaussian family
 #' this is the estimate used by \code{\link{bas.lm}}; the posterior mean is
-#' \eqn{(n - 1)/(n - 3)} times this); with `dispersion = "EB"`, the
+#' \eqn{(n - 1)/(n - 3)} times this); with the `_EB` families, the
 #' empirical Bayes estimate; \code{NA} for the AIC, BIC and test-based
 #' priors.  \code{NULL} for the binomial and Poisson families.}
+#' \item{theta}{for the negative binomial family, \eqn{\theta} for each
+#' model (fixed, estimated or the posterior mode; see
+#' \code{\link{overdispersion_families}})}
 #' \item{modelprior}{the prior distribution on models that created the BMA 
 #' object} 
 #' \item{Q}{the Q statistic for each model used in the marginal
@@ -351,7 +355,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = deprecated(), renormalize = FALSE,
                     force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
-                    bigmem = FALSE, dispersion = c("integrate", "EB")) {
+                    bigmem = FALSE) {
   num.updates <- 10
   call <- match.call()
 
@@ -392,14 +396,22 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       }
     }
   }
-  # GitHub issue #106: families with an unknown dispersion.  The dispersion
-  # is integrated out under the reference prior 1/phi ("integrate", the
-  # default) or estimated by empirical Bayes (marginal maximum likelihood,
-  # "EB").  The choice is passed to the C code in the family object, as
-  # 'bas.dispersion' ('dispersion' is used by R's own family objects).
-  dispersion <- match.arg(dispersion)
+  # GitHub issues #15 and #106: families with a overdispersion parameter, the
+  # dispersion or the negative binomial theta, which is integrated out
+  # ("FB") or estimated by empirical Bayes ("EB").  The choice is the
+  # 'bas.dispersion' component of the family (see overdispersion_families), which
+  # the C code reads: "FB" by default for the overdispersion families of stats,
+  # "EB" for negbin() with theta to estimate.
   has.dispersion <- family$family %in% c("Gamma", "gaussian", "quasipoisson")
-  family$bas.dispersion <- if (has.dispersion) dispersion else NULL
+  has.theta <- identical(family$family, "negbin") && is.na(family$theta)
+  if (has.dispersion || has.theta) {
+    if (is.null(family$bas.dispersion)) {
+      family$bas.dispersion <- if (has.theta) "EB" else "FB"
+    }
+    family$bas.dispersion <- match.arg(family$bas.dispersion, c("FB", "EB"))
+  } else {
+    family$bas.dispersion <- NULL
+  }
 
   if (missing(data)) {
     data <- environment(formula)
@@ -920,12 +932,15 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
               (y + theta) * log((y + theta) / (mu + theta)))
 }
 
-# MASS::negative.binomial(theta) becomes negbin(theta)
+# MASS::negative.binomial(theta) becomes the NB2 family with theta fixed
 .as.negbin <- function(family) {
   if (is.character(family$family) &&
       grepl("^Negative Binomial\\(", family$family)) {
+    if (!identical(family$link, "log")) {
+      stop("only the log link is implemented for the negative binomial")
+    }
     theta <- get(".Theta", envir = environment(family$variance))
-    family <- negbin(theta = theta, link = family$link)
+    family <- .negbin.family(as.numeric(theta))
   }
   family
 }

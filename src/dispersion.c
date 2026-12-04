@@ -144,11 +144,10 @@ static double log_mix(double A, double B, double R, double S, double V,
    Liu and Pierce, 1994); for smaller k by QUADPACK on each side of the
    mode.  c'(A) = -E(exp(-t))/2 + k/A, the expectation over the
    normalized integrand. */
-#define GH_NODES 32
 
 /* Gauss-Hermite rule for int exp(-z^2) f(z) dz (Golub and Welsch, 1969),
    computed once */
-static int hermite_rule(double *z, double *wt)
+int hermite_rule(double *z, double *wt)
 {
   static double cz[GH_NODES], cw[GH_NODES];
   static int done = 0, ok = 0;

@@ -177,11 +177,17 @@ test_that("Gamma shrinkage, dispersion and empirical Bayes estimates", {
   fit <- bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
                  betaprior = hyper.g(3), modelprior = uniform(),
                  method = "BAS", control = ctl)
-  fit_eb <- bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
+  fit_eb <- bas.glm(y ~ ., data = dat, family = Gamma_EB(),
                     betaprior = hyper.g(3), modelprior = uniform(),
-                    method = "BAS", control = ctl, dispersion = "EB")
-  expect_equal(fit$family$bas.dispersion, "integrate")
+                    method = "BAS", control = ctl)
+  expect_equal(fit$family$bas.dispersion, "FB")
   expect_equal(fit_eb$family$bas.dispersion, "EB")
+  # Gamma_FB() is Gamma()
+  fit_fb <- bas.glm(y ~ ., data = dat, family = Gamma_FB(),
+                    betaprior = hyper.g(3), modelprior = uniform(),
+                    method = "BAS", control = ctl)
+  expect_equal(fit_fb$logmarg[match(model_key(fit), model_key(fit_fb))],
+               fit$logmarg)
   i <- match(model_key(fit), model_key(fit_eb))
   for (m in seq_along(fit$which)) {
     pt <- gamma_parts(fit, m, dat)
@@ -273,10 +279,14 @@ test_that("Gamma with prior weights and small samples", {
   }
 })
 
-test_that("dispersion argument, other priors and samplers", {
+test_that("dispersion families, other priors and samplers", {
   dat <- gamma_data()
-  expect_error(bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
-                       dispersion = "plugin"))
+  fam <- Gamma(link = "log")
+  fam$bas.dispersion <- "plugin"
+  expect_error(bas.glm(y ~ ., data = dat, family = fam))
+  expect_equal(gaussian_EB()$bas.dispersion, "EB")
+  expect_equal(gaussian_FB()$bas.dispersion, "FB")
+  expect_equal(quasipoisson_FB()$family, "quasipoisson")
   # the binomial and Poisson families have no dispersion
   data(Pima.tr, package = "MASS")
   fit <- bas.glm(type ~ bmi + age, data = Pima.tr, family = binomial(),
@@ -306,11 +316,10 @@ test_that("dispersion argument, other priors and samplers", {
 
   # every sampler, both methods; models with zero prior probability dropped
   for (method in c("BAS", "MCMC", "MCMC+BAS", "deterministic")) {
-    for (dispersion in c("integrate", "EB")) {
+    for (fam in list(Gamma(link = "log"), Gamma_EB())) {
       set.seed(1)
-      fit <- bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
-                     betaprior = robust(), method = method,
-                     dispersion = dispersion, n.models = 8,
+      fit <- bas.glm(y ~ ., data = dat, family = fam,
+                     betaprior = robust(), method = method, n.models = 8,
                      MCMC.iterations = 500,
                      modelprior = tr.beta.binomial(1, 1, 2))
       expect_equal(length(fit$dispersion), fit$n.models)
@@ -319,8 +328,8 @@ test_that("dispersion argument, other priors and samplers", {
     }
   }
   # predictions with the EB dispersion use a normal posterior
-  fit <- bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
-                 betaprior = hyper.g(3), method = "BAS", dispersion = "EB",
+  fit <- bas.glm(y ~ ., data = dat, family = Gamma_EB(),
+                 betaprior = hyper.g(3), method = "BAS",
                  modelprior = uniform())
   pred <- predict(fit, se.fit = TRUE, estimator = "HPM")
   expect_true(all(is.infinite(pred$df)))
@@ -377,7 +386,7 @@ test_that("quasi-Poisson marginal likelihoods, shrinkage and dispersion", {
   fit_p <- bas.glm(y ~ ., data = dat, family = poisson(),
                    betaprior = g.prior(n), modelprior = uniform(),
                    method = "BAS", control = ctl)
-  expect_equal(fit$family$bas.dispersion, "integrate")
+  expect_equal(fit$family$bas.dispersion, "FB")
   ig <- match(model_key(fit), model_key(fit_g))
   ip <- match(model_key(fit), model_key(fit_p))
   for (m in seq_along(fit$which)) {
@@ -417,9 +426,9 @@ test_that("quasi-Poisson marginal likelihoods, shrinkage and dispersion", {
 
   # EB: maximizes the known-dispersion marginal likelihood with the extended
   # quasi-likelihood at phi
-  fit_eb <- bas.glm(y ~ ., data = dat, family = quasipoisson(),
+  fit_eb <- bas.glm(y ~ ., data = dat, family = quasipoisson_EB(),
                     betaprior = hyper.g(3), modelprior = uniform(),
-                    method = "BAS", control = ctl, dispersion = "EB")
+                    method = "BAS", control = ctl)
   full <- which(lengths(fit_eb$which) == 4)
   pt <- parts(fit_eb, full)
   lm <- function(lphi) {

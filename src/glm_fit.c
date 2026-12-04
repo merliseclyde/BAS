@@ -71,9 +71,18 @@ typedef struct theta_info {
   betapriorptr *betapriorfamily;
 } theta_info;
 
-static double theta_neglpy(double logtheta, void *ex)
+/* log of the half-Cauchy(0, 1) prior density of 1/theta, as a density
+   of t = log(theta): 2 exp(-t) / (pi (1 + exp(-2 t))) */
+static double log_prior_logtheta(double t)
 {
-  theta_info *e = (theta_info *) ex;
+  return M_LN2 - log(M_PI) - t - log1p(exp(-2.0 * t));
+}
+
+/* fit at theta = exp(logtheta); returns the log marginal likelihood (plus
+   the log prior of log(theta) for the fully Bayes version) and the
+   shrinkage */
+static double theta_lpy(double logtheta, theta_info *e, double *shrinkage)
+{
   double lpY;
 
   negbin_set_theta(exp(logtheta));
@@ -81,30 +90,80 @@ static double theta_neglpy(double logtheta, void *ex)
                                        e->Rweights, e->glmfamily, e->Rcontrol,
                                        e->Rlaplace, e->betapriorfamily));
   lpY = REAL(getListElement(getListElement(fit, "lpy"), "lpY"))[0];
+  if (shrinkage != NULL) {
+    *shrinkage = REAL(getListElement(getListElement(fit, "lpy"), "shrinkage"))[0];
+  }
   UNPROTECT(1);
+  if (e->glmfamily->estimate_theta == 2) lpY += log_prior_logtheta(logtheta);
+  return lpY;
+}
+
+static double theta_neglpy(double logtheta, void *ex)
+{
+  double lpY = theta_lpy(logtheta, (theta_info *) ex, NULL);
   return R_FINITE(lpY) ? -lpY : DBL_MAX;
+}
+
+/* Fully Bayes: integrate over t = log(theta) with the half-Cauchy(0, 1)
+   prior on 1/theta, by Gauss-Hermite quadrature centred at the posterior
+   mode t0 of t and scaled by the curvature there (from a central
+   difference), as for the Gamma dispersion in dispersion.c.  Returns the
+   log marginal likelihood and the posterior mean of the shrinkage. */
+static double theta_integrate(theta_info *e, double t0, double f0,
+                              double *shrinkage)
+{
+  double h = 0.05, fp, fm, d2, sd, z[GH_NODES], wt[GH_NODES], tj, fj, sj,
+    I0 = 0.0, I1 = 0.0;
+  int j;
+
+  fp = theta_lpy(t0 + h, e, NULL);
+  fm = theta_lpy(t0 - h, e, NULL);
+  d2 = (fp - 2.0 * f0 + fm) / (h * h);
+  /* a flat or non-concave posterior at the mode: use a wide rule */
+  sd = (R_FINITE(d2) && d2 < 0.0) ? sqrt(-1.0 / d2) : 1.0;
+  if (!hermite_rule(z, wt)) {
+    error("eigen decomposition for the Gauss-Hermite rule failed"); // # nocov
+  }
+  for (j = 0; j < GH_NODES; j++) {
+    tj = t0 + M_SQRT2 * sd * z[j];
+    fj = theta_lpy(tj, e, &sj);
+    fj = wt[j] * exp(z[j] * z[j] + fj - f0);
+    if (!R_FINITE(fj)) fj = 0.0;   // # nocov
+    I0 += fj;
+    I1 += fj * sj;
+  }
+  *shrinkage = I1 / I0;
+  return log(M_SQRT2 * sd * I0) + f0;
 }
 
 SEXP glm_FitModel(SEXP RX, SEXP RY, SEXP Rmodel_m,  //input data
                   SEXP Roffset, SEXP Rweights, glmstptr * glmfamily, SEXP Rcontrol,
                   SEXP Rlaplace,  betapriorptr * betapriorfamily) { //parameters
-  double theta;
+  double t0 = 0.0, lpY = 0.0, shrinkage = 0.0;
+  theta_info e = {RX, RY, Rmodel_m, Roffset, Rweights, Rcontrol, Rlaplace,
+                  glmfamily, betapriorfamily};
 
   if (glmfamily->estimate_theta) {
-    theta_info e = {RX, RY, Rmodel_m, Roffset, Rweights, Rcontrol, Rlaplace,
-                    glmfamily, betapriorfamily};
-    /* theta between 1e-3 and 1e6; at the upper limit the model is
-       essentially Poisson */
-    theta = exp(fmin_brent(log(1e-3), log(1e6), theta_neglpy, &e, 1e-6));
-    negbin_set_theta(theta);
+    /* the mode, for theta between 1e-3 and 1e6; at the upper limit the model
+       is essentially Poisson */
+    t0 = fmin_brent(log(1e-3), log(1e6), theta_neglpy, &e, 1e-6);
+    if (glmfamily->estimate_theta == 2) {
+      lpY = theta_integrate(&e, t0, theta_lpy(t0, &e, NULL), &shrinkage);
+    }
+    negbin_set_theta(exp(t0));
   }
   SEXP ANS = PROTECT(glm_FitModel_once(RX, RY, Rmodel_m, Roffset, Rweights,
                                        glmfamily, Rcontrol, Rlaplace,
                                        betapriorfamily));
   if (strcmp(glmfamily->family, "negbin") == 0) {
-    /* report theta in place of the dispersion */
-    REAL(getListElement(getListElement(ANS, "lpy"), "dispersion"))[0] =
-      negbin_get_theta();
+    SEXP lpy = getListElement(ANS, "lpy");
+    /* report theta (the posterior mode for the fully Bayes version) in
+       place of the dispersion */
+    REAL(getListElement(lpy, "dispersion"))[0] = negbin_get_theta();
+    if (glmfamily->estimate_theta == 2) {
+      REAL(getListElement(lpy, "lpY"))[0] = lpY;
+      REAL(getListElement(lpy, "shrinkage"))[0] = shrinkage;
+    }
   }
   UNPROTECT(1);
   return(ANS);

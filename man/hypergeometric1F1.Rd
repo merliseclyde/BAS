@@ -13,7 +13,7 @@ hypergeometric1F1(a, b, c, laplace = deprecated(), log = TRUE)
 
 \item{c}{arbitrary}
 
-\item{laplace}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} no longer used.  For
+\item{laplace}{`r lifecycle::badge("deprecated")` no longer used.  For
 b > a > 0 the function is computed from its integral representation by a
 series or numerical integration, which is accurate for large |c| (where the
 Cephes library overflowed) and as fast as the Laplace approximation, which

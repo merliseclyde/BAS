@@ -661,15 +661,20 @@ void  Lapack_chol2inv(double *A, int sz, double *ans)
 
 
 
-/* How to handle an unknown dispersion: the "bas.dispersion" component of
-   the family object, set by bas.glm() from its 'dispersion' argument, is
-   "integrate" (the default) or "EB" (GitHub issue #106) */
-static int dispersion_method(SEXP family) {
+/* Overdispersion is controlled by the "bas.dispersion" component of the family object,
+   set by bas.glm() and the families Gamma_EB() etc., is "FB" (integrate
+   it out) or "EB" (GitHub issues #15 and #106).  Returns 1 for "FB" and 2
+   for "EB"; 'dflt' if it is missing. */
+static int dispersion_method_dflt(SEXP family, int dflt) {
   SEXP method = getListElement(family, "bas.dispersion");
 
-  if (method == R_NilValue || !isString(method)) return 1;
+  if (method == R_NilValue || !isString(method)) return dflt;
   if (strcmp(CHAR(STRING_ELT(method, 0)), "EB") == 0) return 2;
   return 1;
+}
+
+static int dispersion_method(SEXP family) {
+  return dispersion_method_dflt(family, 1);
 }
 
 struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
@@ -739,7 +744,9 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  /* theta: fixed if given, otherwise estimated for each model */
 	  glmfamily->theta = (Rtheta == R_NilValue || !isReal(Rtheta) ||
 	                      !R_FINITE(REAL(Rtheta)[0])) ? NA_REAL : REAL(Rtheta)[0];
-	  glmfamily->estimate_theta = ISNA(glmfamily->theta);
+	  /* 0: fixed, 1: EB (the default), 2: integrated over (FB) */
+	  glmfamily->estimate_theta = ISNA(glmfamily->theta) ?
+	    (dispersion_method_dflt(family, 2) == 2 ? 1 : 2) : 0;
 	  if (!glmfamily->estimate_theta) negbin_set_theta(glmfamily->theta);
 	}
 	else if  (strcmp(glmfamily->family, "quasipoisson") == 0) {

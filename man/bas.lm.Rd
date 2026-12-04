@@ -91,7 +91,7 @@ the squared scale of the prior, where the default is alpha=1. Setting
 `alpha` is equal to rscale^2 in the BayesFactor package of Morey.
 The marginal likelihood and the posterior mean of the shrinkage factor
 g/(1 + g) are obtained by numerical integration over log(g).
-\item  "ZS-null" \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} a Laplace approximation to the 'JZS' prior
+\item  "ZS-null" `r lifecycle::badge("deprecated")` a Laplace approximation to the 'JZS' prior
 for integration of g, with alpha = 1 only.  Use 'JZS' instead,
 which agrees with the BayesFactor package; "ZS-null" was the default
 prior before BAS 2.2.0.
@@ -102,7 +102,7 @@ marginal likelihoods and the posterior mean of the shrinkage factor
 g/(1 + g) use the Gauss hypergeometric function 2F1 (from the Cephes
 library), with numerical integration over log(g) when 2F1 overflows
 (large n and R2).  Default choice of alpha is 3.
-\item "hyper-g-laplace" \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Same as "hyper-g" but using a Laplace
+\item "hyper-g-laplace" `r lifecycle::badge("deprecated")` Same as "hyper-g" but using a Laplace
 approximation to integrate over the prior on g.  Use "hyper-g" instead.
 \item "hyper-g-n", a mixture of g-priors where
 u = g/n and u/(1 + u) ~ Beta(1, alpha/2 - 1) to provide consistency
@@ -206,7 +206,7 @@ algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
 
-\item{bestmodel}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use
+\item{bestmodel}{`r lifecycle::badge("deprecated")` Use
 \code{initial_model} instead; \code{bestmodel} is the old name of that
 argument.}
 

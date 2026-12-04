@@ -2,11 +2,15 @@
 
 ## Changes
 
-* New family `negbin()` for `bas.glm()`: the negative binomial with variance mu + mu^2/theta (NB2) of `MASS::glm.nb()`,
-the default, with theta fixed (`negbin(theta)`, or `MASS::negative.binomial(theta)`) or estimated for each model by
-maximizing its marginal likelihood (the MLE for AIC and BIC), returned in the new component `theta`; and
-`negbin(type = "NB1")`, the negative binomial with variance phi mu, approximated by `quasipoisson()`. `predict()` and
-`confint()` use the theta of each model. GitHub issue #15
+* New families for `bas.glm()` that say how a nuisance parameter is handled, fully Bayes (`_FB`, integrated out) or
+empirical Bayes (`_EB`, the estimate maximizing the marginal likelihood of each model): `Gamma_EB()`, `Gamma_FB()`,
+`gaussian_EB()`, `gaussian_FB()`, `quasipoisson_EB()` and `quasipoisson_FB()`, where the `stats` families `Gamma()`,
+`gaussian()` and `quasipoisson()` are the fully Bayes versions; and the negative binomial, `negbin_EB()` (also `negbin()`,
+the default) and `negbin_FB()`, with `variance = "NB2"` (or `"mu + mu^2/theta"`), the model of `MASS::glm.nb()` and the
+default, or `variance = "NB1"` (or `"phi * mu"`), approximated by quasi-Poisson. For NB2 the EB estimate of theta
+maximizes the marginal likelihood of each model (the MLE for AIC and BIC), and the FB version integrates over theta with
+a half-Cauchy(0, 1) prior on 1/theta; `MASS::negative.binomial(theta)` fixes theta. The theta of each model is returned
+in the new component `theta` and used by `predict()` and `confint()`. GitHub issues #15 and #106
 
 * `bas.glm()` with `method = "BAS"` returned posterior probabilities of zero when constraints (`force.heredity = TRUE`)
 left fewer models than requested: the probabilities were computed in vectors that had been replaced when the output was
@@ -24,7 +28,7 @@ reference prior 1/phi, with the g-prior on the coefficients scaled by the disper
 model-specific estimate deviance / sum(weights) and treating it as known. With the saddlepoint (extended
 quasi-likelihood) form of the likelihood the result is in closed form in g, (1 + g)^(-p/2) (D + Q/(1 + g))^(-(n-1)/2)
 for the deviance D and Wald statistic Q at unit dispersion, and the mixtures of g-priors are computed by the same
-numerical integration as for the other families. The new argument `dispersion = "EB"` uses instead the empirical Bayes
+numerical integration as for the other families. The family `Gamma_EB()` uses instead the empirical Bayes
 (marginal maximum likelihood) estimate of the dispersion for each model. The estimate of the dispersion for each model
 is returned in the new component `dispersion` and is used by `predict()` and `confint()`. The AIC, BIC and test-based
 Bayes factor priors are unchanged. This changes the marginal likelihoods, posterior probabilities and `Q` for Gamma
