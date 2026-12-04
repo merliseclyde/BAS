@@ -317,6 +317,13 @@ typedef struct glmfamilystruc {
      integrate phi out under the reference prior 1/phi, 2 for the empirical
      Bayes (marginal maximum likelihood) estimate of phi */
   int dispersion_method;
+  /* exact log-likelihood in phi minus its saddlepoint form, as a function
+     of phi only (Gamma); NULL if the saddlepoint form is exact (Gaussian) */
+  double (*phi_correction) (double phi, double *weights, int n);
+  /* the same as a function of t = log(phi), with its first and second
+     derivatives (if R1 is not NULL) */
+  void (*phi_correction_t) (double t, double *weights, int n, double *R,
+                            double *R1, double *R2);
   /* log-likelihood at the MLEs of the coefficients as a function of phi,
      with prior weights w as in a(phi) = phi / w */
   double (*loglik_phi) (double *y, double *mu, double *weights, double devb,
@@ -343,6 +350,9 @@ double gaussian_eql_logconst(double *Y, double *wts, int n);
 double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
                         double phi, int n);
 double gamma_eql_logconst(double *Y, double *wts, int n);
+double gamma_phi_correction(double phi, double *wts, int n);
+void gamma_phi_correction_t(double t, double *wts, int n, double *R,
+                            double *R1, double *R2);
 
 // Binomial family
 double binomial_loglik(double *Y, double *mu, double *wts, double devb, int n);

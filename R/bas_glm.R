@@ -188,7 +188,23 @@
 #'   (D + Q/(1 + g))^{-(n-1)/2},}
 #' where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
 #' dispersion; for the Gaussian family this is the marginal likelihood of
-#' Liang et al. (2008) used by \code{\link{bas.lm}}.  With `"EB"`
+#' Liang et al. (2008) used by \code{\link{bas.lm}}.  For the Gamma
+#' family the exact likelihood is used: the saddlepoint form drops the
+#' term \eqn{-\sum_i \phi/(12 w_i)} (and higher-order terms) of Stirling's
+#' series for \eqn{\log\Gamma(w_i/\phi)}, which understates the log Bayes
+#' factors by about \eqn{n(\phi_0 - \phi_M)/12} (1 to 1.5 for n = 60 and
+#' shape 4).  The exact correction \eqn{c(A) = \log E(e^{R(\phi)})}, with
+#' \eqn{A = D + Q/(1 + g)} and \eqn{\phi} from its posterior under the
+#' saddlepoint form, is computed by adaptive Gauss-Hermite quadrature; it is
+#' exact for the g-prior and local EB, and expanded to second order in
+#' \eqn{A} for the mixtures of g-priors, with errors in the log marginal
+#' likelihood of about \eqn{10^{-6}} for n = 60 and \eqn{5 \times 10^{-4}}
+#' or less for n = 15.  This adds about 5 to 50 percent to the time of a
+#' Gamma fit with the mixtures of g-priors, for which fitting the GLM for
+#' each model dominates; the
+#' empirical Bayes choice, which maximizes over \eqn{\phi} for each model,
+#' can take up to three times as long for the tCCH priors (hyper-g/n,
+#' robust, intrinsic) that require numerical integration.  With `"EB"`
 #' \eqn{\phi} is the empirical Bayes (marginal maximum likelihood)
 #' estimate for each model, maximizing the marginal likelihood with g
 #' integrated out and the exact log-likelihood at \eqn{\phi}.  The AIC,

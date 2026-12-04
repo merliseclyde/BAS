@@ -13,6 +13,14 @@ is returned in the new component `dispersion` and is used by `predict()` and `co
 Bayes factor priors are unchanged. This changes the marginal likelihoods, posterior probabilities and `Q` for Gamma
 models with the other priors. GitHub issue #106
 
+* For the `Gamma()` family the dispersion is integrated out of the exact likelihood rather than its saddlepoint form,
+which drops the terms of Stirling's series for log Gamma(1/phi) beyond the first and understated log Bayes factors by
+about n (phi_0 - phi_M)/12 (1 to 1.5 for n = 60 and shape 4). The correction is computed by adaptive Gauss-Hermite
+quadrature, exactly for the g-prior and local EB and to second order in D + Q u for the mixtures of g-priors (errors of
+about 1e-6 in the log marginal likelihood for n = 60 and 5e-4 for n = 15). It adds 5 to 50 percent to the time of a
+Gamma fit. The EB estimate of the
+dispersion uses an O(1) form of the Gamma log-likelihood. GitHub issue #106
+
 * `bas.glm()` accepts the `gaussian()` family with the identity link, for which the results above are exact: the
 marginal likelihoods, posterior probabilities, shrinkage and predictions agree with `bas.lm()` for the g-prior,
 hyper-g, hyper-g/n and local EB priors. GitHub issue #106

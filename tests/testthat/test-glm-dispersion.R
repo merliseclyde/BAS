@@ -76,7 +76,7 @@ gamma_data <- function(n = 40) {
   data.frame(y = rgamma(n, shape = 4, rate = 4 / mu), X)
 }
 
-# D, Q (unit dispersion, expected information = 1) and p for a model
+# D, Q (unit dispersion, expected information = 1), p and the fitted means
 gamma_parts <- function(object, m, dat) {
   vars <- object$namesx[object$which[[m]][-1] + 1]
   fit <- glm(if (length(vars)) reformulate(vars, "y") else y ~ 1,
@@ -91,12 +91,40 @@ gamma_parts <- function(object, m, dat) {
   list(D = deviance(fit), Q = Q, p = length(vars), mu = fitted(fit))
 }
 
+# For the Gamma family the dispersion is integrated out of the exact
+# likelihood: brute-force integration over t = log(phi) of the
+# known-dispersion marginal likelihood (Laplace approximation for the
+# intercept, integral over u = 1/(1 + g) with prior density 'dens', or a
+# fixed g), with the Gamma log-likelihood at phi.  Returns the log marginal
+# likelihood and E(u | Y, M).
+gamma_exact <- function(pt, y, dens = NULL, g = NULL, upper = 1) {
+  n <- length(y)
+  inner <- function(phi, j) {
+    if (pt$p == 0) return(1)
+    if (!is.null(g)) return((1 + g)^(-pt$p / 2) * exp(-pt$Q / (2 * phi * (1 + g))) / (1 + g)^j)
+    integrate(function(u) dens(u) * u^(pt$p / 2 + j) * exp(-pt$Q * u / (2 * phi)),
+              0, upper, rel.tol = 1e-12)$value
+  }
+  ll <- function(phi) {
+    sum(dgamma(y, 1 / phi, scale = pt$mu * phi, log = TRUE)) +
+      0.5 * log(2 * pi) - 0.5 * log(n / phi)
+  }
+  f <- function(t, j = 0) {
+    vapply(t, function(tt) ll(exp(tt)) + log(inner(exp(tt), j)), numeric(1))
+  }
+  opt <- optimize(f, c(-6, 2), maximum = TRUE)
+  I <- function(j) {
+    integrate(function(t) exp(f(t, j) - opt$objective), opt$maximum - 5,
+              opt$maximum + 5, rel.tol = 1e-11)$value
+  }
+  I0 <- I(0)
+  c(logmarg = log(I0) + opt$objective, Eu = I(1) / I0)
+}
+
 test_that("Gamma marginal likelihoods agree with numerical integration", {
   dat <- gamma_data()
   n <- nrow(dat)
   ctl <- glm.control(epsilon = 1e-12, maxit = 100)
-  lK <- sum(-0.5 * log(2 * pi * dat$y^2)) + 0.5 * log(2 * pi) +
-    lgamma((n - 1) / 2) + (n - 1) / 2 * log(2) - 0.5 * log(n)
   # prior densities on u = 1/(1 + g) and the upper limit of their support
   priors <- list(
     hyper.g = list(hyper.g(3), function(u, p) 0.5 * u^(-0.5), function(p) 1),
@@ -127,16 +155,18 @@ test_that("Gamma marginal likelihoods agree with numerical integration", {
                    method = "BAS", control = ctl)
     expected <- vapply(seq_along(fit$which), function(m) {
       pt <- gamma_parts(fit, m, dat)
-      if (pt$p == 0) return(lK - (n - 1) / 2 * log(pt$D))
-      f <- function(u) {
-        exp(pt$p / 2 * log(u) - (n - 1) / 2 * (log(pt$D + pt$Q * u) - log(pt$D)) +
-              log(priors[[nm]][[2]](u, pt$p)))
-      }
-      lK - (n - 1) / 2 * log(pt$D) +
-        log(integrate(f, 0, priors[[nm]][[3]](pt$p), rel.tol = 1e-12,
-                      subdivisions = 1000)$value)
-    }, numeric(1))
-    expect_equal(fit$logmarg, expected, tolerance = 1e-9, label = nm)
+      gamma_exact(pt, dat$y, dens = function(u) priors[[nm]][[2]](u, pt$p),
+                  upper = priors[[nm]][[3]](pt$p))
+    }, numeric(2))
+    # the log of the exact correction to the saddlepoint form is expanded
+    # to second order in D + Q u, which is accurate to about 1e-5 here (the
+    # saddlepoint form alone is off by 1 to 1.5); the expansion is the only
+    # approximation, so the g-prior is checked to 1e-9 below
+    expect_equal(fit$logmarg, expected["logmarg", ], tolerance = 2e-5,
+                 scale = 1, label = nm)
+    expect_equal(fit$shrinkage[lengths(fit$which) > 1],
+                 1 - expected["Eu", lengths(fit$which) > 1],
+                 tolerance = 1e-3, scale = 1, label = nm)
   }
 })
 
@@ -155,16 +185,7 @@ test_that("Gamma shrinkage, dispersion and empirical Bayes estimates", {
   i <- match(model_key(fit), model_key(fit_eb))
   for (m in seq_along(fit$which)) {
     pt <- gamma_parts(fit, m, dat)
-    # E(u | Y, M) for the posterior of u proportional to
-    # u^(p/2) (D + Q u)^(-(n-1)/2) u^(-1/2)
-    if (pt$p > 0) {
-      k <- function(u, j) u^((pt$p - 1) / 2 + j) * (1 + pt$Q / pt$D * u)^(-(n - 1) / 2)
-      Eu <- integrate(k, 0, 1, j = 1, rel.tol = 1e-12)$value /
-        integrate(k, 0, 1, j = 0, rel.tol = 1e-12)$value
-      expect_equal(fit$shrinkage[m], 1 - Eu, tolerance = 1e-8)
-    } else {
-      Eu <- 1
-    }
+    Eu <- if (pt$p > 0) 1 - fit$shrinkage[m] else 1
     expect_equal(fit$dispersion[m], (pt$D + pt$Q * Eu) / (n - 1),
                  tolerance = 1e-8)
 
@@ -185,7 +206,7 @@ test_that("Gamma shrinkage, dispersion and empirical Bayes estimates", {
     expect_equal(fit_eb$dispersion[i[m]], exp(opt$maximum), tolerance = 1e-5)
     expect_equal(fit_eb$logmarg[i[m]], opt$objective, tolerance = 1e-8)
   }
-  # g.prior and EB.local have closed forms
+  # the g-prior and local EB need no linearization: exact up to quadrature
   fit_g <- bas.glm(y ~ ., data = dat, family = Gamma(link = "log"),
                    betaprior = g.prior(n), modelprior = uniform(),
                    method = "BAS", control = ctl)
@@ -195,6 +216,8 @@ test_that("Gamma shrinkage, dispersion and empirical Bayes estimates", {
   i <- match(model_key(fit_g), model_key(fit_eb))
   for (m in seq_along(fit_g$which)) {
     pt <- gamma_parts(fit_g, m, dat)
+    expect_equal(fit_g$logmarg[m], gamma_exact(pt, dat$y, g = n)[["logmarg"]],
+                 tolerance = 1e-9, scale = 1)
     if (pt$p == 0) next
     expect_equal(fit_g$shrinkage[m], n / (1 + n))
     expect_equal(fit_g$dispersion[m], (pt$D + pt$Q / (1 + n)) / (n - 1),
@@ -203,11 +226,50 @@ test_that("Gamma shrinkage, dispersion and empirical Bayes estimates", {
     F <- (pt$Q / pt$p) / (pt$D / (n - 1 - pt$p))
     ghat <- max(F - 1, 0)
     expect_equal(fit_eb$shrinkage[i[m]], ghat / (1 + ghat), tolerance = 1e-8)
-    expect_equal(fit_eb$logmarg[i[m]] - fit_g$logmarg[m],
-                 -pt$p / 2 * (log1p(ghat) - log1p(n)) -
-                   (n - 1) / 2 * (log(pt$D + pt$Q / (1 + ghat)) -
-                                    log(pt$D + pt$Q / (1 + n))),
-                 tolerance = 1e-8)
+    expect_equal(fit_eb$logmarg[i[m]],
+                 gamma_exact(pt, dat$y, g = ghat)[["logmarg"]],
+                 tolerance = 1e-9, scale = 1)
+  }
+})
+
+test_that("Gamma with prior weights and small samples", {
+  set.seed(15)
+  n <- 15
+  X <- matrix(rnorm(n * 2), n)
+  colnames(X) <- c("x1", "x2")
+  w <- sample(1:3, n, replace = TRUE)
+  mu <- exp(1 + 0.6 * X[, 1])
+  dat <- data.frame(y = rgamma(n, shape = w, rate = w / mu), X, w = w)
+  ctl <- glm.control(epsilon = 1e-12, maxit = 100)
+  fit <- bas.glm(y ~ x1 + x2, data = dat, weights = w,
+                 family = Gamma(link = "log"), betaprior = g.prior(n),
+                 modelprior = uniform(), method = "BAS", control = ctl)
+  for (m in seq_along(fit$which)) {
+    vars <- fit$namesx[fit$which[[m]][-1] + 1]
+    f <- glm(if (length(vars)) reformulate(vars, "y") else y ~ 1,
+             family = Gamma(link = "log"), data = dat, weights = w,
+             control = ctl)
+    p <- length(vars)
+    Q <- 0
+    if (p) {
+      Xm <- as.matrix(dat[vars])
+      Xc <- sweep(Xm, 2, colSums(w * Xm) / sum(w))
+      b <- coef(f)[-1]
+      Q <- drop(t(b) %*% crossprod(Xc * sqrt(w)) %*% b)
+    }
+    lmk <- function(t) {
+      vapply(t, function(tt) {
+        phi <- exp(tt)
+        sum(dgamma(dat$y, w / phi, scale = fitted(f) * phi / w, log = TRUE)) +
+          0.5 * log(2 * pi) - 0.5 * log(sum(w) / phi) -
+          p / 2 * log1p(n) - Q / (2 * phi * (1 + n))
+      }, numeric(1))
+    }
+    opt <- optimize(lmk, c(-8, 4), maximum = TRUE)
+    expected <- log(integrate(function(t) exp(lmk(t) - opt$objective),
+                              opt$maximum - 5, opt$maximum + 5,
+                              rel.tol = 1e-11)$value) + opt$objective
+    expect_equal(fit$logmarg[m], expected, tolerance = 1e-8, scale = 1)
   }
 })
 

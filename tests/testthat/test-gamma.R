@@ -9,7 +9,11 @@ context("Gamma family in bas.glm")
 # against a direct computation from glm():
 #   g.prior:      sum(-log(2 pi y^2 / w)/2) + log(sqrt(2 pi))
 #                 + lgamma((n-1)/2) + (n-1) log(2)/2 - log(sum(I)) / 2
-#                 - p log(1 + g) / 2 - (n-1) log(D + Q/(1 + g)) / 2
+#                 - p log(1 + g) / 2 - (n-1) log(A) / 2 + c(A)
+#                 with A = D + Q/(1 + g) (the saddlepoint form) and the
+#                 exact-likelihood correction c(A) = log E(exp(R(phi))),
+#                 R(phi) = sum h(w/phi) + log(2 pi phi / w)/2,
+#                 h(nu) = nu log(nu) - nu - lgamma(nu), phi ~ IG((n-1)/2, A/2)
 #   testBF.prior: (-p log(1 + g) + z g / (1 + g)) / 2,  z = 2 (loglik - loglik_null)
 # with loglik from the aic function of Gamma() at the plug-in dispersion
 # deviance / sum(weights), and Q the Wald statistic for the slopes with
@@ -38,9 +42,18 @@ gamma_manual <- function(object, m, data, wts, g) {
     Xc <- sweep(X[, -1, drop = FALSE], 2, xbar)
     Q <- sum((Xc %*% coef(fit)[-1])^2 * info)
   }
+  A <- fit$deviance + Q / (1 + g)
+  R <- function(phi) {
+    nu <- wts / phi
+    sum(nu * log(nu) - nu - lgamma(nu) + 0.5 * log(2 * pi / nu))
+  }
+  k <- (n - 1) / 2
+  cA <- log(integrate(function(x) {
+    dgamma(x, k) * exp(vapply(A / (2 * x), R, numeric(1)))
+  }, 0, Inf, rel.tol = 1e-12)$value)
   c(gprior = sum(-0.5 * log(2 * pi * data$glu^2 / wts)) + log(sqrt(2 * pi)) +
       lgamma((n - 1) / 2) + (n - 1) / 2 * log(2) - 0.5 * log(sum(info)) -
-      0.5 * p * log(1 + g) - (n - 1) / 2 * log(fit$deviance + Q / (1 + g)),
+      0.5 * p * log(1 + g) - (n - 1) / 2 * log(A) + cA,
     loglik = loglik)
 }
 

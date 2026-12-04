@@ -175,14 +175,65 @@ void gamma_log_info(double *y, double *mu, double *weights, double *var, int n) 
    estimate of phi (GitHub issue #106) */
 double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
                         double phi, int n) {
+  /* sum_i log dgamma(y_i, shape = w_i/phi, scale = mu_i phi/w_i)
+     = -D/(2 phi) + sum_i h(w_i/phi) - sum_i log(y_i), written with the
+     saddlepoint form and its correction R(phi), which is O(1) for equal
+     weights */
   int i;
-  double ll = 0.0, shape;
+  double ll = -0.5 * devb / phi + gamma_phi_correction(phi, wts, n);
 
   for (i = 0; i < n; i++) {
-    shape = wts[i] / phi;
-    ll += dgamma(Y[i], shape, mu[i] / shape, 1);
+    ll -= M_LN_SQRT_2PI + 0.5 * log(phi / wts[i]) + log(Y[i]);
   }
   return(ll);
+}
+
+/* R(phi) = sum_i r(w_i/phi), r(nu) = h(nu) + log(2 pi/nu)/2,
+   h(nu) = nu log(nu) - nu - log Gamma(nu): the exact Gamma log-likelihood
+   in phi minus its saddlepoint form (see dispersion.c); about
+   -sum_i phi/(12 w_i).  Also its first and second derivatives with respect
+   to t = log(phi), dR/dt = -sum nu r'(nu) and
+   d2R/dt2 = sum [nu r'(nu) + nu^2 r''(nu)], with
+   r'(nu) = log(nu) - digamma(nu) - 1/(2 nu) and
+   r''(nu) = 1/nu - trigamma(nu) + 1/(2 nu^2). */
+static void gamma_phi_corr1(double nu, double *r, double *r1, double *r2) {
+  double d1;
+
+  *r += nu * log(nu) - nu - lgammafn(nu) + M_LN_SQRT_2PI - 0.5 * log(nu);
+  if (r1 != NULL) {
+    d1 = nu * (log(nu) - digamma(nu) - 0.5 / nu);
+    *r1 -= d1;
+    *r2 += d1 + nu * nu * (1.0 / nu - trigamma(nu) + 0.5 / (nu * nu));
+  }
+}
+
+void gamma_phi_correction_t(double t, double *wts, int n, double *R,
+                            double *R1, double *R2) {
+  int i;
+  double phi = exp(t), r = 0.0, r1 = 0.0, r2 = 0.0;
+
+  for (i = 1; i < n; i++) {
+    if (wts[i] != wts[0]) break;
+  }
+  if (i == n) {
+    gamma_phi_corr1(wts[0] / phi, &r, (R1 != NULL) ? &r1 : NULL, &r2);
+    r *= n; r1 *= n; r2 *= n;
+  } else {
+    for (i = 0; i < n; i++) {
+      gamma_phi_corr1(wts[i] / phi, &r, (R1 != NULL) ? &r1 : NULL, &r2);
+    }
+  }
+  *R = r;
+  if (R1 != NULL) {
+    *R1 = r1;
+    *R2 = r2;
+  }
+}
+
+double gamma_phi_correction(double phi, double *wts, int n) {
+  double R;
+  gamma_phi_correction_t(log(phi), wts, n, &R, NULL, NULL);
+  return R;
 }
 
 /* sum_i -0.5 log(2 pi V(y_i) / w_i), V(y) = y^2 */
@@ -540,6 +591,8 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	//	Rprintf("link %s\n", glmfamily->link);
 
 	glmfamily->dispersion_method = 0;
+	glmfamily->phi_correction = NULL;
+	glmfamily->phi_correction_t = NULL;
 	glmfamily->loglik_phi = NULL;
 	glmfamily->eql_logconst = NULL;
 
@@ -588,6 +641,8 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->loglik_phi = gamma_loglik_phi;
 	  glmfamily->eql_logconst = gamma_eql_logconst;
 	  glmfamily->dispersion_method = dispersion_method(family);
+	  glmfamily->phi_correction = gamma_phi_correction;
+	  glmfamily->phi_correction_t = gamma_phi_correction_t;
 	}
 	else if  (strcmp(glmfamily->family, "gaussian") == 0) {
 	  glmfamily->dev_resids = gaussian_dev_resids;
