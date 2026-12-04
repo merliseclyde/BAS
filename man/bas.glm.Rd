@@ -46,7 +46,9 @@ each model.}
 \item{family}{a description of the error distribution and link function for
 exponential family; currently only `binomial()` with the logistic link,
 `poisson()`, `quasipoisson()` and `Gamma()` with the log link, and
-`gaussian()` with the identity link are available.  For the `Gamma()`,
+`gaussian()` with the identity link are available, as is the negative
+binomial with the log link, \code{\link{negbin}()} (or
+`MASS::negative.binomial(theta)`).  For the `Gamma()`,
 `quasipoisson()` and `gaussian()` families the dispersion is unknown; see
 the `dispersion` argument.  `quasipoisson()` uses the Poisson fit with the
 extended quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,

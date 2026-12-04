@@ -8,7 +8,7 @@
 
 /* Functions for getting MLEs and Bayes Estimates for each model */
 
-SEXP glm_FitModel(SEXP RX, SEXP RY, SEXP Rmodel_m,  //input data
+static SEXP glm_FitModel_once(SEXP RX, SEXP RY, SEXP Rmodel_m,  //input data
                   SEXP Roffset, SEXP Rweights, glmstptr * glmfamily, SEXP Rcontrol,
                   SEXP Rlaplace,  betapriorptr * betapriorfamily) { //parameters
   
@@ -57,6 +57,56 @@ SEXP glm_FitModel(SEXP RX, SEXP RY, SEXP Rmodel_m,  //input data
   setAttrib(ANS, R_NamesSymbol, ANS_names);
   
   UNPROTECT(nprotected);
+  return(ANS);
+}
+
+/* Negative binomial (NB2) with theta estimated for each model (GitHub issue
+   #15): theta maximizes the marginal likelihood of the model (with g
+   integrated out), an empirical Bayes estimate as for the dispersion of the
+   Gamma family; for the AIC and BIC priors this is the maximum likelihood
+   estimate.  Each evaluation refits the model by IRLS at theta. */
+typedef struct theta_info {
+  SEXP RX, RY, Rmodel_m, Roffset, Rweights, Rcontrol, Rlaplace;
+  glmstptr *glmfamily;
+  betapriorptr *betapriorfamily;
+} theta_info;
+
+static double theta_neglpy(double logtheta, void *ex)
+{
+  theta_info *e = (theta_info *) ex;
+  double lpY;
+
+  negbin_set_theta(exp(logtheta));
+  SEXP fit = PROTECT(glm_FitModel_once(e->RX, e->RY, e->Rmodel_m, e->Roffset,
+                                       e->Rweights, e->glmfamily, e->Rcontrol,
+                                       e->Rlaplace, e->betapriorfamily));
+  lpY = REAL(getListElement(getListElement(fit, "lpy"), "lpY"))[0];
+  UNPROTECT(1);
+  return R_FINITE(lpY) ? -lpY : DBL_MAX;
+}
+
+SEXP glm_FitModel(SEXP RX, SEXP RY, SEXP Rmodel_m,  //input data
+                  SEXP Roffset, SEXP Rweights, glmstptr * glmfamily, SEXP Rcontrol,
+                  SEXP Rlaplace,  betapriorptr * betapriorfamily) { //parameters
+  double theta;
+
+  if (glmfamily->estimate_theta) {
+    theta_info e = {RX, RY, Rmodel_m, Roffset, Rweights, Rcontrol, Rlaplace,
+                    glmfamily, betapriorfamily};
+    /* theta between 1e-3 and 1e6; at the upper limit the model is
+       essentially Poisson */
+    theta = exp(fmin_brent(log(1e-3), log(1e6), theta_neglpy, &e, 1e-6));
+    negbin_set_theta(theta);
+  }
+  SEXP ANS = PROTECT(glm_FitModel_once(RX, RY, Rmodel_m, Roffset, Rweights,
+                                       glmfamily, Rcontrol, Rlaplace,
+                                       betapriorfamily));
+  if (strcmp(glmfamily->family, "negbin") == 0) {
+    /* report theta in place of the dispersion */
+    REAL(getListElement(getListElement(ANS, "lpy"), "dispersion"))[0] =
+      negbin_get_theta();
+  }
+  UNPROTECT(1);
   return(ANS);
 }
 

@@ -2,6 +2,16 @@
 
 ## Changes
 
+* New family `negbin()` for `bas.glm()`: the negative binomial with variance mu + mu^2/theta (NB2) of `MASS::glm.nb()`,
+the default, with theta fixed (`negbin(theta)`, or `MASS::negative.binomial(theta)`) or estimated for each model by
+maximizing its marginal likelihood (the MLE for AIC and BIC), returned in the new component `theta`; and
+`negbin(type = "NB1")`, the negative binomial with variance phi mu, approximated by `quasipoisson()`. `predict()` and
+`confint()` use the theta of each model. GitHub issue #15
+
+* `bas.glm()` with `method = "BAS"` returned posterior probabilities of zero when constraints (`force.heredity = TRUE`)
+left fewer models than requested: the probabilities were computed in vectors that had been replaced when the output was
+resized. The model inclusion probabilities were correct. GitHub issue #118
+
 * `bas.glm()` accepts the `quasipoisson()` family (log link) for over-dispersed counts: the Poisson fit with the
 unknown dispersion integrated out (or estimated by empirical Bayes) as for the Gamma family, with the extended
 quasi-likelihood of Nelder and Pregibon (1987) as the likelihood, which is also that of the negative binomial model
@@ -107,10 +117,16 @@ are from that model. GitHub issue #49
 
 ## Bug Fixes
 
+* Tests now cover every line if `src/glm_sampleworep.c` and `src/glm_sampleworep_grow.c`, 
+where uncovered lines returned posterior probabilities that were zero when constraints (`force.heredity = TRUE`)
+left fewer models than requested. GitHub issue #118
+
+
 * Tests now cover every reachable line of `R/predict.R`: an unknown `estimator`, `newdata` given as a matrix or vector
 (whose error message now reads "deprecated"), the Pearson dispersion for Gamma GLMs (against `predict.glm()`) and a
 saturated model with estimated dispersion; lines that cannot be reached are marked `# nocov` with a note. GitHub issue
 #117
+
 
 * `robust()` in `bas.glm()` gave `NaN` for a Wald statistic Q of 0; Q is now at least machine epsilon. GitHub issue
 #116

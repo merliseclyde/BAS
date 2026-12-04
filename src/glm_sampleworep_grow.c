@@ -224,6 +224,17 @@ SEXP glm_sampleworep_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	}
 
 	
+	/* the model probabilities are computed before the vectors are resized:
+	   resizeVector() returns new vectors, so that previously the
+	   probabilities were computed in the old vectors and the object had
+	   posterior probabilities of zero when constraints reduced the number
+	   of models */
+	{
+	  int nfound = (m < nUnique) ? m : nUnique;
+	  compute_modelprobs(modelprobs, logmarg, priorprobs, nfound);
+	  compute_margprobs(modelspace, modeldim, modelprobs, probs, nfound, p);
+	}
+
 	if (m < nUnique) {
 //	  Rprintf("resize if constraints have reduced the number of models\n");
 	  nUnique = m;
@@ -244,8 +255,6 @@ SEXP glm_sampleworep_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 //	  Rprintf("resizing to %d models\n", nUnique);
 	}
 
-	compute_modelprobs(modelprobs, logmarg, priorprobs,nUnique);
-	compute_margprobs(modelspace, modeldim, modelprobs, probs, nUnique, p);
 
 //	Rprintf("computed model probs\n");
 	INTEGER(NumUnique)[0] = nUnique;

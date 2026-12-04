@@ -29,7 +29,9 @@
 #' @param family a description of the error distribution and link function for
 #' exponential family; currently only `binomial()` with the logistic link,
 #' `poisson()`, `quasipoisson()` and `Gamma()` with the log link, and
-#' `gaussian()` with the identity link are available.  For the `Gamma()`,
+#' `gaussian()` with the identity link are available, as is the negative
+#' binomial with the log link, \code{\link{negbin}()} (or
+#' `MASS::negative.binomial(theta)`).  For the `Gamma()`,
 #' `quasipoisson()` and `gaussian()` families the dispersion is unknown; see
 #' the `dispersion` argument.  `quasipoisson()` uses the Poisson fit with the
 #' extended quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,
@@ -360,9 +362,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   if (is.function(family)) {
     family <- family()
   }
+  # negative binomial (GitHub issue #15): MASS::negative.binomial(theta) is
+  # the NB2 model with theta fixed
+  family <- .as.negbin(family)
 
   if (!(family$family %in% c("binomial", "poisson", "quasipoisson", "Gamma",
-                             "gaussian"))) {
+                             "gaussian", "negbin"))) {
     stop(paste("family ", family$family, "not implemented"))
   }
   else {
@@ -376,7 +381,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
         stop("Only log link is implemented for Gamma family currently")
       }
     }
-    if (family$family %in% c("poisson", "quasipoisson")) {
+    if (family$family %in% c("poisson", "quasipoisson", "negbin")) {
       if (family$link != "log") {
         stop("Only log link is implemented for poisson family currently")
       }
@@ -500,10 +505,13 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # null model with the same weights and offset as the other models
   # (GitHub issue #112); previously the weights were omitted, so that R2 and
   # loglik_null were unweighted
+  # (for the negative binomial with theta estimated, the MLE of the mean of
+  # the null model is the Poisson MLE, and theta is estimated below)
   null.model <- glm(Y ~ 1,
                     offset = offset,
                     weights = weights,
-                    family = family)
+                    family = if (identical(family$family, "negbin") &&
+                                 is.na(family$theta)) poisson() else family)
 
   null.deviance <- null.model$deviance
   # log-likelihood of the null model on the same scale as the
@@ -512,6 +520,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # binary response
   loglik_null <- .glm.loglik(Y, weights, null.model$fitted.values,
                              null.deviance, family)
+  if (identical(family$family, "negbin")) {
+    null.deviance <- attr(loglik_null, "deviance")
+    loglik_null <- as.numeric(loglik_null)
+  }
  
 
 
@@ -827,6 +839,9 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # estimate, or, for AIC, BIC and the test-based Bayes factors, the moment
   # estimate; NULL for the binomial and Poisson families
   result$dispersion <- if (has.dispersion) result$R2 else NULL
+  # for the negative binomial the same component carries theta, fixed or
+  # estimated for each model (GitHub issue #15)
+  result$theta <- if (identical(family$family, "negbin")) result$R2 else NULL
 
   df <- rep(nobs - 1, result$n.models)
 
@@ -863,6 +878,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     result$shrinkage = result$shrinkage[drop.models]
     result$R2 = result$R2[drop.models]
     if (!is.null(result$dispersion)) result$dispersion = result$dispersion[drop.models]
+    if (!is.null(result$theta)) result$theta = result$theta[drop.models]
     result$logmarg = result$logmarg[drop.models]
     result$df = result$df[drop.models]
     result$size = result$size[drop.models]
@@ -884,6 +900,47 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
 
   class(result) <- c("basglm", "bas")
   return(result)
+}
+
+# log-likelihood of the negative binomial (NB2) at theta, or maximized over
+# theta if theta is NA, with the deviance and theta as attributes
+.negbin.loglik <- function(y, w, mu, theta) {
+  ll <- function(th) sum(w * stats::dnbinom(y, size = th, mu = mu, log = TRUE))
+  if (is.na(theta)) {
+    opt <- stats::optimize(function(lt) ll(exp(lt)), c(log(1e-3), log(1e6)),
+                           maximum = TRUE, tol = 1e-8)
+    theta <- exp(opt$maximum)
+  }
+  dev <- sum(.negbin.dev.resids(y, mu, w, theta))
+  structure(ll(theta), deviance = dev, theta = theta)
+}
+
+.negbin.dev.resids <- function(y, mu, wt, theta) {
+  2 * wt * (y * log(pmax(1, y) / mu) -
+              (y + theta) * log((y + theta) / (mu + theta)))
+}
+
+# MASS::negative.binomial(theta) becomes negbin(theta)
+.as.negbin <- function(family) {
+  if (is.character(family$family) &&
+      grepl("^Negative Binomial\\(", family$family)) {
+    theta <- get(".Theta", envir = environment(family$variance))
+    family <- negbin(theta = theta, link = family$link)
+  }
+  family
+}
+
+# variance function of a family, with theta for the negative binomial (a
+# vector of theta for each row of mu if mu is a matrix with a row for each
+# model)
+.family.variance <- function(family, mu, theta = NULL) {
+  if (identical(family$family, "negbin")) {
+    if (is.matrix(mu) && length(theta) == nrow(mu)) {
+      return(mu + sweep(mu^2, 1, theta, "/"))
+    }
+    return(mu + mu^2 / theta)
+  }
+  family$variance(mu)
 }
 
 # Drop the null model from Jeffrey's prior
@@ -919,6 +976,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     object$Q <- object$Q[-drop]
     object$R2 <- object$R2[-drop]
     if (!is.null(object$dispersion)) object$dispersion <- object$dispersion[-drop]
+    if (!is.null(object$theta)) object$theta <- object$theta[-drop]
     object$mle <- object$mle[-drop]
     object$mle.se <- object$mle.se[-drop]
     object$shrinkage <- object$shrinkage[-drop]
@@ -966,6 +1024,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       sum(w * stats::dgamma(y, shape = 1 / disp, scale = mu * disp,
                             log = TRUE))
     },
+    # as negbin_loglik in family.c; theta is estimated by maximum likelihood
+    # if it is not fixed, and the deviance at theta is returned as an
+    # attribute
+    negbin = .negbin.loglik(y, w, mu, family$theta),
     # as in gaussian_loglik in family.c
     gaussian = {
       disp <- deviance / sum(w)

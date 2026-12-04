@@ -317,6 +317,10 @@ typedef struct glmfamilystruc {
      integrate phi out under the reference prior 1/phi, 2 for the empirical
      Bayes (marginal maximum likelihood) estimate of phi */
   int dispersion_method;
+  /* negative binomial (NB2): theta, NA if it is estimated for each model
+     (estimate_theta = 1) */
+  double theta;
+  int estimate_theta;
   /* exact log-likelihood in phi minus its saddlepoint form, as a function
      of phi only (Gamma); NULL if the saddlepoint form is exact (Gaussian) */
   double (*phi_correction) (double phi, double *weights, int n);
@@ -351,6 +355,10 @@ double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
                         double phi, int n);
 double gamma_eql_logconst(double *Y, double *wts, int n);
 double gamma_phi_correction(double phi, double *wts, int n);
+void negbin_set_theta(double theta);
+double fmin_brent(double ax, double bx, double (*f)(double, void *),
+                  void *info, double tol);
+double negbin_get_theta(void);
 double quasipoisson_eql_logconst(double *Y, double *wts, int n);
 double quasipoisson_loglik_phi(double *Y, double *mu, double *wts, double devb,
                                double phi, int n);

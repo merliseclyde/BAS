@@ -128,7 +128,7 @@ predict.basglm <- function(object,
   # (GitHub issue #117)
   # the same holds when the dispersion is estimated by empirical Bayes
   # (GitHub issue #106)
-  if (family$family %in% c("binomial", "poisson") ||
+  if (family$family %in% c("binomial", "poisson", "negbin") ||
       identical(family$bas.dispersion, "EB")) {
     pred$df <- rep(Inf, length(pred$df))
   }
@@ -184,7 +184,8 @@ predict.basglm <- function(object,
       dmu <- abs(family$mu.eta(pred$Ypred))
       pred$se.fit <- pred$se.fit * dmu
       # gaussian()$variance drops the dimensions
-      varmu <- array(family$variance(Ypred), dim = dim(Ypred))
+      varmu <- array(.family.variance(family, Ypred, pred$theta),
+                     dim = dim(Ypred))
       var.obs <- sweep(varmu, 1, pred$dispersion, "*")
       var.obs <- sweep(var.obs, 2, weights, "/")
       pred$se.pred <- sqrt(pred$se.fit^2 + var.obs)
@@ -199,7 +200,7 @@ predict.basglm <- function(object,
       mu <- as.vector(fit)
       pred$se.fit <- pred$se.fit * abs(family$mu.eta(as.vector(pred$fit)))
       pred$se.pred <- sqrt(pred$se.fit^2 +
-        pred$dispersion * family$variance(mu) / weights)
+        pred$dispersion * .family.variance(family, mu, pred$theta) / weights)
     }
   }
 
@@ -495,6 +496,7 @@ predict.bas <- function(object,
     se.bma.fit = se$se.bma.fit,
     se.bma.pred = se$se.bma.pred,
     residual.scale = se$residual.scale,
+    theta = se$theta,
     df = df,
     best = best,
     bestmodel = models,
@@ -659,7 +661,8 @@ fitted.bas <- function(object,
   eta <- as.vector(object$X[, model + 1, drop = FALSE] %*% object$mle[[best]]) +
     offset
   mu <- family$linkinv(eta)
-  varmu <- family$variance(mu)
+  theta <- if (is.null(object$theta)) NULL else object$theta[best]
+  varmu <- .family.variance(family, mu, theta)
   wts <- prior.weights * family$mu.eta(eta)^2 / varmu
 
   dispersion <- 1
@@ -667,7 +670,7 @@ fitted.bas <- function(object,
     # bas.glm() estimates the dispersion for each model when it is unknown
     # (GitHub issue #106)
     dispersion <- object$dispersion[best]
-  } else if (!(family$family %in% c("binomial", "poisson"))) {
+  } else if (!(family$family %in% c("binomial", "poisson", "negbin"))) {
     # Pearson estimate as in summary.glm
     pos <- prior.weights > 0
     df.r <- sum(pos) - length(model)
@@ -677,7 +680,7 @@ fitted.bas <- function(object,
       NaN
     }
   }
-  list(weights = wts, dispersion = dispersion)
+  list(weights = wts, dispersion = dispersion, theta = theta)
 }
 
 # diagonal of Xnew (X^T W X)^{-1} Xnew^T using the pivoted Cholesky
@@ -725,7 +728,8 @@ fitted.bas <- function(object,
     1 / sumw
   list(
     scale = 1 / sumw + object$shrinkage[best] * xiXTXxiT,
-    dispersion = info$dispersion
+    dispersion = info$dispersion,
+    theta = info$theta
   )
 }
 
@@ -784,7 +788,8 @@ fitted.bas <- function(object,
   return(list(
     se.fit = se.fit,
     se.pred = se.pred,
-    residual.scale = sqrt(bayes_mse)
+    residual.scale = sqrt(bayes_mse),
+    theta = sf$theta
   ))
 }
 
@@ -835,7 +840,8 @@ fitted.bas <- function(object,
       se.bma.pred = se.pred,
       se.fit = t(sqrt(var.fit)),
       se.pred = t(sqrt(var.pred)),
-      residual.scale = sqrt(bayes_mse)
+      residual.scale = sqrt(bayes_mse),
+      theta = unlist(lapply(sf, function(x) x$theta))
     )
   )
 }

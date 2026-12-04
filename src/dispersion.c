@@ -360,8 +360,8 @@ typedef struct eb_info {
 
 /* Brent's (1973) minimizer on [ax, bx] (golden section with parabolic
    interpolation); Brent_fmin() in R is not part of the API */
-static double fmin_brent(double ax, double bx, double (*f)(double, void *),
-                         void *info, double tol)
+double fmin_brent(double ax, double bx, double (*f)(double, void *),
+                  void *info, double tol)
 {
   const double c = (3.0 - sqrt(5.0)) * 0.5, eps = sqrt(DBL_EPSILON);
   double a = ax, b = bx, v, w, x, d = 0.0, e = 0.0, fu, fv, fw, fx, p, q, r,

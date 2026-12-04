@@ -107,7 +107,8 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' number of trials given by the \code{weights} argument of
 #' \code{\link{predict.basglm}}, as a proportion; Poisson; for quasi-Poisson,
 #' negative binomial with variance dispersion * mu / weight if the dispersion
-#' exceeds 1 and Poisson otherwise; Gamma with shape
+#' exceeds 1 and Poisson otherwise; negative binomial with the shape theta
+#' of the model for \code{negbin()}; Gamma with shape
 #' weight/dispersion; normal with variance dispersion/weight), and the
 #' interval is the HPD set of these draws; for
 #' the binomial and Poisson families this is computed from the estimated
@@ -232,6 +233,7 @@ confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
   }
   df <- rep_len(object$df, nrow(means))
   dispersion <- rep_len(object$dispersion, nrow(means))
+  theta <- if (is.null(object$theta)) NULL else rep_len(object$theta, nrow(means))
   npred <- ncol(means)
 
   models <- sample.int(nrow(means), size = nsim, prob = probs, replace = TRUE)
@@ -259,6 +261,9 @@ confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
                            mu = mu[over])
       ans
     },
+    # NB2 with the shape theta of each model (GitHub issue #15)
+    "negbin" = matrix(rnbinom(nsim * npred, size = theta[models], mu = mu),
+                      nrow = nsim),
     "Gamma" = {
       shape <- w / dispersion[models]
       matrix(rgamma(nsim * npred, shape = shape, rate = shape / mu),

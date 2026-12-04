@@ -48,7 +48,8 @@ observation is drawn from the family given the mean (binomial with the
 number of trials given by the \code{weights} argument of
 \code{\link{predict.basglm}}, as a proportion; Poisson; for quasi-Poisson,
 negative binomial with variance dispersion * mu / weight if the dispersion
-exceeds 1 and Poisson otherwise; Gamma with shape
+exceeds 1 and Poisson otherwise; negative binomial with the shape theta
+of the model for \code{negbin()}; Gamma with shape
 weight/dispersion; normal with variance dispersion/weight), and the
 interval is the HPD set of these draws; for
 the binomial and Poisson families this is computed from the estimated

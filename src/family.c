@@ -396,6 +396,70 @@ void binomial_initialize(double *Y, double *mu,  double *weights, int n) {
 }
 
 
+/* Negative binomial with variance mu + mu^2/theta (NB2, as in
+   MASS::negative.binomial(theta) and MASS::glm.nb), log link (GitHub issue
+   #15).  For fixed theta it is a GLM with dispersion 1.  theta is held in
+   a file-level variable that glm_FitModel() sets (negbin_set_theta())
+   before each fit, as the family functions take only mu; when theta is
+   estimated it changes from one IRLS fit to the next. */
+static double negbin_theta = 1.0;
+
+void negbin_set_theta(double theta) {
+  negbin_theta = theta;
+}
+
+double negbin_get_theta(void) {
+  return negbin_theta;
+}
+
+void negbin_variance(double *mu, double *var, int n) {
+  int i;
+  for (i = 0; i < n; i++) var[i] = mu[i] + mu[i] * mu[i] / negbin_theta;
+}
+
+/* 2 w [y log(y/mu) - (y + theta) log((y + theta)/(mu + theta))] */
+void negbin_dev_resids(double *ry, double *rmu, double *rwt, double *rans, int n) {
+  int i;
+  double th = negbin_theta, y, mu;
+
+  for (i = 0; i < n; i++) {
+    y = ry[i];
+    mu = rmu[i];
+    rans[i] = -(y + th) * log((y + th) / (mu + th));
+    if (y > 0) rans[i] += y * log(y / mu);
+    rans[i] *= 2.0 * rwt[i];
+  }
+}
+
+/* as the aic function of MASS::negative.binomial: prior weights multiply
+   the log density */
+double negbin_loglik(double *Y, double *mu, double *wts, double devb, int n) {
+  int i;
+  double ll = 0.0;
+
+  for (i = 0; i < n; i++) {
+    ll += wts[i] * dnbinom_mu(Y[i], negbin_theta, mu[i], 1);
+  }
+  return(ll);
+}
+
+/* mu = y + (y == 0)/6, as MASS::negative.binomial */
+void negbin_initialize(double *Y, double *mu, double *weights, int n) {
+  int i;
+  for (i = 0; i < n; i++) {
+    if (Y[i] < 0.0) error("negative values not allowed for the negative binomial");
+    mu[i] = Y[i] + ((Y[i] == 0.0) ? 1.0 / 6.0 : 0.0);
+  }
+}
+
+/* expected information for the log link: w mu^2 / V(mu) = w mu theta/(mu + theta) */
+void negbin_log_info(double *y, double *mu, double *weights, double *var, int n) {
+  int i;
+  for (i = 0; i < n; i++) {
+    var[i] = weights[i] * mu[i] * negbin_theta / (mu[i] + negbin_theta);
+  }
+}
+
 /* quasi-Poisson (log link; GitHub issue #15).  The extended
    quasi-likelihood of Nelder and Pregibon (1987),
      -sum_i log(2 pi phi V(y_i) / w_i)/2 - D/(2 phi),
@@ -622,6 +686,8 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	//	Rprintf("link %s\n", glmfamily->link);
 
 	glmfamily->dispersion_method = 0;
+	glmfamily->theta = NA_REAL;
+	glmfamily->estimate_theta = 0;
 	glmfamily->phi_correction = NULL;
 	glmfamily->phi_correction_t = NULL;
 	glmfamily->loglik_phi = NULL;
@@ -655,6 +721,26 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->mu_eta = log_mu_eta;
 	  glmfamily->linkinv =  log_linkinv;
 	  glmfamily->info_matrix =  poisson_log_info;
+	}
+	else if  (strcmp(glmfamily->family, "negbin") == 0) {
+	  SEXP Rtheta = getListElement(family, "theta");
+	  glmfamily->dev_resids = negbin_dev_resids;
+	  glmfamily->dispersion = poisson_dispersion;
+	  glmfamily->initialize = negbin_initialize;
+	  glmfamily->variance = negbin_variance;
+	  glmfamily->loglik =  negbin_loglik;
+	  if (strcmp(glmfamily->link, "log") != 0) {
+	    warning("no other links implemented yet, using log\n"); // # nocov: bas.glm() checks the link
+	  }
+	  glmfamily->linkfun = log_link;
+	  glmfamily->mu_eta = log_mu_eta;
+	  glmfamily->linkinv =  log_linkinv;
+	  glmfamily->info_matrix =  negbin_log_info;
+	  /* theta: fixed if given, otherwise estimated for each model */
+	  glmfamily->theta = (Rtheta == R_NilValue || !isReal(Rtheta) ||
+	                      !R_FINITE(REAL(Rtheta)[0])) ? NA_REAL : REAL(Rtheta)[0];
+	  glmfamily->estimate_theta = ISNA(glmfamily->theta);
+	  if (!glmfamily->estimate_theta) negbin_set_theta(glmfamily->theta);
 	}
 	else if  (strcmp(glmfamily->family, "quasipoisson") == 0) {
 	  /* the Poisson fit, with an unknown dispersion: the extended
