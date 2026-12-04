@@ -335,3 +335,132 @@ test_that("dispersion argument, other priors and samplers", {
                  modelprior = uniform())
   expect_true(all(fit$postprobs[lengths(fit$which) == 4] == 0))
 })
+
+# GitHub issue #15: quasi-Poisson.  The Poisson fit with an unknown
+# dispersion; the extended quasi-likelihood
+#   -sum log(2 pi phi V(y) / w)/2 - D/(2 phi),  V(y) = y + 1/6,
+# is the likelihood, so the closed form in g is exact apart from the ILA.
+count_data <- function(n = 80, phi = 3) {
+  set.seed(15)
+  X <- matrix(rnorm(n * 3), n)
+  colnames(X) <- paste0("x", 1:3)
+  mu <- exp(1.5 + 0.4 * X[, 1] - 0.25 * X[, 2])
+  data.frame(y = rnbinom(n, size = mu / (phi - 1), mu = mu), X)
+}
+
+test_that("quasi-Poisson marginal likelihoods, shrinkage and dispersion", {
+  dat <- count_data()
+  n <- nrow(dat)
+  ctl <- glm.control(epsilon = 1e-12, maxit = 100)
+  lC <- sum(-0.5 * log(2 * pi * (dat$y + 1 / 6)))
+  lK <- lC + 0.5 * log(2 * pi) + lgamma((n - 1) / 2) + (n - 1) / 2 * log(2)
+  parts <- function(object, m) {
+    vars <- object$namesx[object$which[[m]][-1] + 1]
+    f <- glm(if (length(vars)) reformulate(vars, "y") else y ~ 1,
+             family = poisson(), data = dat, control = ctl)
+    mu <- fitted(f)
+    Q <- 0
+    if (length(vars)) {
+      Xm <- as.matrix(dat[vars])
+      Xc <- sweep(Xm, 2, colSums(mu * Xm) / sum(mu))
+      b <- coef(f)[-1]
+      Q <- drop(t(b) %*% crossprod(Xc * sqrt(mu)) %*% b)
+    }
+    list(D = deviance(f), Q = Q, p = length(vars), Ja = sum(mu), fit = f)
+  }
+  fit <- bas.glm(y ~ ., data = dat, family = quasipoisson(),
+                 betaprior = hyper.g(3), modelprior = uniform(),
+                 method = "BAS", control = ctl)
+  fit_g <- bas.glm(y ~ ., data = dat, family = quasipoisson(),
+                   betaprior = g.prior(n), modelprior = uniform(),
+                   method = "BAS", control = ctl)
+  fit_p <- bas.glm(y ~ ., data = dat, family = poisson(),
+                   betaprior = g.prior(n), modelprior = uniform(),
+                   method = "BAS", control = ctl)
+  expect_equal(fit$family$bas.dispersion, "integrate")
+  ig <- match(model_key(fit), model_key(fit_g))
+  ip <- match(model_key(fit), model_key(fit_p))
+  for (m in seq_along(fit$which)) {
+    pt <- parts(fit, m)
+    # the same fit as for the Poisson family
+    expect_equal(fit$deviance[m], pt$D, tolerance = 1e-8)
+    expect_equal(fit$Q[m], fit_p$Q[ip[m]], tolerance = 1e-8)
+    expect_equal(fit$mle[[m]], fit_p$mle[[ip[m]]], tolerance = 1e-8)
+    # standard errors with the Pearson estimate of the dispersion, as glm
+    qfit <- glm(formula(pt$fit), family = quasipoisson(), data = dat,
+                control = ctl)
+    expect_equal(fit$mle.se[[m]], unname(sqrt(diag(vcov(qfit)))),
+                 tolerance = 1e-6)
+    base <- lK - 0.5 * log(pt$Ja)
+    # g-prior: closed form
+    A <- pt$D + pt$Q / (1 + n)
+    expect_equal(fit_g$logmarg[ig[m]],
+                 base - pt$p / 2 * log1p(n) * (pt$p > 0) - (n - 1) / 2 * log(A),
+                 tolerance = 1e-9, scale = 1)
+    # hyper-g: integral over u with density u^(-1/2)/2
+    if (pt$p == 0) {
+      expect_equal(fit$logmarg[m], base - (n - 1) / 2 * log(pt$D),
+                   tolerance = 1e-9, scale = 1)
+      next
+    }
+    k <- function(u, j) {
+      0.5 * u^((pt$p - 1) / 2 + j) * (1 + pt$Q / pt$D * u)^(-(n - 1) / 2)
+    }
+    I0 <- integrate(k, 0, 1, j = 0, rel.tol = 1e-12)$value
+    Eu <- integrate(k, 0, 1, j = 1, rel.tol = 1e-12)$value / I0
+    expect_equal(fit$logmarg[m], base - (n - 1) / 2 * log(pt$D) + log(I0),
+                 tolerance = 1e-9, scale = 1)
+    expect_equal(fit$shrinkage[m], 1 - Eu, tolerance = 1e-8)
+    expect_equal(fit$dispersion[m], (pt$D + pt$Q * Eu) / (n - 1),
+                 tolerance = 1e-8)
+  }
+
+  # EB: maximizes the known-dispersion marginal likelihood with the extended
+  # quasi-likelihood at phi
+  fit_eb <- bas.glm(y ~ ., data = dat, family = quasipoisson(),
+                    betaprior = hyper.g(3), modelprior = uniform(),
+                    method = "BAS", control = ctl, dispersion = "EB")
+  full <- which(lengths(fit_eb$which) == 4)
+  pt <- parts(fit_eb, full)
+  lm <- function(lphi) {
+    phi <- exp(lphi)
+    lC - n / 2 * log(phi) - pt$D / (2 * phi) + 0.5 * log(2 * pi) -
+      0.5 * log(pt$Ja / phi) +
+      log(integrate(function(u) 0.5 * u^(-0.5) * u^(pt$p / 2) *
+                      exp(-pt$Q * u / (2 * phi)), 0, 1, rel.tol = 1e-12)$value)
+  }
+  opt <- optimize(lm, c(-3, 4), maximum = TRUE, tol = 1e-10)
+  expect_equal(fit_eb$dispersion[full], exp(opt$maximum), tolerance = 1e-5)
+  expect_equal(fit_eb$logmarg[full], opt$objective, tolerance = 1e-8)
+
+  # overdispersion lowers the evidence relative to the Poisson model
+  expect_true(all(fit_g$logmarg[ig] - fit_g$logmarg[model_key(fit_g) == "0"] <
+                    fit_p$logmarg[ip] - fit_p$logmarg[model_key(fit_p) == "0"] + 1e-8))
+
+  # AIC/BIC use the extended quasi-likelihood at the plug-in dispersion
+  fit_bic <- bas.glm(y ~ ., data = dat, family = quasipoisson(),
+                     betaprior = bic.prior(), modelprior = uniform(),
+                     method = "BAS", control = ctl)
+  pt <- parts(fit_bic, full <- which(lengths(fit_bic$which) == 4))
+  disp <- pt$D / n
+  expect_equal(fit_bic$logmarg[full],
+               lC - n / 2 * log(disp) - pt$D / (2 * disp) - 3 / 2 * log(n),
+               tolerance = 1e-8, scale = 1)
+
+  # predictions: negative binomial draws for a dispersion above 1
+  pred <- predict(fit, type = "response", se.fit = TRUE, estimator = "HPM")
+  set.seed(5)
+  ci <- confint(pred, parm = "pred")
+  expect_true(all(ci[, 1] <= ci[, 3] & ci[, 3] <= ci[, 2]))
+  expect_true(all(ci == round(ci) | col(ci) == 3))
+  # with a dispersion below 1 the draws are Poisson
+  dat$y <- rpois(n, exp(1 + 0.2 * dat$x1))
+  fit <- bas.glm(y ~ x1, data = dat, family = quasipoisson(),
+                 betaprior = g.prior(n), modelprior = uniform(),
+                 method = "BAS")
+  pred <- predict(fit, type = "response", se.fit = TRUE, estimator = "HPM")
+  pred$dispersion <- rep(0.5, length(pred$dispersion))
+  ci <- confint(pred, parm = "pred")
+  expect_true(all(ci[, 1] <= ci[, 2]))
+  expect_error(bas.glm(y ~ x1, data = dat, family = quasipoisson(link = "sqrt")))
+})

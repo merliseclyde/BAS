@@ -28,9 +28,13 @@
 #' each model.
 #' @param family a description of the error distribution and link function for
 #' exponential family; currently only `binomial()` with the logistic link,
-#' `poisson()` and `Gamma()` with the log link, and `gaussian()` with the
-#' identity link are available.  For the `Gamma()` and `gaussian()` families
-#' the dispersion is unknown; see the `dispersion` argument.  The
+#' `poisson()`, `quasipoisson()` and `Gamma()` with the log link, and
+#' `gaussian()` with the identity link are available.  For the `Gamma()`,
+#' `quasipoisson()` and `gaussian()` families the dispersion is unknown; see
+#' the `dispersion` argument.  `quasipoisson()` uses the Poisson fit with the
+#' extended quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,
+#' which is also that of the negative binomial model with variance
+#' \eqn{\phi\mu}, for over-dispersed counts (GitHub issue #15).  The
 #' `gaussian()` family gives the same marginal likelihoods as
 #' \code{\link{bas.lm}} with the corresponding priors.
 #' @param data data frame
@@ -176,14 +180,16 @@
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25.
-#' @param dispersion how the unknown dispersion \eqn{\phi} of the `Gamma()`
-#' and `gaussian()` families is handled (ignored for the other families).
+#' @param dispersion how the unknown dispersion \eqn{\phi} of the `Gamma()`,
+#' `quasipoisson()` and `gaussian()` families is handled (ignored for the
+#' other families).
 #' With `"integrate"` (the default) \eqn{\phi} is integrated out under the
 #' reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
 #' \eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
 #' \eqn{I} at unit dispersion.  With the saddlepoint (extended
 #' quasi-likelihood) form of the likelihood, which is exact for the
-#' Gaussian family, this gives the marginal likelihood
+#' Gaussian family and the definition of the likelihood for the
+#' quasi-Poisson family, this gives the marginal likelihood
 #' \deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
 #'   (D + Q/(1 + g))^{-(n-1)/2},}
 #' where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
@@ -234,7 +240,8 @@
 #' lists with one list per model giving the GLM standard error of each
 #' coefficient for each model} 
 #' \item{deviance}{the GLM deviance for each model}
-#' \item{dispersion}{for the `Gamma()` and `gaussian()` families, the
+#' \item{dispersion}{for the `Gamma()`, `quasipoisson()` and `gaussian()`
+#' families, the
 #' estimate of the dispersion for each model: with
 #' `dispersion = "integrate"`, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
 #' its posterior distribution, with \eqn{u = 1/(1 + g)}, which is used with
@@ -354,7 +361,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     family <- family()
   }
 
-  if (!(family$family %in% c("binomial", "poisson", "Gamma", "gaussian"))) {
+  if (!(family$family %in% c("binomial", "poisson", "quasipoisson", "Gamma",
+                             "gaussian"))) {
     stop(paste("family ", family$family, "not implemented"))
   }
   else {
@@ -368,7 +376,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
         stop("Only log link is implemented for Gamma family currently")
       }
     }
-    if (family$family == "poisson") {
+    if (family$family %in% c("poisson", "quasipoisson")) {
       if (family$link != "log") {
         stop("Only log link is implemented for poisson family currently")
       }
@@ -385,7 +393,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # "EB").  The choice is passed to the C code in the family object, as
   # 'bas.dispersion' ('dispersion' is used by R's own family objects).
   dispersion <- match.arg(dispersion)
-  has.dispersion <- family$family %in% c("Gamma", "gaussian")
+  has.dispersion <- family$family %in% c("Gamma", "gaussian", "quasipoisson")
   family$bas.dispersion <- if (has.dispersion) dispersion else NULL
 
   if (missing(data)) {
@@ -946,6 +954,11 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   switch(family$family,
     binomial = sum(w * (y * log(mu / (1 - mu)) + log(1 - mu))),
     poisson = sum(w * stats::dpois(y, mu, log = TRUE)),
+    # the extended quasi-likelihood, as quasipoisson_loglik in family.c
+    quasipoisson = {
+      disp <- deviance / sum(w)
+      sum(-0.5 * log(2 * pi * disp * (y + 1 / 6) / w)) - deviance / (2 * disp)
+    },
     # as in gamma_loglik in family.c and the aic function of Gamma(), with
     # dispersion deviance / sum(w) (GitHub issue #113)
     Gamma = {

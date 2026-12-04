@@ -2,6 +2,13 @@
 
 ## Changes
 
+* `bas.glm()` accepts the `quasipoisson()` family (log link) for over-dispersed counts: the Poisson fit with the
+unknown dispersion integrated out (or estimated by empirical Bayes) as for the Gamma family, with the extended
+quasi-likelihood of Nelder and Pregibon (1987) as the likelihood, which is also that of the negative binomial model
+with variance phi mu (NB1). Standard errors of the MLEs use the Pearson estimate of the dispersion, as in `glm()`, and
+`confint(parm = "pred")` draws new counts from the negative binomial distribution with variance dispersion * mu when
+the dispersion exceeds 1. GitHub issue #15
+
 * For the `Gamma()` family, `bas.glm()` now integrates the unknown dispersion out of the marginal likelihoods under the
 reference prior 1/phi, with the g-prior on the coefficients scaled by the dispersion, rather than plugging in the
 model-specific estimate deviance / sum(weights) and treating it as known. With the saddlepoint (extended

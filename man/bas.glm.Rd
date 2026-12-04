@@ -45,9 +45,13 @@ each model.}
 
 \item{family}{a description of the error distribution and link function for
 exponential family; currently only `binomial()` with the logistic link,
-`poisson()` and `Gamma()` with the log link, and `gaussian()` with the
-identity link are available.  For the `Gamma()` and `gaussian()` families
-the dispersion is unknown; see the `dispersion` argument.  The
+`poisson()`, `quasipoisson()` and `Gamma()` with the log link, and
+`gaussian()` with the identity link are available.  For the `Gamma()`,
+`quasipoisson()` and `gaussian()` families the dispersion is unknown; see
+the `dispersion` argument.  `quasipoisson()` uses the Poisson fit with the
+extended quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,
+which is also that of the negative binomial model with variance
+\eqn{\phi\mu}, for over-dispersed counts (GitHub issue #15).  The
 `gaussian()` family gives the same marginal likelihoods as
 \code{\link{bas.lm}} with the corresponding priors.}
 
@@ -221,14 +225,16 @@ default is `n.models = 2500`.}
 large amounts of memory (physical or virtual) for enumeration
 with large model spaces, e.g. > 2^25.}
 
-\item{dispersion}{how the unknown dispersion \eqn{\phi} of the `Gamma()`
-and `gaussian()` families is handled (ignored for the other families).
+\item{dispersion}{how the unknown dispersion \eqn{\phi} of the `Gamma()`,
+`quasipoisson()` and `gaussian()` families is handled (ignored for the
+other families).
 With `"integrate"` (the default) \eqn{\phi} is integrated out under the
 reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
 \eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
 \eqn{I} at unit dispersion.  With the saddlepoint (extended
 quasi-likelihood) form of the likelihood, which is exact for the
-Gaussian family, this gives the marginal likelihood
+Gaussian family and the definition of the likelihood for the
+quasi-Poisson family, this gives the marginal likelihood
 \deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
   (D + Q/(1 + g))^{-(n-1)/2},}
 where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
@@ -280,7 +286,8 @@ estimate of each (nonzero) coefficient for each model.}
 lists with one list per model giving the GLM standard error of each
 coefficient for each model} 
 \item{deviance}{the GLM deviance for each model}
-\item{dispersion}{for the `Gamma()` and `gaussian()` families, the
+\item{dispersion}{for the `Gamma()`, `quasipoisson()` and `gaussian()`
+families, the
 estimate of the dispersion for each model: with
 `dispersion = "integrate"`, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
 its posterior distribution, with \eqn{u = 1/(1 + g)}, which is used with

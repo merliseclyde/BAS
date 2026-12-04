@@ -46,7 +46,9 @@ inverse link is applied.  For \code{parm = "mean"} the interval is the HPD
 interval of these draws of the mean.  For \code{parm = "pred"} a new
 observation is drawn from the family given the mean (binomial with the
 number of trials given by the \code{weights} argument of
-\code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
+\code{\link{predict.basglm}}, as a proportion; Poisson; for quasi-Poisson,
+negative binomial with variance dispersion * mu / weight if the dispersion
+exceeds 1 and Poisson otherwise; Gamma with shape
 weight/dispersion; normal with variance dispersion/weight), and the
 interval is the HPD set of these draws; for
 the binomial and Poisson families this is computed from the estimated

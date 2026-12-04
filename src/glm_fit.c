@@ -263,7 +263,11 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 		for (i=0, l=0; i<n; i++) {
 			w[i] = sqrt(weights[i]*mu_eta[i]*mu_eta[i]/variance[i]);
 			Ywork[i] = w[i]*(eta[i] - offset[i] + (Y[i] - mu[i])/mu_eta[i]);
-			residuals[i] = (Y[i] - mu[i])/mu_eta[i];
+			/* Pearson residuals, for the moment estimate of the dispersion
+			   (the same as the working residuals (Y - mu)/mu_eta for the
+			   Gamma family with log link and the Gaussian family with
+			   identity link; needed for quasipoisson, GitHub issue #15) */
+			residuals[i] = (Y[i] - mu[i])/sqrt(variance[i]);
 		}
 		for (j=0, l=0; j<p; j++) {
 			pivot[j] = j+1;

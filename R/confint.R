@@ -105,7 +105,9 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' interval of these draws of the mean.  For \code{parm = "pred"} a new
 #' observation is drawn from the family given the mean (binomial with the
 #' number of trials given by the \code{weights} argument of
-#' \code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
+#' \code{\link{predict.basglm}}, as a proportion; Poisson; for quasi-Poisson,
+#' negative binomial with variance dispersion * mu / weight if the dispersion
+#' exceeds 1 and Poisson otherwise; Gamma with shape
 #' weight/dispersion; normal with variance dispersion/weight), and the
 #' interval is the HPD set of these draws; for
 #' the binomial and Poisson families this is computed from the estimated
@@ -246,6 +248,17 @@ confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
     "binomial" = matrix(rbinom(nsim * npred, size = round(w), prob = mu),
                         nrow = nsim) / round(w),
     "poisson" = matrix(rpois(nsim * npred, lambda = mu), nrow = nsim),
+    # counts with mean mu and variance (dispersion / weight) mu: the
+    # negative binomial with that variance (NB1) when the dispersion
+    # exceeds 1, otherwise Poisson (GitHub issue #15)
+    "quasipoisson" = {
+      phi <- matrix(dispersion[models], nrow = nsim, ncol = npred) / w
+      ans <- matrix(rpois(nsim * npred, lambda = mu), nrow = nsim)
+      over <- phi > 1
+      ans[over] <- rnbinom(sum(over), size = mu[over] / (phi[over] - 1),
+                           mu = mu[over])
+      ans
+    },
     "Gamma" = {
       shape <- w / dispersion[models]
       matrix(rgamma(nsim * npred, shape = shape, rate = shape / mu),

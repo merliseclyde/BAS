@@ -351,6 +351,10 @@ double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
                         double phi, int n);
 double gamma_eql_logconst(double *Y, double *wts, int n);
 double gamma_phi_correction(double phi, double *wts, int n);
+double quasipoisson_eql_logconst(double *Y, double *wts, int n);
+double quasipoisson_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                               double phi, int n);
+double quasipoisson_loglik(double *Y, double *mu, double *wts, double devb, int n);
 void gamma_phi_correction_t(double t, double *wts, int n, double *R,
                             double *R1, double *R2);
 

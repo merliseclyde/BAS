@@ -396,6 +396,37 @@ void binomial_initialize(double *Y, double *mu,  double *weights, int n) {
 }
 
 
+/* quasi-Poisson (log link; GitHub issue #15).  The extended
+   quasi-likelihood of Nelder and Pregibon (1987),
+     -sum_i log(2 pi phi V(y_i) / w_i)/2 - D/(2 phi),
+   with V(y) = y + 1/6 in the constant so that it is finite for y = 0 (the
+   constant is the same for every model and cancels in Bayes factors), is
+   the likelihood; it is also the extended quasi-likelihood of the negative
+   binomial model with variance phi mu (NB1). */
+double quasipoisson_eql_logconst(double *Y, double *wts, int n) {
+  int i;
+  double val = 0.0;
+  for (i = 0; i < n; i++) {
+    val -= M_LN_SQRT_2PI + 0.5 * log((Y[i] + 1.0 / 6.0) / wts[i]);
+  }
+  return(val);
+}
+
+double quasipoisson_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                               double phi, int n) {
+  return(quasipoisson_eql_logconst(Y, wts, n) - 0.5 * n * log(phi) -
+         0.5 * devb / phi);
+}
+
+/* at the plug-in dispersion deviance / sum(weights), for the AIC, BIC and
+   test-based priors, as for the Gamma family */
+double quasipoisson_loglik(double *Y, double *mu, double *wts, double devb, int n) {
+  int i;
+  double sumw = 0.0;
+  for (i = 0; i < n; i++) sumw += wts[i];
+  return(quasipoisson_loglik_phi(Y, mu, wts, devb, devb / sumw, n));
+}
+
 /* Gaussian (identity link).  The Gaussian family is fit with the GLM
    code only to check the results for families with an unknown dispersion
    against bas.lm(), for which they are exact (GitHub issue #106). */
@@ -624,6 +655,25 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->mu_eta = log_mu_eta;
 	  glmfamily->linkinv =  log_linkinv;
 	  glmfamily->info_matrix =  poisson_log_info;
+	}
+	else if  (strcmp(glmfamily->family, "quasipoisson") == 0) {
+	  /* the Poisson fit, with an unknown dispersion: the extended
+	     quasi-likelihood is the likelihood (GitHub issue #15) */
+	  glmfamily->dev_resids = poisson_dev_resids;
+	  glmfamily->dispersion = Gaussian_dispersion;
+	  glmfamily->initialize = poisson_initialize;
+	  glmfamily->variance = poisson_variance;
+	  glmfamily->loglik =  quasipoisson_loglik;
+	  if (strcmp(glmfamily->link, "log") != 0) {
+	    warning("no other links implemented yet, using log\n"); // # nocov: bas.glm() checks the link
+	  }
+	  glmfamily->linkfun = log_link;
+	  glmfamily->mu_eta = log_mu_eta;
+	  glmfamily->linkinv =  log_linkinv;
+	  glmfamily->info_matrix =  poisson_log_info;
+	  glmfamily->loglik_phi = quasipoisson_loglik_phi;
+	  glmfamily->eql_logconst = quasipoisson_eql_logconst;
+	  glmfamily->dispersion_method = dispersion_method(family);
 	}
 	else if  (strcmp(glmfamily->family, "Gamma") == 0) {
 	  glmfamily->dev_resids = gamma_dev_resids;
