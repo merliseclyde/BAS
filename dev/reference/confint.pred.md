@@ -63,13 +63,16 @@ HPD interval of these draws of the mean. For `parm = "pred"` a new
 observation is drawn from the family given the mean (binomial with the
 number of trials given by the `weights` argument of
 [`predict.basglm`](http://merliseclyde.github.io/BAS/dev/reference/predict.basglm.md),
-as a proportion; Poisson; Gamma with shape weight/dispersion), and the
-interval is the HPD set of these draws; for the binomial and Poisson
-families this is computed from the estimated probability mass function,
-and because of the discreteness its coverage is at least the nominal
-level (for a single Bernoulli observation it is {0}, {1} or {0, 1}). For
-predictions on the scale of the linear predictor (`type = "link"`) only
-`parm = "mean"` is available.
+as a proportion; Poisson; for quasi-Poisson, negative binomial with
+variance dispersion \* mu / weight if the dispersion exceeds 1 and
+Poisson otherwise; Gamma with shape weight/dispersion; normal with
+variance dispersion/weight), and the interval is the HPD set of these
+draws; for the binomial and Poisson families this is computed from the
+estimated probability mass function, and because of the discreteness its
+coverage is at least the nominal level (for a single Bernoulli
+observation it is {0}, {1} or {0, 1}). For predictions on the scale of
+the linear predictor (`type = "link"`) only `parm = "mean"` is
+available.
 
 ## See also
 

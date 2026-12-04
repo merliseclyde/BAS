@@ -4,6 +4,65 @@
 
 ### Changes
 
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  accepts the [`quasipoisson()`](https://rdrr.io/r/stats/family.html)
+  family (log link) for over-dispersed counts: the Poisson fit with the
+  unknown dispersion integrated out (or estimated by empirical Bayes) as
+  for the Gamma family, with the extended quasi-likelihood of Nelder and
+  Pregibon (1987) as the likelihood, which is also that of the negative
+  binomial model with variance phi mu (NB1). Standard errors of the MLEs
+  use the Pearson estimate of the dispersion, as in
+  [`glm()`](https://rdrr.io/r/stats/glm.html), and
+  `confint(parm = "pred")` draws new counts from the negative binomial
+  distribution with variance dispersion \* mu when the dispersion
+  exceeds 1. GitHub issue
+  [\#15](https://github.com/merliseclyde/BAS/issues/15)
+
+- For the [`Gamma()`](https://rdrr.io/r/stats/family.html) family,
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  now integrates the unknown dispersion out of the marginal likelihoods
+  under the reference prior 1/phi, with the g-prior on the coefficients
+  scaled by the dispersion, rather than plugging in the model-specific
+  estimate deviance / sum(weights) and treating it as known. With the
+  saddlepoint (extended quasi-likelihood) form of the likelihood the
+  result is in closed form in g, (1 + g)^(-p/2) (D + Q/(1 +
+  g))^(-(n-1)/2) for the deviance D and Wald statistic Q at unit
+  dispersion, and the mixtures of g-priors are computed by the same
+  numerical integration as for the other families. The new argument
+  `dispersion = "EB"` uses instead the empirical Bayes (marginal maximum
+  likelihood) estimate of the dispersion for each model. The estimate of
+  the dispersion for each model is returned in the new component
+  `dispersion` and is used by
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  and
+  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md).
+  The AIC, BIC and test-based Bayes factor priors are unchanged. This
+  changes the marginal likelihoods, posterior probabilities and `Q` for
+  Gamma models with the other priors. GitHub issue
+  [\#106](https://github.com/merliseclyde/BAS/issues/106)
+
+- For the [`Gamma()`](https://rdrr.io/r/stats/family.html) family the
+  dispersion is integrated out of the exact likelihood rather than its
+  saddlepoint form, which drops the terms of Stirling’s series for log
+  Gamma(1/phi) beyond the first and understated log Bayes factors by
+  about n (phi_0 - phi_M)/12 (1 to 1.5 for n = 60 and shape 4). The
+  correction is computed by adaptive Gauss-Hermite quadrature, exactly
+  for the g-prior and local EB and to second order in D + Q u for the
+  mixtures of g-priors (errors of about 1e-6 in the log marginal
+  likelihood for n = 60 and 5e-4 for n = 15). It adds 5 to 50 percent to
+  the time of a Gamma fit. The EB estimate of the dispersion uses an
+  O(1) form of the Gamma log-likelihood. GitHub issue
+  [\#106](https://github.com/merliseclyde/BAS/issues/106)
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  accepts the [`gaussian()`](https://rdrr.io/r/stats/family.html) family
+  with the identity link, for which the results above are exact: the
+  marginal likelihoods, posterior probabilities, shrinkage and
+  predictions agree with
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  for the g-prior, hyper-g, hyper-g/n and local EB priors. GitHub issue
+  [\#106](https://github.com/merliseclyde/BAS/issues/106)
+
 - Credible intervals for predictions from
   [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
   on the response scale
