@@ -2,15 +2,19 @@
 
 ## Changes
 
-* New families for `bas.glm()` that say how a nuisance parameter is handled, fully Bayes (`_FB`, integrated out) or
-empirical Bayes (`_EB`, the estimate maximizing the marginal likelihood of each model): `Gamma_EB()`, `Gamma_FB()`,
-`gaussian_EB()`, `gaussian_FB()`, `quasipoisson_EB()` and `quasipoisson_FB()`, where the `stats` families `Gamma()`,
-`gaussian()` and `quasipoisson()` are the fully Bayes versions; and the negative binomial, `negbin_EB()` (also `negbin()`,
-the default) and `negbin_FB()`, with `variance = "NB2"` (or `"mu + mu^2/theta"`), the model of `MASS::glm.nb()` and the
-default, or `variance = "NB1"` (or `"phi * mu"`), approximated by quasi-Poisson. For NB2 the EB estimate of theta
-maximizes the marginal likelihood of each model (the MLE for AIC and BIC), and the FB version integrates over theta with
-a half-Cauchy(0, 1) prior on 1/theta; `MASS::negative.binomial(theta)` fixes theta. The theta of each model is returned
-in the new component `theta` and used by `predict()` and `confint()`. GitHub issues #15 and #106
+* New families for `bas.glm()` to account for overdispersion in GLMs.   
+Fully Bayes (`_FB`), integrates out the dispersion parameters or empirical Bayes (`_EB`) plugs
+in the estimate maximizing the marginal likelihood of each model).  Families are: `Gamma_EB()`, `Gamma_FB()`,
+`gaussian_EB()`, `gaussian_FB()`, `quasipoisson_EB()` and `quasipoisson_FB()`, 
+ the `stats` families `Gamma()`,
+`gaussian()` and `quasipoisson()` are the fully Bayes versions (faster as a default); 
+and the negative binomial, `negbin_EB()` (also `negbin()`,
+the default) and `negbin_FB()`, with `variance = "mu + mu^2/theta"` or `"NB2"`), 
+the default of `MASS::glm.nb()`  or `variance = "phi * mu"` (or `"NB1"`), 
+approximated by quasi-Poisson. For NB2 the EB estimate of theta
+maximizes the marginal likelihood of each model (the MLE for AIC and BIC), 
+and the FB version integrates over theta with
+a half-Cauchy(0, 1) prior on 1/theta.  Addresses GitHub issues #15 and #106
 
 * `bas.glm()` with `method = "BAS"` returned posterior probabilities of zero when constraints (`force.heredity = TRUE`)
 left fewer models than requested: the probabilities were computed in vectors that had been replaced when the output was
