@@ -29,6 +29,6 @@ test_that("family links", {
                          data    = wafer))
   expect_error(bas.glm(formula = resist ~ ., include.always = ~ .,
                          betaprior = bic.prior() ,
-                         family  = gaussian(link = "identity"),
+                         family  = gaussian(link = "log"),
                          data    = wafer))
 })

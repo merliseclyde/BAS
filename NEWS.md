@@ -2,6 +2,21 @@
 
 ## Changes
 
+* For the `Gamma()` family, `bas.glm()` now integrates the unknown dispersion out of the marginal likelihoods under the
+reference prior 1/phi, with the g-prior on the coefficients scaled by the dispersion, rather than plugging in the
+model-specific estimate deviance / sum(weights) and treating it as known. With the saddlepoint (extended
+quasi-likelihood) form of the likelihood the result is in closed form in g, (1 + g)^(-p/2) (D + Q/(1 + g))^(-(n-1)/2)
+for the deviance D and Wald statistic Q at unit dispersion, and the mixtures of g-priors are computed by the same
+numerical integration as for the other families. The new argument `dispersion = "EB"` uses instead the empirical Bayes
+(marginal maximum likelihood) estimate of the dispersion for each model. The estimate of the dispersion for each model
+is returned in the new component `dispersion` and is used by `predict()` and `confint()`. The AIC, BIC and test-based
+Bayes factor priors are unchanged. This changes the marginal likelihoods, posterior probabilities and `Q` for Gamma
+models with the other priors. GitHub issue #106
+
+* `bas.glm()` accepts the `gaussian()` family with the identity link, for which the results above are exact: the
+marginal likelihoods, posterior probabilities, shrinkage and predictions agree with `bas.lm()` for the g-prior,
+hyper-g, hyper-g/n and local EB priors. GitHub issue #106
+
 * Credible intervals for predictions from `bas.glm()` on the response scale (`confint()` for `predict(...,
 type = "response", se.fit = TRUE)`) are now obtained by simulation for all estimators, as an approximation to what a
 full MCMC analysis would give: a model is drawn with its posterior probability (the selected model for HPM, MPM and

@@ -153,29 +153,48 @@ double gamma_loglik(double *Y, double*mu, double *wts, double devb, int n) {
 }
 
 /* Expected (Fisher) information for the linear predictor for the Gamma
-   family with log link (GitHub issue #113):
-     weights * mu.eta(eta)^2 / (variance(mu) * disp) = weights / disp,
-   as mu.eta(eta) = mu and variance(mu) = mu^2.  The dispersion is
-   deviance / sum(weights), as in gamma_loglik and the aic function of R's
-   Gamma() family.  Previously the Poisson information weights * mu was
-   used. */
+   family with log link at unit dispersion,
+     weights * mu.eta(eta)^2 / variance(mu) = weights,
+   as mu.eta(eta) = mu and variance(mu) = mu^2.  The dispersion phi is
+   integrated out (or estimated) when the marginal likelihood is computed
+   (GitHub issue #106), so the information, the Wald statistic Q and the
+   g-prior are all at unit dispersion, with the g-prior covariance
+   g phi I^(-1).  Previously (GitHub issue #113) the information was divided
+   by the plug-in estimate deviance / sum(weights) and the dispersion was
+   then treated as known. */
 void gamma_log_info(double *y, double *mu, double *weights, double *var, int n) {
   int i;
-  double dev = 0.0, sumw = 0.0, disp;
 
   for (i = 0; i < n; i++) {
-    dev += 2.0 * weights[i] * (y[i] - mu[i]) / mu[i];
-    if (y[i] > 0) {
-      dev += -2.0 * weights[i] * log(y[i] / mu[i]);
-    }
-    sumw += weights[i];
-  }
-  disp = dev / sumw;
-  for (i = 0; i < n; i++) {
-    var[i] = weights[i] / disp;
+    var[i] = weights[i];
   }
 }
 
+/* Gamma log-likelihood at dispersion phi, with shape w / phi and mean mu
+   (prior weights w as in a(phi) = phi / w), for the empirical Bayes
+   estimate of phi (GitHub issue #106) */
+double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                        double phi, int n) {
+  int i;
+  double ll = 0.0, shape;
+
+  for (i = 0; i < n; i++) {
+    shape = wts[i] / phi;
+    ll += dgamma(Y[i], shape, mu[i] / shape, 1);
+  }
+  return(ll);
+}
+
+/* sum_i -0.5 log(2 pi V(y_i) / w_i), V(y) = y^2 */
+double gamma_eql_logconst(double *Y, double *wts, int n) {
+  int i;
+  double val = 0.0;
+
+  for (i = 0; i < n; i++) {
+    val -= M_LN_SQRT_2PI + log(Y[i]) - 0.5 * log(wts[i]);
+  }
+  return(val);
+}
 
 void gamma_variance(double *mu, double *var, int n) {
   
@@ -326,7 +345,66 @@ void binomial_initialize(double *Y, double *mu,  double *weights, int n) {
 }
 
 
-/* Gaussian */
+/* Gaussian (identity link).  The Gaussian family is fit with the GLM
+   code only to check the results for families with an unknown dispersion
+   against bas.lm(), for which they are exact (GitHub issue #106). */
+
+void gaussian_variance(double *mu, double *var, int n) {
+  int i;
+  for (i = 0; i < n; i++) var[i] = 1.0;
+}
+
+void identity_link(double *rmu, double *rans, int n) {
+  int i;
+  for (i = 0; i < n; i++) rans[i] = rmu[i];
+}
+
+void identity_mu_eta(double *reta, double *rans, int n) {
+  int i;
+  for (i = 0; i < n; i++) rans[i] = 1.0;
+}
+
+void gaussian_dev_resids(double *ry, double *rmu, double *rwt, double *rans, int n) {
+  int i;
+  for (i = 0; i < n; i++) rans[i] = rwt[i] * (ry[i] - rmu[i]) * (ry[i] - rmu[i]);
+}
+
+void gaussian_initialize(double *Y, double *mu, double *weights, int n) {
+  int i;
+  for (i = 0; i < n; i++) mu[i] = Y[i];
+}
+
+void gaussian_info(double *y, double *mu, double *weights, double *var, int n) {
+  int i;
+  for (i = 0; i < n; i++) var[i] = weights[i];
+}
+
+double gaussian_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                           double phi, int n) {
+  int i;
+  double ll = 0.0;
+  for (i = 0; i < n; i++) ll += dnorm(Y[i], mu[i], sqrt(phi / wts[i]), 1);
+  return(ll);
+}
+
+/* log-likelihood at the plug-in dispersion deviance / sum(weights), as for
+   the Gamma family; used by the AIC, BIC and test-based Bayes factor
+   priors */
+double gaussian_loglik(double *Y, double *mu, double *wts, double devb, int n) {
+  int i;
+  double sumw = 0.0;
+  for (i = 0; i < n; i++) sumw += wts[i];
+  return(gaussian_loglik_phi(Y, mu, wts, devb, devb / sumw, n));
+}
+
+/* sum_i -0.5 log(2 pi / w_i): the saddlepoint form is exact */
+double gaussian_eql_logconst(double *Y, double *wts, int n) {
+  int i;
+  double val = 0.0;
+  for (i = 0; i < n; i++) val -= M_LN_SQRT_2PI - 0.5 * log(wts[i]);
+  return(val);
+}
+
 
 double Gaussian_dispersion(double *resid,  double *weights, int n, int rank) {
   double dispersion = 0.0;
@@ -437,6 +515,17 @@ void  Lapack_chol2inv(double *A, int sz, double *ans)
 
 
 
+/* How to handle an unknown dispersion: the "bas.dispersion" component of
+   the family object, set by bas.glm() from its 'dispersion' argument, is
+   "integrate" (the default) or "EB" (GitHub issue #106) */
+static int dispersion_method(SEXP family) {
+  SEXP method = getListElement(family, "bas.dispersion");
+
+  if (method == R_NilValue || !isString(method)) return 1;
+  if (strcmp(CHAR(STRING_ELT(method, 0)), "EB") == 0) return 2;
+  return 1;
+}
+
 struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 
   glmstptr *glmfamily;
@@ -449,6 +538,10 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 
 	glmfamily->link = CHAR(STRING_ELT(getListElement(family, "link"),0));
 	//	Rprintf("link %s\n", glmfamily->link);
+
+	glmfamily->dispersion_method = 0;
+	glmfamily->loglik_phi = NULL;
+	glmfamily->eql_logconst = NULL;
 
 	if  (strcmp(glmfamily->family, "binomial") == 0) {
 		glmfamily->dev_resids = binomial_dev_resids;
@@ -492,6 +585,26 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->mu_eta = log_mu_eta;
 	  glmfamily->linkinv =  log_linkinv;
 	  glmfamily->info_matrix =  gamma_log_info;
+	  glmfamily->loglik_phi = gamma_loglik_phi;
+	  glmfamily->eql_logconst = gamma_eql_logconst;
+	  glmfamily->dispersion_method = dispersion_method(family);
+	}
+	else if  (strcmp(glmfamily->family, "gaussian") == 0) {
+	  glmfamily->dev_resids = gaussian_dev_resids;
+	  glmfamily->dispersion = Gaussian_dispersion;
+	  glmfamily->initialize = gaussian_initialize;
+	  glmfamily->variance = gaussian_variance;
+	  glmfamily->loglik =  gaussian_loglik;
+	  if (strcmp(glmfamily->link, "identity") != 0) {
+	    warning("no other links implemented yet, using identity\n"); // # nocov: bas.glm() checks the link
+	  }
+	  glmfamily->linkfun = identity_link;
+	  glmfamily->mu_eta = identity_mu_eta;
+	  glmfamily->linkinv =  identity_link;
+	  glmfamily->info_matrix =  gaussian_info;
+	  glmfamily->loglik_phi = gaussian_loglik_phi;
+	  glmfamily->eql_logconst = gaussian_eql_logconst;
+	  glmfamily->dispersion_method = dispersion_method(family);
 	}
 
 	else {

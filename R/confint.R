@@ -106,7 +106,8 @@ confint.coef.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
 #' observation is drawn from the family given the mean (binomial with the
 #' number of trials given by the \code{weights} argument of
 #' \code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
-#' weight/dispersion), and the interval is the HPD set of these draws; for
+#' weight/dispersion; normal with variance dispersion/weight), and the
+#' interval is the HPD set of these draws; for
 #' the binomial and Poisson families this is computed from the estimated
 #' probability mass function, and because of the discreteness its coverage
 #' is at least the nominal level (for a single Bernoulli observation it is
@@ -250,12 +251,14 @@ confint.pred.bas <- function(object, parm, level = 0.95, nsim = 10000, ...) {
       matrix(rgamma(nsim * npred, shape = shape, rate = shape / mu),
              nrow = nsim)
     },
+    "gaussian" = mu + matrix(rnorm(nsim * npred), nrow = nsim) *
+      sqrt(dispersion[models] / w),
     # nocov start: bas.glm() implements only these families
     stop(paste("prediction intervals are not available for family",
                family$family))
     # nocov end
   )
-  if (family$family == "Gamma") {
+  if (family$family %in% c("Gamma", "gaussian")) {
     return(.HPDinterval(y, prob = level))
   }
   .HPDdiscrete(y, prob = level)

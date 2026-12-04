@@ -1,0 +1,278 @@
+// Copyright (c) 2024 Merlise Clyde and contributors to BAS. All rights reserved.
+// This work is licensed under a GNU GENERAL PUBLIC LICENSE Version 3.0
+// License text is available at https://www.gnu.org/licenses/gpl-3.0.html
+// SPDX-License-Identifier: GPL-3.0
+//
+#include "bas.h"
+
+/* Marginal likelihoods for GLMs with an unknown dispersion phi (Gaussian and
+   Gamma families), GitHub issue #106.
+
+   With the information I, the Wald statistic Q and the deviance D at unit
+   dispersion, the g-prior beta | g, phi ~ N(0, g phi I^(-1)) and the
+   reference prior p(alpha, phi) = 1/phi, the integrated Laplace
+   approximation with the saddlepoint (extended quasi-likelihood) form of the
+   likelihood, exact for the Gaussian family, gives after integrating phi
+
+     p(Y | M, g) = K(Y) I_alpha^(-1/2) (1 + g)^(-p/2) (D + Q/(1 + g))^(-(n-1)/2),
+
+     K(Y) = C(Y) sqrt(2 pi) Gamma((n-1)/2) 2^((n-1)/2),
+
+   where C(Y) = prod (2 pi V(y_i) / w_i)^(-1/2) does not depend on the model,
+   and phi | Y, M, g ~ IG((n-1)/2, (D + Q/(1+g))/2).  For the normal linear
+   model D + Q is the total sum of squares and this is the marginal
+   likelihood of Liang et al. (2008).  In terms of u = 1/(1 + g),
+
+     p(Y | M, u) propto u^(p/2) (D + Q)^(-(n-1)/2) (kappa + (1 - kappa) u)^(-(n-1)/2),
+
+   kappa = D / (D + Q), so that for the mixtures of g-priors that are tCCH
+   distributions on u (all except g.prior and EB.local, which are closed
+   form) the marginal likelihood is a tCCH integral with a second factor
+   (log_tcch2_integral()).  See the derivations for issues #15 and #106. */
+
+
+/* the prior on u = 1/(1 + g) as tCCH(A, B, R, S, V, Theta), with density
+   proportional to
+     u^(A - 1) (1 - V u)^(B - 1) (Theta + (1 - Theta) V u)^(-R) exp(-S u)
+   on (0, 1/V); *normalize is 0 for the improper Jeffreys prior.  Returns 0
+   if the prior is not of this form. */
+static int prior_tcch(betapriorptr *bp, double p, double *A, double *B,
+                      double *R, double *S, double *V, double *Theta,
+                      int *normalize)
+{
+  SEXP hyper = bp->hyperparams;
+  const char *fam = bp->priorfamily;
+  double n;
+
+  *R = 0.0; *S = 0.0; *V = 1.0; *Theta = 1.0; *normalize = 1;
+
+  if (strcmp(fam, "CCH") == 0 || strcmp(fam, "Jeffreys") == 0) {
+    *A = REAL(getListElement(hyper, "alpha"))[0] / 2.0;
+    *B = REAL(getListElement(hyper, "beta"))[0] / 2.0;
+    *S = REAL(getListElement(hyper, "s"))[0] / 2.0;
+    if (strcmp(fam, "Jeffreys") == 0) *normalize = 0;
+  } else if (strcmp(fam, "tCCH") == 0 || strcmp(fam, "hyper-g/n") == 0) {
+    *A = REAL(getListElement(hyper, "alpha"))[0] / 2.0;
+    *B = REAL(getListElement(hyper, "beta"))[0] / 2.0;
+    *S = REAL(getListElement(hyper, "s"))[0] / 2.0;
+    *R = REAL(getListElement(hyper, "r"))[0];
+    *V = REAL(getListElement(hyper, "v"))[0];
+    *Theta = REAL(getListElement(hyper, "theta"))[0];
+  } else if (strcmp(fam, "intrinsic") == 0) {
+    n = REAL(getListElement(hyper, "n"))[0];
+    *A = REAL(getListElement(hyper, "alpha"))[0] / 2.0;
+    *B = REAL(getListElement(hyper, "beta"))[0] / 2.0;
+    *S = REAL(getListElement(hyper, "s"))[0] / 2.0;
+    *R = REAL(getListElement(hyper, "r"))[0];
+    *V = (n + p + 1.0) / (p + 1.0);
+    *Theta = (n + p + 1.0) / n;
+  } else if (strcmp(fam, "betaprime") == 0) {
+    n = REAL(getListElement(hyper, "n"))[0];
+    *A = REAL(getListElement(hyper, "alpha"))[0] / 2.0;
+    *B = (n - p - 1.5) / 2.0;
+  } else if (strcmp(fam, "robust") == 0) {
+    /* u ~ u^(-1/2) on (0, (p + 1)/(n + 1)), as in robust_glm_logmarg() */
+    n = REAL(getListElement(hyper, "n"))[0];
+    *A = 0.5;
+    *B = 1.0;
+    *V = (n + 1.0) / (p + 1.0);
+  } else if (strcmp(fam, "TG") == 0) {
+    /* u ~ u^(a/2 - 1) on (0, 1), as in TG_glm_logmarg() */
+    *A = REAL(getListElement(hyper, "alpha"))[0] / 2.0;
+    *B = 1.0;
+  } else {
+    /* not reached: the other priors (g.prior, EB-local, IC, testBF) are
+       handled before this is called */
+    return 0; // # nocov
+  }
+  return 1;
+}
+
+/* log int u^(p/2) (kappa + (1 - kappa) u)^(-(n-1)/2) pi(u) du and, if
+   Eu is not NULL, E(u | Y, M) */
+static double log_mix(double A, double B, double R, double S, double V,
+                      double Theta, int normalize, double p, double n,
+                      double kappa, double *Eu)
+{
+  double r2 = 0.5 * (n - 1.0), lnum;
+
+  lnum = log_tcch2_integral(A + 0.5 * p, B, R, S, V, Theta, r2, kappa);
+  if (Eu != NULL) {
+    *Eu = exp(log_tcch2_integral(A + 0.5 * p + 1.0, B, R, S, V, Theta, r2, kappa)
+              - lnum);
+  }
+  if (normalize) lnum -= log_tcch_integral(A, B, R, S, V, Theta);
+  return lnum;
+}
+
+/* Marginal likelihood with phi integrated out.  Sets *shrinkage to
+   E(g/(1 + g) | Y, M) and *disp to E(D + Q u | Y, M)/(n - 1), the scale of
+   the posterior of phi that is used, with n - 1 degrees of freedom, for the
+   Student t posterior of the coefficients and predictions; it is the
+   estimate SSY (1 - shrinkage R2)/(n - 1) of bas.lm() for the Gaussian
+   family.  The posterior mean of phi is (n - 1)/(n - 3) times this. */
+static double dispersion_integrate(betapriorptr *bp, double logC, int pmodel,
+                                   double n, double D, double Q,
+                                   double logdet_Iintercept,
+                                   double *shrinkage, double *disp)
+{
+  double p = (double) pmodel, A, B, R, S, V, Theta, kappa, g, Eu = 1.0, F;
+  double lK, lpY;
+  int normalize;
+
+  /* a perfect fit (D = 0) is not possible for continuous data, but guard
+     against log(0) and kappa = 0, for which the integral diverges */
+  D = fmax2(D, DBL_EPSILON * fmax2(D + Q, 1.0));
+  lK = logC + M_LN_SQRT_2PI + lgammafn(0.5 * (n - 1.0)) + 0.5 * (n - 1.0) * M_LN2
+       - 0.5 * logdet_Iintercept;
+
+  if (pmodel < 1) {
+    lpY = lK - 0.5 * (n - 1.0) * log(D);
+  } else if (strcmp(bp->priorfamily, "g.prior") == 0 ||
+             strcmp(bp->priorfamily, "EB-local") == 0) {
+    if (strcmp(bp->priorfamily, "g.prior") == 0) {
+      g = REAL(getListElement(bp->hyperparams, "g"))[0];
+    } else {
+      /* maximizes (1 + g)^(-p/2) (D + Q/(1 + g))^(-(n-1)/2):
+         g = max(F - 1, 0) with F = (Q/p) / (D/(n - 1 - p)), the local EB
+         estimate of Liang et al. (2008), and g = 0 if p >= n - 1 */
+      F = (n - 1.0 - p > 0.0) ? (Q / p) / (D / (n - 1.0 - p)) : 0.0;
+      g = fmax2(F - 1.0, 0.0);
+    }
+    Eu = 1.0 / (1.0 + g);
+    lpY = lK - 0.5 * p * log1p(g) - 0.5 * (n - 1.0) * log(D + Q * Eu);
+  } else if (prior_tcch(bp, p, &A, &B, &R, &S, &V, &Theta, &normalize)) {
+    /* the beta-prime prior is improper for p >= n - 1.5 */
+    if (!(B > 0.0)) {
+      *disp = NA_REAL;
+      return R_NegInf;
+    }
+    kappa = D / (D + Q);
+    lpY = lK - 0.5 * (n - 1.0) * log(D + Q) +
+          log_mix(A, B, R, S, V, Theta, normalize, p, n, kappa, &Eu);
+  } else {
+    error("prior %s is not available for the %s family", // # nocov
+          bp->priorfamily, bp->samplingmodel);          // # nocov
+  }
+  /* the null model: the same value as for a known dispersion */
+  *shrinkage = (pmodel >= 1) ? 1.0 - Eu : bp->shrinkage_fun(bp->hyperparams, 0, 0.0, 0);
+  *disp = (D + Q * Eu) / (n - 1.0);
+  return lpY;
+}
+
+
+/* Empirical Bayes: phi maximizes the marginal likelihood p(Y | M, phi),
+   with g integrated out, which is the marginal likelihood for a known
+   dispersion phi (the prior's own logmarglik_fun) with the Wald statistic
+   Q/phi, the information I/phi and the log-likelihood at phi. */
+typedef struct eb_info {
+  betapriorptr *bp;
+  glmstptr *fam;
+  double *Y, *mu, *w, D, Q, logdet_Iintercept;
+  int n, pmodel;
+} eb_info;
+
+/* Brent's (1973) minimizer on [ax, bx] (golden section with parabolic
+   interpolation); Brent_fmin() in R is not part of the API */
+static double fmin_brent(double ax, double bx, double (*f)(double, void *),
+                         void *info, double tol)
+{
+  const double c = (3.0 - sqrt(5.0)) * 0.5, eps = sqrt(DBL_EPSILON);
+  double a = ax, b = bx, v, w, x, d = 0.0, e = 0.0, fu, fv, fw, fx, p, q, r,
+         tol1, tol2, u, xm;
+
+  v = w = x = a + c * (b - a);
+  fv = fw = fx = f(x, info);
+  for (int it = 0; it < 200; it++) {
+    xm = 0.5 * (a + b);
+    tol1 = eps * fabs(x) + tol / 3.0;
+    tol2 = 2.0 * tol1;
+    if (fabs(x - xm) <= tol2 - 0.5 * (b - a)) break;
+    p = q = r = 0.0;
+    if (fabs(e) > tol1) {
+      r = (x - w) * (fx - fv);
+      q = (x - v) * (fx - fw);
+      p = (x - v) * q - (x - w) * r;
+      q = 2.0 * (q - r);
+      if (q > 0.0) p = -p; else q = -q;
+      r = e;
+      e = d;
+    }
+    if (fabs(p) >= fabs(0.5 * q * r) || p <= q * (a - x) || p >= q * (b - x)) {
+      e = (x < xm) ? b - x : a - x;   /* golden section step */
+      d = c * e;
+    } else {
+      d = p / q;                      /* parabolic step */
+      u = x + d;
+      if (u - a < tol2 || b - u < tol2) d = (x < xm) ? tol1 : -tol1;
+    }
+    u = (fabs(d) >= tol1) ? x + d : ((d > 0.0) ? x + tol1 : x - tol1);
+    fu = f(u, info);
+    if (fu <= fx) {
+      if (u < x) b = x; else a = x;
+      v = w; fv = fw; w = x; fw = fx; x = u; fx = fu;
+    } else {
+      if (u < x) a = u; else b = u;
+      if (fu <= fw || w == x) {
+        v = w; fv = fw; w = u; fw = fu;
+      } else if (fu <= fv || v == x || v == w) {
+        v = u; fv = fu;
+      }
+    }
+  }
+  return x;
+}
+
+static double eb_negloglik(double logphi, void *ex)
+{
+  eb_info *e = (eb_info *) ex;
+  double phi = exp(logphi), val;
+
+  val = e->bp->logmarglik_fun(e->bp->hyperparams, e->pmodel, e->Q / phi,
+                              e->fam->loglik_phi(e->Y, e->mu, e->w, e->D, phi, e->n),
+                              e->logdet_Iintercept - logphi, 0);
+  return R_FINITE(val) ? -val : DBL_MAX;
+}
+
+static double dispersion_EB(betapriorptr *bp, glmstptr *fam, double *Y,
+                            double *mu, double *w, int n, int pmodel, double D,
+                            double Q, double logdet_Iintercept,
+                            double *shrinkage, double *disp)
+{
+  eb_info e = {bp, fam, Y, mu, w, D, Q, logdet_Iintercept, n, pmodel};
+  double lo, hi, logphi, Dpos = fmax2(D, DBL_EPSILON * fmax2(D + Q, 1.0));
+
+  /* the estimate is near D/n to (D + Q)/(n - 1 - p); search a wider
+     interval on the log scale */
+  lo = log(Dpos / (double) n) - 3.0;
+  hi = log((Dpos + Q) / fmax2((double) (n - 1 - pmodel), 1.0)) + 3.0;
+  logphi = fmin_brent(lo, hi, eb_negloglik, &e, 1e-8);
+  *disp = exp(logphi);
+  *shrinkage = bp->shrinkage_fun(bp->hyperparams, pmodel, Q / *disp, 0);
+  return -eb_negloglik(logphi, &e);
+}
+
+
+/* Log marginal likelihood for a family with an unknown dispersion, or NaN
+   (in which case the caller uses the known-dispersion code) for the
+   priors that do not integrate over phi: AIC, BIC and the test-based Bayes
+   factors use the log-likelihood at the plug-in dispersion, as before. */
+double dispersion_glm_logmarg(betapriorptr *bp, glmstptr *fam, double *Y,
+                              double *mu, double *w, int n, int pmodel,
+                              double D, double Q, double logdet_Iintercept,
+                              double *shrinkage, double *disp)
+{
+  *disp = NA_REAL;
+  if (fam->dispersion_method == 0 ||
+      strcmp(bp->priorclass, "IC") == 0 ||
+      strcmp(bp->priorfamily, "testBF.prior") == 0) {
+    return R_NaN;
+  }
+  if (fam->dispersion_method == 2) {
+    return dispersion_EB(bp, fam, Y, mu, w, n, pmodel, D, Q,
+                         logdet_Iintercept, shrinkage, disp);
+  }
+  return dispersion_integrate(bp, fam->eql_logconst(Y, w, n), pmodel,
+                              (double) n, D, Q, logdet_Iintercept,
+                              shrinkage, disp);
+}

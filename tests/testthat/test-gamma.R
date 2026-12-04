@@ -1,17 +1,19 @@
 context("Gamma family in bas.glm")
 
 # GitHub issue #113: for Gamma(link = "log") the information for the linear
-# predictor was the Poisson information weights * mu instead of
-# weights / dispersion, and the log-likelihood used 1/(mu * disp) as the
-# scale of the Gamma distribution instead of mu * disp.  Both enter the
-# marginal likelihoods.  The log marginal likelihoods are checked against
-# a direct computation from glm():
-#   g.prior:      loglik + log(sqrt(2 pi)) - log(sum(I)) / 2
-#                 - p log(1 + g) / 2 - Q / (2 (1 + g))
+# predictor was the Poisson information weights * mu, and the log-likelihood
+# used 1/(mu * disp) as the scale of the Gamma distribution instead of
+# mu * disp.  GitHub issue #106: the dispersion is now integrated out under
+# the reference prior 1/phi, with the information I = weights and the Wald
+# statistic Q at unit dispersion.  The log marginal likelihoods are checked
+# against a direct computation from glm():
+#   g.prior:      sum(-log(2 pi y^2 / w)/2) + log(sqrt(2 pi))
+#                 + lgamma((n-1)/2) + (n-1) log(2)/2 - log(sum(I)) / 2
+#                 - p log(1 + g) / 2 - (n-1) log(D + Q/(1 + g)) / 2
 #   testBF.prior: (-p log(1 + g) + z g / (1 + g)) / 2,  z = 2 (loglik - loglik_null)
-# with I = weights / disp, disp = deviance / sum(weights), loglik from the
-# aic function of Gamma(), and Q the Wald statistic for the slopes with the
-# predictors centered in the information metric.
+# with loglik from the aic function of Gamma() at the plug-in dispersion
+# deviance / sum(weights), and Q the Wald statistic for the slopes with
+# the predictors centered in the information metric.
 
 gamma_manual <- function(object, m, data, wts, g) {
   vars <- object$namesx[object$which[[m]][-1] + 1]
@@ -26,7 +28,8 @@ gamma_manual <- function(object, m, data, wts, g) {
   # the log-likelihood used by the aic function of Gamma()
   expect_equal(loglik,
                -(Gamma()$aic(data$glu, 1, mu, wts, fit$deviance) - 2) / 2)
-  info <- wts / disp
+  info <- wts
+  n <- length(wts)
   X <- model.matrix(fit)
   p <- ncol(X) - 1
   Q <- 0
@@ -35,8 +38,9 @@ gamma_manual <- function(object, m, data, wts, g) {
     Xc <- sweep(X[, -1, drop = FALSE], 2, xbar)
     Q <- sum((Xc %*% coef(fit)[-1])^2 * info)
   }
-  c(gprior = loglik + log(sqrt(2 * pi)) - 0.5 * log(sum(info)) -
-      0.5 * p * log(1 + g) - 0.5 * Q / (1 + g),
+  c(gprior = sum(-0.5 * log(2 * pi * data$glu^2 / wts)) + log(sqrt(2 * pi)) +
+      lgamma((n - 1) / 2) + (n - 1) / 2 * log(2) - 0.5 * log(sum(info)) -
+      0.5 * p * log(1 + g) - (n - 1) / 2 * log(fit$deviance + Q / (1 + g)),
     loglik = loglik)
 }
 

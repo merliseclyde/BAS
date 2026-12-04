@@ -34,7 +34,8 @@ bas.glm(
   GROW = TRUE,
   expand = 1.25,
   n.models.init = 2500,
-  bigmem = FALSE
+  bigmem = FALSE,
+  dispersion = c("integrate", "EB")
 )
 }
 \arguments{
@@ -43,8 +44,12 @@ predictors, Y ~ X.  All code assumes that an intercept will be included in
 each model.}
 
 \item{family}{a description of the error distribution and link function for
-exponential family; currently only `binomial()` with the logistic link and
-`poisson()` and `Gamma()`with the log link are available.}
+exponential family; currently only `binomial()` with the logistic link,
+`poisson()` and `Gamma()` with the log link, and `gaussian()` with the
+identity link are available.  For the `Gamma()` and `gaussian()` families
+the dispersion is unknown; see the `dispersion` argument.  The
+`gaussian()` family gives the same marginal likelihoods as
+\code{\link{bas.lm}} with the corresponding priors.}
 
 \item{data}{data frame}
 
@@ -215,6 +220,27 @@ default is `n.models = 2500`.}
 \item{bigmem}{Logical variable to indicate that there is access to
 large amounts of memory (physical or virtual) for enumeration
 with large model spaces, e.g. > 2^25.}
+
+\item{dispersion}{how the unknown dispersion \eqn{\phi} of the `Gamma()`
+and `gaussian()` families is handled (ignored for the other families).
+With `"integrate"` (the default) \eqn{\phi} is integrated out under the
+reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
+\eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
+\eqn{I} at unit dispersion.  With the saddlepoint (extended
+quasi-likelihood) form of the likelihood, which is exact for the
+Gaussian family, this gives the marginal likelihood
+\deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
+  (D + Q/(1 + g))^{-(n-1)/2},}
+where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
+dispersion; for the Gaussian family this is the marginal likelihood of
+Liang et al. (2008) used by \code{\link{bas.lm}}.  With `"EB"`
+\eqn{\phi} is the empirical Bayes (marginal maximum likelihood)
+estimate for each model, maximizing the marginal likelihood with g
+integrated out and the exact log-likelihood at \eqn{\phi}.  The AIC,
+BIC and test-based Bayes factor priors use the log-likelihood at the
+plug-in estimate \eqn{D/\sum w} of the dispersion with either
+choice.  Previously the dispersion of the `Gamma()` family was always
+the plug-in estimate (GitHub issue #106).}
 }
 \value{
 \code{bas.glm} returns an object of class \code{basglm}
@@ -238,6 +264,15 @@ estimate of each (nonzero) coefficient for each model.}
 lists with one list per model giving the GLM standard error of each
 coefficient for each model} 
 \item{deviance}{the GLM deviance for each model}
+\item{dispersion}{for the `Gamma()` and `gaussian()` families, the
+estimate of the dispersion for each model: with
+`dispersion = "integrate"`, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
+its posterior distribution, with \eqn{u = 1/(1 + g)}, which is used with
+\eqn{n - 1} degrees of freedom for predictions (for the Gaussian family
+this is the estimate used by \code{\link{bas.lm}}; the posterior mean is
+\eqn{(n - 1)/(n - 3)} times this); with `dispersion = "EB"`, the
+empirical Bayes estimate; \code{NA} for the AIC, BIC and test-based
+priors.  \code{NULL} for the binomial and Poisson families.}
 \item{modelprior}{the prior distribution on models that created the BMA 
 object} 
 \item{Q}{the Q statistic for each model used in the marginal

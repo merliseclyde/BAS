@@ -46,6 +46,8 @@
 typedef struct tcch_params
 {
   double a, b, r, c, theta;  /* c = s / v */
+  double r2, theta2, c2;     /* second factor (theta2 + c2 x)^(-r2), see
+                                log_tcch2_integral() */
   double tmode, scale, fmax;
 } tcch_params;
 
@@ -56,6 +58,7 @@ static double tcch_logf(double t, tcch_params *par)
   double val = par->a * logx + par->b * log1mx - par->c * x;
 
   if (par->r != 0.0) val -= par->r * log(par->theta + (1.0 - par->theta) * x);
+  if (par->r2 != 0.0) val -= par->r2 * log(par->theta2 + par->c2 * x);
   return val;
 }
 
@@ -73,6 +76,12 @@ static void tcch_derivs(double t, tcch_params *par, double *d1, double *d2)
     D = par->theta + (1.0 - par->theta) * x;
     *d1 -= k * q / D;
     *d2 -= k * (dq * D - (1.0 - par->theta) * q * q) / (D * D);
+  }
+  if (par->r2 != 0.0) {
+    k = par->r2 * par->c2;
+    D = par->theta2 + par->c2 * x;
+    *d1 -= k * q / D;
+    *d2 -= k * (dq * D - par->c2 * q * q) / (D * D);
   }
 }
 
@@ -102,7 +111,8 @@ static double tcch_mode(tcch_params *par, double *curv)
   for (i = 0; i < 100; i++) {
     tcch_derivs(t, par, &d1, &d2);
     if (d1 > 0.0) lo = t; else hi = t;
-    if (fabs(d1) < 1e-10 * (par->a + par->b + par->c + fabs(par->r))) break;
+    if (fabs(d1) < 1e-10 * (par->a + par->b + fabs(par->c) + fabs(par->r) +
+                            fabs(par->r2))) break;
     tnew = (d2 < 0.0) ? t - d1 / d2 : R_NaN;
     if (!R_FINITE(tnew) || tnew <= lo || tnew >= hi) {
       /* bisect, or expand the bracket if it is not yet finite */
@@ -150,7 +160,8 @@ static double log_beta_exp_series(double A, double B, double c)
 }
 
 static double log_tcch_compute(double a, double b, double r, double s,
-                               double v, double theta)
+                               double v, double theta, double r2,
+                               double theta2)
 {
   double bound = 0.0, epsabs = 1e-8, epsrel = 1e-6, lower, upper, abserr, curv;
   double work[4 * 100];
@@ -159,10 +170,11 @@ static double log_tcch_compute(double a, double b, double r, double s,
   tcch_params par;
 
   if (!(a > 0.0) || !(b > 0.0) || !(theta > 0.0) || !(v > 0.0) ||
-      !R_FINITE(s) || !R_FINITE(r)) {
+      !R_FINITE(s) || !R_FINITE(r) || !(theta2 > 0.0) || !R_FINITE(r2)) {
     return R_NaN;
   }
-  if ((r == 0.0 || theta == 1.0) && fabs(s / v) <= TCCH_SERIES_MAX) {
+  if (theta2 == 1.0) r2 = 0.0;
+  if ((r == 0.0 || theta == 1.0) && r2 == 0.0 && fabs(s / v) <= TCCH_SERIES_MAX) {
     return log_beta_exp_series(a, b, s / v) - a * log(v);
   }
   par.a = a;
@@ -170,6 +182,9 @@ static double log_tcch_compute(double a, double b, double r, double s,
   par.r = r;
   par.c = s / v;
   par.theta = theta;
+  par.r2 = r2;
+  par.theta2 = theta2;
+  par.c2 = (1.0 - theta2) / v;   /* theta2 + (1 - theta2) z with z = x / v */
   par.tmode = tcch_mode(&par, &curv);
   par.fmax = tcch_logf(par.tmode, &par);
 
@@ -192,24 +207,46 @@ static double log_tcch_compute(double a, double b, double r, double s,
    likelihood again for the shrinkage.  Keep the last few values. */
 #define TCCH_CACHE 4
 
-double log_tcch_integral(double a, double b, double r, double s, double v,
-                         double theta)
+static double log_tcch_cached(double a, double b, double r, double s, double v,
+                              double theta, double r2, double theta2)
 {
-  static double key[TCCH_CACHE][6], value[TCCH_CACHE];
+  static double key[TCCH_CACHE][8], value[TCCH_CACHE];
   static int used = 0, next = 0;
-  int i;
+  double k[8] = {a, b, r, s, v, theta, r2, theta2};
+  int i, j;
 
   for (i = 0; i < used; i++) {
-    if (key[i][0] == a && key[i][1] == b && key[i][2] == r &&
-        key[i][3] == s && key[i][4] == v && key[i][5] == theta) {
-      return value[i];
+    for (j = 0; j < 8; j++) {
+      if (key[i][j] != k[j]) break;
     }
+    if (j == 8) return value[i];
   }
   i = next;
-  key[i][0] = a; key[i][1] = b; key[i][2] = r;
-  key[i][3] = s; key[i][4] = v; key[i][5] = theta;
-  value[i] = log_tcch_compute(a, b, r, s, v, theta);
+  for (j = 0; j < 8; j++) key[i][j] = k[j];
+  value[i] = log_tcch_compute(a, b, r, s, v, theta, r2, theta2);
   next = (next + 1) % TCCH_CACHE;
   if (used < TCCH_CACHE) used++;
   return value[i];
+}
+
+double log_tcch_integral(double a, double b, double r, double s, double v,
+                         double theta)
+{
+  return log_tcch_cached(a, b, r, s, v, theta, 0.0, 1.0);
+}
+
+/* The tCCH integral with a second factor,
+
+     int_0^(1/v) z^(a - 1) (1 - v z)^(b - 1) (theta + (1 - theta) v z)^(-r)
+                 (theta2 + (1 - theta2) z)^(-r2) exp(-s z) dz,
+
+   theta2 > 0, which gives the marginal likelihoods for GLMs with an unknown
+   dispersion (Gaussian and Gamma) once the dispersion is integrated out
+   under its reference prior: the likelihood of u = 1/(1 + g) is then
+   proportional to u^(p/2) (kappa + (1 - kappa) u)^(-(n - 1)/2), with
+   kappa = D / (D + Q) (GitHub issue #106). */
+double log_tcch2_integral(double a, double b, double r, double s, double v,
+                          double theta, double r2, double theta2)
+{
+  return log_tcch_cached(a, b, r, s, v, theta, r2, theta2);
 }

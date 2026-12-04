@@ -67,8 +67,10 @@ SEXP gglm_lpy(SEXP RX, SEXP RY, SEXP Rcoef, SEXP Rmu, SEXP Rdeviance, SEXP Rwts,
   int n=xdims[0], p = xdims[1];
   int nProtected = 0;
   
-  SEXP ANS = PROTECT(allocVector(VECSXP, 5)); ++nProtected;
-  SEXP ANS_names = PROTECT(allocVector(STRSXP, 5)); ++nProtected;
+  SEXP ANS = PROTECT(allocVector(VECSXP, 6)); ++nProtected;
+  SEXP ANS_names = PROTECT(allocVector(STRSXP, 6)); ++nProtected;
+  SEXP Rdisp = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
+  double disp = NA_REAL;
   
   //input, read only
   double *X=REAL(RX), *Y=REAL(RY), *coef=REAL(Rcoef), *mu=REAL(Rmu), *devb=REAL(Rdeviance), *weights=REAL(Rwts);
@@ -143,10 +145,20 @@ SEXP gglm_lpy(SEXP RX, SEXP RY, SEXP Rcoef, SEXP Rmu, SEXP Rdeviance, SEXP Rwts,
   }
   
   
-  lpY = betapriorfamily->logmarglik_fun(betapriorfamily->hyperparams, p, Q,
-                                        loglik_mle, logdet_Iintercept, laplace);
-  
-  shrinkage_m = betapriorfamily->shrinkage_fun(betapriorfamily->hyperparams, p, Q, laplace);
+  /* families with an unknown dispersion (GitHub issue #106): integrate it
+     out or estimate it; the dispersion returned is its posterior scale or
+     EB estimate, or NA for the AIC, BIC and test-based priors, which do
+     not integrate over the dispersion (dispersion_glm_logmarg()).  The
+     standard errors of the MLEs use the moment estimate, as in
+     summary.glm() and bas.lm(). */
+  lpY = dispersion_glm_logmarg(betapriorfamily, glmfamily, Y, mu, weights, n,
+                               p, devb[0], Q, logdet_Iintercept,
+                               &shrinkage_m, &disp);
+  if (ISNAN(lpY)) {
+    lpY = betapriorfamily->logmarglik_fun(betapriorfamily->hyperparams, p, Q,
+                                          loglik_mle, logdet_Iintercept, laplace);
+    shrinkage_m = betapriorfamily->shrinkage_fun(betapriorfamily->hyperparams, p, Q, laplace);
+  }
   
   intercept = coef[0];
   for (i = 0; i < p; i++) {
@@ -169,6 +181,10 @@ SEXP gglm_lpy(SEXP RX, SEXP RY, SEXP Rcoef, SEXP Rmu, SEXP Rdeviance, SEXP Rwts,
   
   SET_VECTOR_ELT(ANS, 4, Rintercept);
   SET_STRING_ELT(ANS_names, 4, mkChar("intercept"));
+
+  REAL(Rdisp)[0] = disp;
+  SET_VECTOR_ELT(ANS, 5, Rdisp);
+  SET_STRING_ELT(ANS_names, 5, mkChar("dispersion"));
   
   setAttrib(ANS, R_NamesSymbol, ANS_names);
   

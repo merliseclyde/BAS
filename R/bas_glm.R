@@ -27,8 +27,12 @@
 #' predictors, Y ~ X.  All code assumes that an intercept will be included in
 #' each model.
 #' @param family a description of the error distribution and link function for
-#' exponential family; currently only `binomial()` with the logistic link and
-#' `poisson()` and `Gamma()`with the log link are available.
+#' exponential family; currently only `binomial()` with the logistic link,
+#' `poisson()` and `Gamma()` with the log link, and `gaussian()` with the
+#' identity link are available.  For the `Gamma()` and `gaussian()` families
+#' the dispersion is unknown; see the `dispersion` argument.  The
+#' `gaussian()` family gives the same marginal likelihoods as
+#' \code{\link{bas.lm}} with the corresponding priors.
 #' @param data data frame
 #' @param weights optional vector of weights to be used in the fitting process.
 #' May be missing in which case weights are 1. Weights must be non-negative; observations with zero weight are not
@@ -172,6 +176,26 @@
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25.
+#' @param dispersion how the unknown dispersion \eqn{\phi} of the `Gamma()`
+#' and `gaussian()` families is handled (ignored for the other families).
+#' With `"integrate"` (the default) \eqn{\phi} is integrated out under the
+#' reference prior \eqn{p(\phi) \propto 1/\phi}, with the g-prior
+#' \eqn{\beta | g, \phi \sim N(0, g \phi I^{-1})} for the information
+#' \eqn{I} at unit dispersion.  With the saddlepoint (extended
+#' quasi-likelihood) form of the likelihood, which is exact for the
+#' Gaussian family, this gives the marginal likelihood
+#' \deqn{p(Y | M, g) \propto I_\alpha^{-1/2} (1 + g)^{-p/2}
+#'   (D + Q/(1 + g))^{-(n-1)/2},}
+#' where \eqn{D} is the deviance and \eqn{Q} the Wald statistic at unit
+#' dispersion; for the Gaussian family this is the marginal likelihood of
+#' Liang et al. (2008) used by \code{\link{bas.lm}}.  With `"EB"`
+#' \eqn{\phi} is the empirical Bayes (marginal maximum likelihood)
+#' estimate for each model, maximizing the marginal likelihood with g
+#' integrated out and the exact log-likelihood at \eqn{\phi}.  The AIC,
+#' BIC and test-based Bayes factor priors use the log-likelihood at the
+#' plug-in estimate \eqn{D/\sum w} of the dispersion with either
+#' choice.  Previously the dispersion of the `Gamma()` family was always
+#' the plug-in estimate (GitHub issue #106).
 #'
 #' @return \code{bas.glm} returns an object of class \code{basglm}
 #'
@@ -194,6 +218,15 @@
 #' lists with one list per model giving the GLM standard error of each
 #' coefficient for each model} 
 #' \item{deviance}{the GLM deviance for each model}
+#' \item{dispersion}{for the `Gamma()` and `gaussian()` families, the
+#' estimate of the dispersion for each model: with
+#' `dispersion = "integrate"`, the scale \eqn{E(D + Q u | Y, M)/(n - 1)} of
+#' its posterior distribution, with \eqn{u = 1/(1 + g)}, which is used with
+#' \eqn{n - 1} degrees of freedom for predictions (for the Gaussian family
+#' this is the estimate used by \code{\link{bas.lm}}; the posterior mean is
+#' \eqn{(n - 1)/(n - 3)} times this); with `dispersion = "EB"`, the
+#' empirical Bayes estimate; \code{NA} for the AIC, BIC and test-based
+#' priors.  \code{NULL} for the binomial and Poisson families.}
 #' \item{modelprior}{the prior distribution on models that created the BMA 
 #' object} 
 #' \item{Q}{the Q statistic for each model used in the marginal
@@ -293,7 +326,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = deprecated(), renormalize = FALSE,
                     force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
-                    bigmem = FALSE) {
+                    bigmem = FALSE, dispersion = c("integrate", "EB")) {
   num.updates <- 10
   call <- match.call()
 
@@ -305,7 +338,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     family <- family()
   }
 
-  if (!(family$family %in% c("binomial", "poisson", "Gamma"))) {
+  if (!(family$family %in% c("binomial", "poisson", "Gamma", "gaussian"))) {
     stop(paste("family ", family$family, "not implemented"))
   }
   else {
@@ -323,10 +356,22 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       if (family$link != "log") {
         stop("Only log link is implemented for poisson family currently")
       }
+    }
+    if (family$family == "gaussian") {
+      if (family$link != "identity") {
+        stop("Only identity link is implemented for gaussian family currently")
+      }
+    }
   }
-  }
-  
-  
+  # GitHub issue #106: families with an unknown dispersion.  The dispersion
+  # is integrated out under the reference prior 1/phi ("integrate", the
+  # default) or estimated by empirical Bayes (marginal maximum likelihood,
+  # "EB").  The choice is passed to the C code in the family object, as
+  # 'bas.dispersion' ('dispersion' is used by R's own family objects).
+  dispersion <- match.arg(dispersion)
+  has.dispersion <- family$family %in% c("Gamma", "gaussian")
+  family$bas.dispersion <- if (has.dispersion) dispersion else NULL
+
   if (missing(data)) {
     data <- environment(formula)
   }
@@ -619,6 +664,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # call this to coerce response as needed for glm
  
   y = Y
+  etastart <- mustart <- start <- NULL  # used by gaussian()$initialize
   eval(family$initialize)
   storage.mode(y) <- "double"
   # response and prior weights for all observations, coerced in the same
@@ -631,6 +677,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       y <- Yorg
       weights <- weights.org
       nobs <- length(weights)
+      etastart <- mustart <- start <- NULL  # used by gaussian()$initialize
       eval(family$initialize)
       storage.mode(y) <- "double"
       list(y = y, weights = weights)
@@ -751,6 +798,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   result$include.always <- keep
 
 
+  # the C code returns the dispersion in the R2 component (GitHub issue
+  # #106): the posterior mean of the dispersion for each model, its EB
+  # estimate, or, for AIC, BIC and the test-based Bayes factors, the moment
+  # estimate; NULL for the binomial and Poisson families
+  result$dispersion <- if (has.dispersion) result$R2 else NULL
+
   df <- rep(nobs - 1, result$n.models)
 
   if (betaprior$class == "IC") df <- df - result$size + 1
@@ -785,6 +838,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     result$freq = result$freq[drop.models]
     result$shrinkage = result$shrinkage[drop.models]
     result$R2 = result$R2[drop.models]
+    if (!is.null(result$dispersion)) result$dispersion = result$dispersion[drop.models]
     result$logmarg = result$logmarg[drop.models]
     result$df = result$df[drop.models]
     result$size = result$size[drop.models]
@@ -840,6 +894,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     object$size <- object$size[-drop]
     object$Q <- object$Q[-drop]
     object$R2 <- object$R2[-drop]
+    if (!is.null(object$dispersion)) object$dispersion <- object$dispersion[-drop]
     object$mle <- object$mle[-drop]
     object$mle.se <- object$mle.se[-drop]
     object$shrinkage <- object$shrinkage[-drop]
@@ -866,6 +921,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   coerced <- local({
     y <- Y
     nobs <- length(weights)
+    etastart <- mustart <- start <- NULL  # used by gaussian()$initialize
     eval(family$initialize)
     list(y = as.double(y), weights = weights)
   })
@@ -880,6 +936,11 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       disp <- deviance / sum(w)
       sum(w * stats::dgamma(y, shape = 1 / disp, scale = mu * disp,
                             log = TRUE))
+    },
+    # as in gaussian_loglik in family.c
+    gaussian = {
+      disp <- deviance / sum(w)
+      sum(stats::dnorm(y, mu, sqrt(disp / w), log = TRUE))
     },
     -0.5 * deviance
   )

@@ -47,7 +47,8 @@ interval of these draws of the mean.  For \code{parm = "pred"} a new
 observation is drawn from the family given the mean (binomial with the
 number of trials given by the \code{weights} argument of
 \code{\link{predict.basglm}}, as a proportion; Poisson; Gamma with shape
-weight/dispersion), and the interval is the HPD set of these draws; for
+weight/dispersion; normal with variance dispersion/weight), and the
+interval is the HPD set of these draws; for
 the binomial and Poisson families this is computed from the estimated
 probability mass function, and because of the discreteness its coverage
 is at least the nominal level (for a single Bernoulli observation it is

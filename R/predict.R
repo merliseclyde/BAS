@@ -126,7 +126,10 @@ predict.basglm <- function(object,
   # the dispersion is 1 for the binomial and Poisson families, so that the
   # posterior of the linear predictor is approximately normal rather than t
   # (GitHub issue #117)
-  if (family$family %in% c("binomial", "poisson")) {
+  # the same holds when the dispersion is estimated by empirical Bayes
+  # (GitHub issue #106)
+  if (family$family %in% c("binomial", "poisson") ||
+      identical(family$bas.dispersion, "EB")) {
     pred$df <- rep(Inf, length(pred$df))
   }
   # weights (numbers of trials for the binomial family) of the new
@@ -180,7 +183,9 @@ predict.basglm <- function(object,
     if (estimator == "BMA") {
       dmu <- abs(family$mu.eta(pred$Ypred))
       pred$se.fit <- pred$se.fit * dmu
-      var.obs <- sweep(family$variance(Ypred), 1, pred$dispersion, "*")
+      # gaussian()$variance drops the dimensions
+      varmu <- array(family$variance(Ypred), dim = dim(Ypred))
+      var.obs <- sweep(varmu, 1, pred$dispersion, "*")
       var.obs <- sweep(var.obs, 2, weights, "/")
       pred$se.pred <- sqrt(pred$se.fit^2 + var.obs)
       # variance of the model specific means about the BMA mean
@@ -658,7 +663,11 @@ fitted.bas <- function(object,
   wts <- prior.weights * family$mu.eta(eta)^2 / varmu
 
   dispersion <- 1
-  if (!(family$family %in% c("binomial", "poisson"))) {
+  if (!is.null(object$dispersion) && is.finite(object$dispersion[best])) {
+    # bas.glm() estimates the dispersion for each model when it is unknown
+    # (GitHub issue #106)
+    dispersion <- object$dispersion[best]
+  } else if (!(family$family %in% c("binomial", "poisson"))) {
     # Pearson estimate as in summary.glm
     pos <- prior.weights > 0
     df.r <- sum(pos) - length(model)

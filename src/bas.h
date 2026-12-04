@@ -220,6 +220,8 @@ void phi1_density(double *u, int n, SEXP Rtheta);
 double tcch_int(double a, double b, double r, double s, double v,  double k);
 double log_tcch_integral(double a, double b, double r, double s, double v,
                          double theta);
+double log_tcch2_integral(double a, double b, double r, double s, double v,
+                          double theta, double r2, double theta2);
 void tcch(double *a, double *b, double *r, double *s, double *v, double *theta, double *tcch, int *npara);
 double phi1_int(double a, double b, double c, double x, double y, int div, double scale);
 double BIC(double Rsquare, int n,  int p, double SSY);
@@ -310,9 +312,37 @@ typedef struct glmfamilystruc {
   double (*dispersion)(double *resid,  double *weights, int n, int rank);
   void (*info_matrix) (double *y, double *mu, double *weights, double *var, int n);
   double (*loglik) (double *y, double *mu, double *weights, double devb, int n);
+  /* families with an unknown dispersion phi (Gaussian and Gamma; GitHub
+     issue #106): 0 for a known dispersion (binomial, Poisson), 1 to
+     integrate phi out under the reference prior 1/phi, 2 for the empirical
+     Bayes (marginal maximum likelihood) estimate of phi */
+  int dispersion_method;
+  /* log-likelihood at the MLEs of the coefficients as a function of phi,
+     with prior weights w as in a(phi) = phi / w */
+  double (*loglik_phi) (double *y, double *mu, double *weights, double devb,
+                        double phi, int n);
+  /* the term sum_i -0.5 log(2 pi V(y_i) / w_i) of the saddlepoint
+     (extended quasi-likelihood) approximation to the log-likelihood,
+     which does not depend on the model */
+  double (*eql_logconst) (double *y, double *weights, int n);
 } glmstptr;
 
 glmstptr * make_glmfamily_structure(SEXP family);
+double dispersion_glm_logmarg(struct betapriorfamilystruc *bp, glmstptr *fam,
+                              double *Y, double *mu, double *w, int n,
+                              int pmodel, double D, double Q,
+                              double logdet_Iintercept, double *shrinkage,
+                              double *disp);
+
+// Gaussian family (identity link), used to check the results for unknown
+// dispersion against bas.lm (GitHub issue #106)
+double gaussian_loglik(double *Y, double *mu, double *wts, double devb, int n);
+double gaussian_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                           double phi, int n);
+double gaussian_eql_logconst(double *Y, double *wts, int n);
+double gamma_loglik_phi(double *Y, double *mu, double *wts, double devb,
+                        double phi, int n);
+double gamma_eql_logconst(double *Y, double *wts, int n);
 
 // Binomial family
 double binomial_loglik(double *Y, double *mu, double *wts, double devb, int n);

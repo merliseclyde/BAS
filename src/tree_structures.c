@@ -586,7 +586,10 @@ void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspa
   SET_ELEMENT(se, m, getListElement(getListElement(glm_fit, "fit"),"se"));
   SET_ELEMENT(modelspace, m, Rmodel_m);
   
-  REAL(R2)[m] = NA_REAL;
+  /* R2 is recomputed in R for GLMs, so this slot carries the dispersion
+     (NA for the binomial and Poisson families), which bas.glm() moves to
+     the 'dispersion' component of the object (GitHub issue #106) */
+  REAL(R2)[m] = REAL(getListElement(getListElement(glm_fit, "lpy"),"dispersion"))[0];
   REAL(deviance)[m] = REAL(getListElement(getListElement(glm_fit, "fit"),"deviance"))[0];
   REAL(Q)[m] = REAL(getListElement(getListElement(glm_fit, "lpy"),"Q"))[0];
   REAL(Rintercept)[m] = REAL(getListElement(getListElement(glm_fit, "lpy"),"intercept"))[0];
