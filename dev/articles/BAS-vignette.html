@@ -370,8 +370,8 @@ either the observed data or potentially new values,
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">BMA</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##  [1] "fit"            "Ybma"           "Ypred"          "postprobs"     </span></span>
 <span><span class="co">##  [5] "se.fit"         "se.pred"        "se.bma.fit"     "se.bma.pred"   </span></span>
-<span><span class="co">##  [9] "residual.scale" "df"             "best"           "bestmodel"     </span></span>
-<span><span class="co">## [13] "best.vars"      "estimator"</span></span></code></pre>
+<span><span class="co">##  [9] "residual.scale" "theta"          "df"             "best"          </span></span>
+<span><span class="co">## [13] "bestmodel"      "best.vars"      "estimator"</span></span></code></pre>
 <p>Plotting the two sets of fitted values,</p>
 <div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/par.html" class="external-link">par</a></span><span class="op">(</span>mar <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">9</span>, <span class="fl">9</span>, <span class="fl">3</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
@@ -490,7 +490,7 @@ enumeration;</p>
 <span>  <span class="op">}</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##    user  system elapsed </span></span>
-<span><span class="co">##  33.175   0.013   8.365</span></span></code></pre>
+<span><span class="co">##  60.832   0.018  15.414</span></span></code></pre>
 <div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
 <span>  <span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span><span class="op">)</span> <span class="op">{</span></span>
@@ -502,7 +502,7 @@ enumeration;</p>
 <span>  <span class="op">}</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##    user  system elapsed </span></span>
-<span><span class="co">##  32.231   0.003   8.131</span></span></code></pre>
+<span><span class="co">##  58.533   0.011  14.763</span></span></code></pre>
 <p>which is faster for enumeration than the default method=“BAS”.</p>
 </div>
 <div class="section level2">

@@ -140,7 +140,7 @@ the squared scale of the prior, where the default is alpha=1. Setting
 `alpha` is equal to rscale^2 in the BayesFactor package of Morey.
 The marginal likelihood and the posterior mean of the shrinkage factor
 g/(1 + g) are obtained by numerical integration over log(g).</p></li>
-<li><p>"ZS-null" <a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> a Laplace approximation to the 'JZS' prior
+<li><p>"ZS-null" `r lifecycle::badge("deprecated")` a Laplace approximation to the 'JZS' prior
 for integration of g, with alpha = 1 only.  Use 'JZS' instead,
 which agrees with the BayesFactor package; "ZS-null" was the default
 prior before BAS 2.2.0.</p></li>
@@ -151,7 +151,7 @@ marginal likelihoods and the posterior mean of the shrinkage factor
 g/(1 + g) use the Gauss hypergeometric function 2F1 (from the Cephes
 library), with numerical integration over log(g) when 2F1 overflows
 (large n and R2).  Default choice of alpha is 3.</p></li>
-<li><p>"hyper-g-laplace" <a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> Same as "hyper-g" but using a Laplace
+<li><p>"hyper-g-laplace" `r lifecycle::badge("deprecated")` Same as "hyper-g" but using a Laplace
 approximation to integrate over the prior on g.  Use "hyper-g" instead.</p></li>
 <li><p>"hyper-g-n", a mixture of g-priors where
 u = g/n and u/(1 + u) ~ Beta(1, alpha/2 - 1) to provide consistency
@@ -264,7 +264,7 @@ recommended. If the model space will be enumerated, leave at the default.</p></d
 
 
 <dt id="arg-bestmodel">bestmodel<a class="anchor" aria-label="anchor" href="#arg-bestmodel"></a></dt>
-<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> Use
+<dd><p>`r lifecycle::badge("deprecated")` Use
 <code>initial_model</code> instead; <code>bestmodel</code> is the old name of that
 argument.</p></dd>
 
@@ -988,6 +988,9 @@ Default Bayes Factors for ANOVA Designs. Journal of Mathematical Psychology.
 <span class="r-out co"><span class="r-pr">#&gt;</span> $residual.scale</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 4.543783 4.685128 4.457465 4.458411 4.459608</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $theta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12 12 12 12 12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -1092,6 +1095,9 @@ Default Bayes Factors for ANOVA Designs. Journal of Mathematical Psychology.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $residual.scale</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 4.458411</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $theta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12</span>

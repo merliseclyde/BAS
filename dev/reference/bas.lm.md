@@ -115,10 +115,10 @@ bas.lm(
     the shrinkage factor g/(1 + g) are obtained by numerical integration
     over log(g).
 
-  - "ZS-null" **\[deprecated\]** a Laplace approximation to the 'JZS'
-    prior for integration of g, with alpha = 1 only. Use 'JZS' instead,
-    which agrees with the BayesFactor package; "ZS-null" was the default
-    prior before BAS 2.2.0.
+  - "ZS-null" \`r lifecycle::badge("deprecated")\` a Laplace
+    approximation to the 'JZS' prior for integration of g, with alpha =
+    1 only. Use 'JZS' instead, which agrees with the BayesFactor
+    package; "ZS-null" was the default prior before BAS 2.2.0.
 
   - "ZS-full" (to be deprecated)
 
@@ -129,9 +129,9 @@ bas.lm(
     with numerical integration over log(g) when 2F1 overflows (large n
     and R2). Default choice of alpha is 3.
 
-  - "hyper-g-laplace" **\[deprecated\]** Same as "hyper-g" but using a
-    Laplace approximation to integrate over the prior on g. Use
-    "hyper-g" instead.
+  - "hyper-g-laplace" \`r lifecycle::badge("deprecated")\` Same as
+    "hyper-g" but using a Laplace approximation to integrate over the
+    prior on g. Use "hyper-g" instead.
 
   - "hyper-g-n", a mixture of g-priors where u = g/n and u/(1 + u) ~
     Beta(1, alpha/2 - 1) to provide consistency when the null model is
@@ -276,8 +276,8 @@ bas.lm(
 
 - bestmodel:
 
-  **\[deprecated\]** Use `initial_model` instead; `bestmodel` is the old
-  name of that argument.
+  \`r lifecycle::badge("deprecated")\` Use `initial_model` instead;
+  `bestmodel` is the old name of that argument.
 
 - initial_model:
 
@@ -1062,6 +1062,9 @@ demo(BAS.hald)
 #> $residual.scale
 #> [1] 4.543783 4.685128 4.457465 4.458411 4.459608
 #> 
+#> $theta
+#> NULL
+#> 
 #> $df
 #> [1] 12 12 12 12 12
 #> 
@@ -1166,6 +1169,9 @@ demo(BAS.hald)
 #> 
 #> $residual.scale
 #> [1] 4.458411
+#> 
+#> $theta
+#> NULL
 #> 
 #> $df
 #> [1] 12

@@ -220,6 +220,9 @@ demo(BAS.hald)
 #> $residual.scale
 #> [1] 4.543783 4.685128 4.457465 4.458411 4.459608
 #> 
+#> $theta
+#> NULL
+#> 
 #> $df
 #> [1] 12 12 12 12 12
 #> 
@@ -324,6 +327,9 @@ demo(BAS.hald)
 #> 
 #> $residual.scale
 #> [1] 4.458411
+#> 
+#> $theta
+#> NULL
 #> 
 #> $df
 #> [1] 12

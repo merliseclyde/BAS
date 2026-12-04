@@ -382,8 +382,8 @@ names(BMA)
 
     ##  [1] "fit"            "Ybma"           "Ypred"          "postprobs"     
     ##  [5] "se.fit"         "se.pred"        "se.bma.fit"     "se.bma.pred"   
-    ##  [9] "residual.scale" "df"             "best"           "bestmodel"     
-    ## [13] "best.vars"      "estimator"
+    ##  [9] "residual.scale" "theta"          "df"             "best"          
+    ## [13] "bestmodel"      "best.vars"      "estimator"
 
 Plotting the two sets of fitted values,
 
@@ -546,7 +546,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  33.175   0.013   8.365
+    ##  60.832   0.018  15.414
 
 ``` r
 
@@ -562,7 +562,7 @@ system.time(
 ```
 
     ##    user  system elapsed 
-    ##  32.231   0.003   8.131
+    ##  58.533   0.011  14.763
 
 which is faster for enumeration than the default method=“BAS”.
 

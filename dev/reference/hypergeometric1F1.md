@@ -26,11 +26,11 @@ hypergeometric1F1(a, b, c, laplace = deprecated(), log = TRUE)
 
 - laplace:
 
-  **\[deprecated\]** no longer used. For b \> a \> 0 the function is
-  computed from its integral representation by a series or numerical
-  integration, which is accurate for large \|c\| (where the Cephes
-  library overflowed) and as fast as the Laplace approximation, which
-  could be inaccurate; otherwise the Cephes library is used.
+  \`r lifecycle::badge("deprecated")\` no longer used. For b \> a \> 0
+  the function is computed from its integral representation by a series
+  or numerical integration, which is accurate for large \|c\| (where the
+  Cephes library overflowed) and as fast as the Laplace approximation,
+  which could be inaccurate; otherwise the Cephes library is used.
 
 - log:
 

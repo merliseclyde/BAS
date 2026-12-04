@@ -34,8 +34,7 @@ bas.glm(
   GROW = TRUE,
   expand = 1.25,
   n.models.init = 2500,
-  bigmem = FALSE,
-  dispersion = c("integrate", "EB")
+  bigmem = FALSE
 )
 ```
 
@@ -52,14 +51,56 @@ bas.glm(
   a description of the error distribution and link function for
   exponential family; currently only \`binomial()\` with the logistic
   link, \`poisson()\`, \`quasipoisson()\` and \`Gamma()\` with the log
-  link, and \`gaussian()\` with the identity link are available. For the
-  \`Gamma()\`, \`quasipoisson()\` and \`gaussian()\` families the
-  dispersion is unknown; see the \`dispersion\` argument.
-  \`quasipoisson()\` uses the Poisson fit with the extended
-  quasi-likelihood of Nelder and Pregibon (1987) as the likelihood,
-  which is also that of the negative binomial model with variance
-  \\\phi\mu\\, for over-dispersed counts (GitHub issue \#15). The
-  \`gaussian()\` family gives the same marginal likelihoods as
+  link, and \`gaussian()\` with the identity link are available, as is
+  the negative binomial with the log link,
+  [`negbin()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  (or \`MASS::negative.binomial(theta)\`).
+
+  The unknown dispersion \\\phi\\ of the \`Gamma()\`, \`quasipoisson()\`
+  and \`gaussian()\` families is integrated out under the reference
+  prior \\p(\phi) \propto 1/\phi\\, with the g-prior \\\beta \| g, \phi
+  \sim N(0, g \phi I^{-1})\\ for the information \\I\\ at unit
+  dispersion. With the saddlepoint (extended quasi-likelihood) form of
+  the likelihood, which is exact for the Gaussian family and the
+  definition of the likelihood for the quasi-Poisson family, this gives
+  the marginal likelihood \$\$p(Y \| M, g) \propto I\_\alpha^{-1/2} (1 +
+  g)^{-p/2} (D + Q/(1 + g))^{-(n-1)/2},\$\$ where \\D\\ is the deviance
+  and \\Q\\ the Wald statistic at unit dispersion; for the Gaussian
+  family this is the marginal likelihood of Liang et al. (2008) used by
+  [`bas.lm`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md).
+  For the Gamma family the exact likelihood is used: the saddlepoint
+  form drops the term \\-\sum_i \phi/(12 w_i)\\ (and higher-order terms)
+  of Stirling's series for \\\log\Gamma(w_i/\phi)\\, which understates
+  the log Bayes factors by about \\n(\phi_0 - \phi_M)/12\\ (1 to 1.5 for
+  n = 60 and shape 4). The exact correction \\c(A) = \log
+  E(e^{R(\phi)})\\, with \\A = D + Q/(1 + g)\\ and \\\phi\\ from its
+  posterior under the saddlepoint form, is computed by adaptive
+  Gauss-Hermite quadrature; it is exact for the g-prior and local EB,
+  and expanded to second order in \\A\\ for the mixtures of g-priors,
+  with errors in the log marginal likelihood of about \\10^{-6}\\ for n
+  = 60 and \\5 \times 10^{-4}\\ or less for n = 15. This adds about 5 to
+  50 percent to the time of a Gamma fit with the mixtures of g-priors,
+  for which fitting the GLM for each model dominates; the empirical
+  Bayes families, which maximize over \\\phi\\ for each model, can take
+  up to three times as long for the tCCH priors (hyper-g/n, robust,
+  intrinsic) that require numerical integration. With the families
+  \`Gamma_EB()\`, \`quasipoisson_EB()\` and \`gaussian_EB()\`, \\\phi\\
+  is the empirical Bayes (marginal maximum likelihood) estimate for each
+  model, maximizing the marginal likelihood with g integrated out and
+  the exact log-likelihood at \\\phi\\. The AIC, BIC and test-based
+  Bayes factor priors use the log-likelihood at the plug-in estimate
+  \\D/\sum w\\ of the dispersion with either choice. Previously the
+  dispersion of the \`Gamma()\` family was always the plug-in estimate
+  (GitHub issue \#106). See
+  [`overdispersion_families`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  for the families \`Gamma_EB()\` etc., and the negative binomial. For
+  the \`Gamma()\`, \`quasipoisson()\` and \`gaussian()\` families the
+  dispersion is unknown (see below). \`quasipoisson()\` uses the Poisson
+  fit with the extended quasi-likelihood of Nelder and Pregibon (1987)
+  as the likelihood, which is also that of the negative binomial model
+  with variance \\\phi\mu\\, for over-dispersed counts (GitHub issue
+  \#15). The \`gaussian()\` family gives the same marginal likelihoods
+  as
   [`bas.lm`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
   with the corresponding priors.
 
@@ -194,8 +235,8 @@ bas.glm(
 
 - bestmodel:
 
-  **\[deprecated\]** Use `initial_model` instead; `bestmodel` is the old
-  name of that argument.
+  \`r lifecycle::badge("deprecated")\` Use `initial_model` instead;
+  `bestmodel` is the old name of that argument.
 
 - initial_model:
 
@@ -249,10 +290,11 @@ bas.glm(
 
 - laplace:
 
-  **\[deprecated\]** no longer used. The Laplace approximation to the
-  integral over g could be inaccurate (errors of up to 136 in the log
-  marginal likelihood) and was not faster; the integrals are now
-  computed accurately by a series or numerical integration.
+  \`r lifecycle::badge("deprecated")\` no longer used. The Laplace
+  approximation to the integral over g could be inaccurate (errors of up
+  to 136 in the log marginal likelihood) and was not faster; the
+  integrals are now computed accurately by a series or numerical
+  integration.
 
 - renormalize:
 
@@ -292,46 +334,6 @@ bas.glm(
   Logical variable to indicate that there is access to large amounts of
   memory (physical or virtual) for enumeration with large model spaces,
   e.g. \> 2^25.
-
-- dispersion:
-
-  how the unknown dispersion \\\phi\\ of the \`Gamma()\`,
-  \`quasipoisson()\` and \`gaussian()\` families is handled (ignored for
-  the other families). With \`"integrate"\` (the default) \\\phi\\ is
-  integrated out under the reference prior \\p(\phi) \propto 1/\phi\\,
-  with the g-prior \\\beta \| g, \phi \sim N(0, g \phi I^{-1})\\ for the
-  information \\I\\ at unit dispersion. With the saddlepoint (extended
-  quasi-likelihood) form of the likelihood, which is exact for the
-  Gaussian family and the definition of the likelihood for the
-  quasi-Poisson family, this gives the marginal likelihood \$\$p(Y \|
-  M, g) \propto I\_\alpha^{-1/2} (1 + g)^{-p/2} (D + Q/(1 +
-  g))^{-(n-1)/2},\$\$ where \\D\\ is the deviance and \\Q\\ the Wald
-  statistic at unit dispersion; for the Gaussian family this is the
-  marginal likelihood of Liang et al. (2008) used by
-  [`bas.lm`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md).
-  For the Gamma family the exact likelihood is used: the saddlepoint
-  form drops the term \\-\sum_i \phi/(12 w_i)\\ (and higher-order terms)
-  of Stirling's series for \\\log\Gamma(w_i/\phi)\\, which understates
-  the log Bayes factors by about \\n(\phi_0 - \phi_M)/12\\ (1 to 1.5 for
-  n = 60 and shape 4). The exact correction \\c(A) = \log
-  E(e^{R(\phi)})\\, with \\A = D + Q/(1 + g)\\ and \\\phi\\ from its
-  posterior under the saddlepoint form, is computed by adaptive
-  Gauss-Hermite quadrature; it is exact for the g-prior and local EB,
-  and expanded to second order in \\A\\ for the mixtures of g-priors,
-  with errors in the log marginal likelihood of about \\10^{-6}\\ for n
-  = 60 and \\5 \times 10^{-4}\\ or less for n = 15. This adds about 5 to
-  50 percent to the time of a Gamma fit with the mixtures of g-priors,
-  for which fitting the GLM for each model dominates; the empirical
-  Bayes choice, which maximizes over \\\phi\\ for each model, can take
-  up to three times as long for the tCCH priors (hyper-g/n, robust,
-  intrinsic) that require numerical integration. With \`"EB"\` \\\phi\\
-  is the empirical Bayes (marginal maximum likelihood) estimate for each
-  model, maximizing the marginal likelihood with g integrated out and
-  the exact log-likelihood at \\\phi\\. The AIC, BIC and test-based
-  Bayes factor priors use the log-likelihood at the plug-in estimate
-  \\D/\sum w\\ of the dispersion with either choice. Previously the
-  dispersion of the \`Gamma()\` family was always the plug-in estimate
-  (GitHub issue \#106).
 
 ## Value
 
@@ -388,16 +390,21 @@ components:
 - dispersion:
 
   for the \`Gamma()\`, \`quasipoisson()\` and \`gaussian()\` families,
-  the estimate of the dispersion for each model: with \`dispersion =
-  "integrate"\`, the scale \\E(D + Q u \| Y, M)/(n - 1)\\ of its
-  posterior distribution, with \\u = 1/(1 + g)\\, which is used with
-  \\n - 1\\ degrees of freedom for predictions (for the Gaussian family
-  this is the estimate used by
+  the estimate of the dispersion for each model: with the fully Bayes
+  families, the scale \\E(D + Q u \| Y, M)/(n - 1)\\ of its posterior
+  distribution, with \\u = 1/(1 + g)\\, which is used with \\n - 1\\
+  degrees of freedom for predictions (for the Gaussian family this is
+  the estimate used by
   [`bas.lm`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md);
-  the posterior mean is \\(n - 1)/(n - 3)\\ times this); with
-  \`dispersion = "EB"\`, the empirical Bayes estimate; `NA` for the AIC,
-  BIC and test-based priors. `NULL` for the binomial and Poisson
-  families.
+  the posterior mean is \\(n - 1)/(n - 3)\\ times this); with the
+  \`\_EB\` families, the empirical Bayes estimate; `NA` for the AIC, BIC
+  and test-based priors. `NULL` for the binomial and Poisson families.
+
+- theta:
+
+  for the negative binomial family, \\\theta\\ for each model (fixed,
+  estimated or the posterior mode; see
+  [`overdispersion_families`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md))
 
 - modelprior:
 
@@ -463,6 +470,11 @@ Graphics and Statistics. 20:80-101
 Raftery, A.E, Madigan, D. and Hoeting, J.A. (1997) Bayesian Model
 Averaging for Linear Regression Models. Journal of the American
 Statistical Association.
+
+## See also
+
+Other BMA functions:
+[`overdispersion_families`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
 
 ## Author
 

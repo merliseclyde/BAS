@@ -4,6 +4,50 @@
 
 ### Changes
 
+- New families for
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  that say how a nuisance parameter is handled, fully Bayes (`_FB`,
+  integrated out) or empirical Bayes (`_EB`, the estimate maximizing the
+  marginal likelihood of each model):
+  [`Gamma_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  [`Gamma_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  [`gaussian_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  [`gaussian_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  [`quasipoisson_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  and
+  [`quasipoisson_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  where the `stats` families
+  [`Gamma()`](https://rdrr.io/r/stats/family.html),
+  [`gaussian()`](https://rdrr.io/r/stats/family.html) and
+  [`quasipoisson()`](https://rdrr.io/r/stats/family.html) are the fully
+  Bayes versions; and the negative binomial,
+  [`negbin_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  (also
+  [`negbin()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  the default) and
+  [`negbin_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
+  with `variance = "NB2"` (or `"mu + mu^2/theta"`), the model of
+  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html) and the
+  default, or `variance = "NB1"` (or `"phi * mu"`), approximated by
+  quasi-Poisson. For NB2 the EB estimate of theta maximizes the marginal
+  likelihood of each model (the MLE for AIC and BIC), and the FB version
+  integrates over theta with a half-Cauchy(0, 1) prior on 1/theta;
+  `MASS::negative.binomial(theta)` fixes theta. The theta of each model
+  is returned in the new component `theta` and used by
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  and
+  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md).
+  GitHub issues [\#15](https://github.com/merliseclyde/BAS/issues/15)
+  and [\#106](https://github.com/merliseclyde/BAS/issues/106)
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  with `method = "BAS"` returned posterior probabilities of zero when
+  constraints (`force.heredity = TRUE`) left fewer models than
+  requested: the probabilities were computed in vectors that had been
+  replaced when the output was resized. The model inclusion
+  probabilities were correct. GitHub issue
+  [\#118](https://github.com/merliseclyde/BAS/issues/118)
+
 - [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
   accepts the [`quasipoisson()`](https://rdrr.io/r/stats/family.html)
   family (log link) for over-dispersed counts: the Poisson fit with the
@@ -28,10 +72,11 @@
   result is in closed form in g, (1 + g)^(-p/2) (D + Q/(1 +
   g))^(-(n-1)/2) for the deviance D and Wald statistic Q at unit
   dispersion, and the mixtures of g-priors are computed by the same
-  numerical integration as for the other families. The new argument
-  `dispersion = "EB"` uses instead the empirical Bayes (marginal maximum
-  likelihood) estimate of the dispersion for each model. The estimate of
-  the dispersion for each model is returned in the new component
+  numerical integration as for the other families. The family
+  [`Gamma_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  uses instead the empirical Bayes (marginal maximum likelihood)
+  estimate of the dispersion for each model. The estimate of the
+  dispersion for each model is returned in the new component
   `dispersion` and is used by
   [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
   and
@@ -218,6 +263,12 @@
   [\#49](https://github.com/merliseclyde/BAS/issues/49)
 
 ### Bug Fixes
+
+- Tests now cover every line if `src/glm_sampleworep.c` and
+  `src/glm_sampleworep_grow.c`, where uncovered lines returned posterior
+  probabilities that were zero when constraints
+  (`force.heredity = TRUE`) left fewer models than requested. GitHub
+  issue [\#118](https://github.com/merliseclyde/BAS/issues/118)
 
 - Tests now cover every reachable line of `R/predict.R`: an unknown
   `estimator`, `newdata` given as a matrix or vector (whose error

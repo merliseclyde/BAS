@@ -373,6 +373,16 @@ and Generalized Linear Models
   : Coerce a BAS list object into a matrix.
 - [`list2matrix.which()`](http://merliseclyde.github.io/BAS/dev/reference/list2matrix.which.md)
   : Coerce a BAS list object into a matrix.
+- [`negbin_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`negbin()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`negbin_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`Gamma_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`Gamma_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`gaussian_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`gaussian_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`quasipoisson_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  [`quasipoisson_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
+  : Families with overdispersion for bas.glm
 - [`phi1()`](http://merliseclyde.github.io/BAS/dev/reference/phi1.md) :
   Compound Confluent hypergeometric function of two variables
 - [`plot(`*`<bas>`*`)`](http://merliseclyde.github.io/BAS/dev/reference/plot.md)
