@@ -42,3 +42,4 @@ src/mconf.h
 src/lm_mcmc.c
 apply-patch-example
 ^papers$
+^tools$

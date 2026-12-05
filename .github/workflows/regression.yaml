@@ -1,0 +1,55 @@
+# Compare the results of this version of BAS with the release on CRAN
+# (tools/regression).  Fails if results change in a way that is not listed
+# in tools/regression/known-changes.R; the report is kept as an artifact.
+on:
+  push:
+    branches: [main, devel]
+  pull_request:
+    branches: [main, devel]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Reference: cran, or git:<ref> (e.g. git:v2.1.0)'
+        required: false
+        default: 'cran'
+
+name: regression.yaml
+
+permissions: read-all
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # for --ref=git:<tag>
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::MASS
+          needs: check
+
+      - name: Compare with the reference version
+        run: |
+          Rscript tools/regression/regression.R \
+            --ref=${{ github.event.inputs.ref || 'cran' }} \
+            --out=regression-results
+        shell: bash
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: |
+            regression-results/report.csv
+            regression-results/*.rds

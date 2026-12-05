@@ -17,6 +17,10 @@ default 100; 0 turns it off).  Results are unchanged.  For a Poisson regression 
 MCMC iterations take 0.6 s rather than 7.4 s with `bic.prior()`, and 3 s rather than 9 s with the `CCH()` and
 `EB.local()` priors.  GitHub issue #20
 
+* `tools/regression` has scripts that compare results with the release on CRAN (or any git commit), model by model,
+with intended changes listed in `tools/regression/known-changes.R`; `.github/workflows/regression.yaml` runs them on
+pushes and pull requests.  The cases include the data from the BACE replication (Porwal and Raftery).
+
 * Faster model fitting in `bas.glm()`: each IRLS iteration solves the weighted least squares problem by the Cholesky
 decomposition of X'WX (BLAS and LAPACK) rather than the LINPACK QR decomposition, which is kept as a fallback for
 rank-deficient or ill-conditioned problems; IRLS starts from the fitted values of the previous model fit to the same
