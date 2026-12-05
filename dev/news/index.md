@@ -6,9 +6,10 @@
 
 - New families for
   [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
-  that say how a nuisance parameter is handled, fully Bayes (`_FB`,
-  integrated out) or empirical Bayes (`_EB`, the estimate maximizing the
-  marginal likelihood of each model):
+  to account for overdispersion in GLMs.  
+  Fully Bayes (`_FB`), integrates out the dispersion parameters or
+  empirical Bayes (`_EB`) plugs in the estimate maximizing the marginal
+  likelihood of each model). Families are:
   [`Gamma_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
   [`Gamma_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
   [`gaussian_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
@@ -16,29 +17,23 @@
   [`quasipoisson_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
   and
   [`quasipoisson_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
-  where the `stats` families
-  [`Gamma()`](https://rdrr.io/r/stats/family.html),
+  the `stats` families [`Gamma()`](https://rdrr.io/r/stats/family.html),
   [`gaussian()`](https://rdrr.io/r/stats/family.html) and
   [`quasipoisson()`](https://rdrr.io/r/stats/family.html) are the fully
-  Bayes versions; and the negative binomial,
+  Bayes versions (faster as a default); and the negative binomial,
   [`negbin_EB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md)
   (also
   [`negbin()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
   the default) and
   [`negbin_FB()`](http://merliseclyde.github.io/BAS/dev/reference/overdispersion_families.md),
-  with `variance = "NB2"` (or `"mu + mu^2/theta"`), the model of
-  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html) and the
-  default, or `variance = "NB1"` (or `"phi * mu"`), approximated by
-  quasi-Poisson. For NB2 the EB estimate of theta maximizes the marginal
-  likelihood of each model (the MLE for AIC and BIC), and the FB version
-  integrates over theta with a half-Cauchy(0, 1) prior on 1/theta;
-  `MASS::negative.binomial(theta)` fixes theta. The theta of each model
-  is returned in the new component `theta` and used by
-  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
-  and
-  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md).
-  GitHub issues [\#15](https://github.com/merliseclyde/BAS/issues/15)
-  and [\#106](https://github.com/merliseclyde/BAS/issues/106)
+  with `variance = "mu + mu^2/theta"` or `"NB2"`), the default of
+  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html) or
+  `variance = "phi * mu"` (or `"NB1"`), approximated by quasi-Poisson.
+  For NB2 the EB estimate of theta maximizes the marginal likelihood of
+  each model (the MLE for AIC and BIC), and the FB version integrates
+  over theta with a half-Cauchy(0, 1) prior on 1/theta. Addresses GitHub
+  issues [\#15](https://github.com/merliseclyde/BAS/issues/15) and
+  [\#106](https://github.com/merliseclyde/BAS/issues/106)
 
 - [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
   with `method = "BAS"` returned posterior probabilities of zero when
