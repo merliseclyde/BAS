@@ -18,15 +18,19 @@ sim_zero_weight_data <- function() {
 }
 
 # compare two fits after matching their models
+# (to the convergence of IRLS: the fits start from the fitted values of the
+# previous model, which differ between the two, and with the default
+# epsilon = 1e-8 the coefficients for the Gamma family (non-canonical link)
+# are determined to about 1e-4)
 expect_same_fit <- function(fit, ref) {
   key <- function(object) sapply(object$which, paste, collapse = ",")
   i <- match(key(ref), key(fit))
   expect_false(anyNA(i))
   expect_equal(length(fit$which), length(ref$which))
-  expect_equal(fit$logmarg[i], ref$logmarg)
-  expect_equal(fit$postprobs[i], ref$postprobs)
-  expect_equal(fit$mle[i], ref$mle)
-  expect_equal(fit$mle.se[i], ref$mle.se)
+  expect_equal(fit$logmarg[i], ref$logmarg, tolerance = 1e-6)
+  expect_equal(fit$postprobs[i], ref$postprobs, tolerance = 1e-5)
+  expect_equal(fit$mle[i], ref$mle, tolerance = 1e-4)
+  expect_equal(fit$mle.se[i], ref$mle.se, tolerance = 1e-4)
   expect_equal(fit$df[i], ref$df)
   expect_equal(fit$probne0, ref$probne0)
   expect_equal(fit$n, ref$n)

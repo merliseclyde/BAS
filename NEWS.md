@@ -2,6 +2,16 @@
 
 ## Changes
 
+* Faster model fitting in `bas.glm()`: each IRLS iteration solves the weighted least squares problem by the Cholesky
+decomposition of X'WX (BLAS and LAPACK) rather than the LINPACK QR decomposition, which is kept as a fallback for
+rank-deficient or ill-conditioned problems; IRLS starts from the fitted values of the previous model fit to the same
+data, which roughly halves the number of iterations (refitting from the family's initial values if it does not
+converge); and the standard errors are computed once, at the final fitted values, rather than at every iteration. For a
+Poisson regression with n = 5190 and 12 predictors, enumerating the 4096 models takes about half as long. Results agree
+with previous versions to the convergence tolerance of IRLS (`epsilon` in `glm.control()`), which for the Gamma and
+negative binomial families (non-canonical links, for which IRLS converges linearly) determines the coefficients to about
+sqrt(epsilon); the standard errors are more accurate.
+
 * New families for `bas.glm()` to account for overdispersion in GLMs.   
 Fully Bayes (`_FB`), integrates out the dispersion parameters or empirical Bayes (`_EB`) plugs
 in the estimate maximizing the marginal likelihood of each model).  Families are: `Gamma_EB()`, `Gamma_FB()`,

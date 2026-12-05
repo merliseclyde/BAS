@@ -303,27 +303,73 @@ SEXP gglm_lpy(SEXP RX, SEXP RY, SEXP Rcoef, SEXP Rmu, SEXP Rdeviance, SEXP Rwts,
 }
 
 
+/* Starting values for IRLS (GitHub issue on GLM speed): the fitted means of
+   the last model fit to the same data.  The samplers fit models that
+   differ from the previous one in one or a few variables, so that starting
+   from its fitted means typically halves the number of IRLS iterations.
+   The data are identified by n, the family and link, and weighted sums of
+   the response, weights and offset.  (The deviance of the family's initial
+   values, near the saturated model, is not a useful comparison.)  If IRLS
+   from this start does not converge, the model is refit from the family's
+   initial values. */
+static double *irls_start_mu = NULL;
+static int irls_start_n = 0;
+static double irls_start_key[4];
+static const char *irls_start_family = NULL, *irls_start_link = NULL;
+
+static void irls_data_key(double *Y, double *weights, double *offset, int n,
+                          double *key)
+{
+  key[0] = key[1] = key[2] = key[3] = 0.0;
+  for (int i = 0; i < n; i++) {
+    key[0] += Y[i];
+    key[1] += Y[i] * Y[i] * (i + 1.0);
+    key[2] += weights[i] * (i + 1.0);
+    key[3] += offset[i] * (i + 1.0);
+  }
+}
+
+static int irls_start_valid(glmstptr *glmfamily, double *key, int n)
+{
+  return (irls_start_mu != NULL && irls_start_n == n &&
+          irls_start_family == glmfamily->family &&
+          irls_start_link == glmfamily->link &&
+          memcmp(irls_start_key, key, 4 * sizeof(double)) == 0);
+}
+
+static void irls_save_start(glmstptr *glmfamily, double *key, double *mu, int n)
+{
+  if (irls_start_n != n) {
+    irls_start_mu = R_Realloc(irls_start_mu, n, double);
+    irls_start_n = n;
+  }
+  memcpy(irls_start_mu, mu, n * sizeof(double));
+  memcpy(irls_start_key, key, 4 * sizeof(double));
+  irls_start_family = glmfamily->family;
+  irls_start_link = glmfamily->link;
+}
+
 SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights, SEXP Rcontrol) {
 	int   *xdims = INTEGER(getAttrib(RX,R_DimSymbol)), n=xdims[0], p = xdims[1];
 	int inc = 1, nProtected = 0, it=0;
 
 	SEXP ANS = PROTECT(allocVector(VECSXP, 6)); ++nProtected;
 	SEXP ANS_names = PROTECT(allocVector(STRSXP, 6)); ++nProtected;
-	SEXP RXwork = PROTECT(duplicate(RX)); ++nProtected;
-	SEXP RYwork = PROTECT(duplicate(RY)); ++nProtected;
-	SEXP RWwork = PROTECT(duplicate(RY)); ++nProtected;
-	SEXP Rvariance = PROTECT(duplicate(RY)); ++nProtected;
-	SEXP Rmu_eta = PROTECT(duplicate(RY)); ++nProtected;
-	SEXP Reta = PROTECT(duplicate(RY)); ++nProtected;
-	SEXP Rmu = PROTECT(duplicate(RY)); ++nProtected;
+	SEXP RXwork = PROTECT(allocVector(REALSXP, n*p)); ++nProtected;
+	SEXP RYwork = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP RWwork = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP Rvariance = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP Rmu_eta = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP Reta = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP Rmu = PROTECT(allocVector(REALSXP, n)); ++nProtected;
 	SEXP Rcoef= PROTECT(allocVector(REALSXP,p)); ++nProtected;
 	SEXP Rcoefwork= PROTECT(allocVector(REALSXP,p)); ++nProtected;
 	SEXP Rrank=PROTECT(allocVector(INTSXP,1)); ++nProtected;
 	SEXP Rcov = PROTECT(allocVector(REALSXP, p*p)); ++nProtected;
 	SEXP RR = PROTECT(allocVector(REALSXP, p*p)); ++nProtected;
 	SEXP Rse= PROTECT(allocVector(REALSXP, p)); ++nProtected;
-	SEXP Rresiduals= PROTECT(duplicate(RY)); ++nProtected;
-	SEXP Reffects= PROTECT(duplicate(RY)); ++nProtected;
+	SEXP Rresiduals = PROTECT(allocVector(REALSXP, n)); ++nProtected;
+	SEXP Reffects = PROTECT(allocVector(REALSXP, n)); ++nProtected;
 	SEXP Rpivot=PROTECT(allocVector(INTSXP,p)); ++nProtected;
 	SEXP Rqrauxmat=PROTECT(allocVector(REALSXP,p)); ++nProtected;
 	SEXP Rworkmat=PROTECT(allocVector(REALSXP,2*p)); ++nProtected;
@@ -339,8 +385,21 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 		*variance=REAL(Rvariance);
 
 
-	double one = 1.0,  tol, devold, devnew;
+	double one = 1.0, zero = 0.0, tol, devold, devnew;
 	double disp = 1.0;
+	/* the weighted least squares problem of each IRLS iteration is solved by
+	   the Cholesky decomposition of X'WX (BLAS dsyrk and LAPACK dpotrf),
+	   which is several times faster than the LINPACK QR decomposition
+	   (dqrls) for n much larger than p.  If X'WX is not positive definite
+	   or is ill-conditioned, so that a column of sqrt(W) X is nearly in the
+	   span of the preceding columns (1 - R^2_j < CHOL_TOL^2), the QR
+	   decomposition, with its rank detection and pivoting, is used for the
+	   rest of the fit. */
+	const double CHOL_TOL = 1e-5;
+	int use_qr = 0, info;
+	double dmin;
+	SEXP Rxtxdiag = PROTECT(allocVector(REALSXP, p)); ++nProtected;
+	double *xtxdiag = REAL(Rxtxdiag);
 
 	
 	int   i, j, l, rank=1, *pivot=INTEGER(Rpivot), conv=0;
@@ -351,22 +410,42 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 	//      glmfamily = make_glmfamily_structure(family);
 
 
-	tol = fmin(1e-07, REAL(getListElement(Rcontrol,"epsilon"))[0]/1000);
+	double epsilon = REAL(getListElement(Rcontrol, "epsilon"))[0],
+	  maxit = REAL(getListElement(Rcontrol, "maxit"))[0];
+	int log_link_family = (strcmp(glmfamily->link, "log") == 0);
+	tol = fmin(1e-07, epsilon/1000);
 
 
 
+	double key[4];
+	int warm;
+	irls_data_key(Y, weights, offset, n, key);
+	warm = irls_start_valid(glmfamily, key, n);
+
+ restart:
 	//fit the model
-	glmfamily->initialize(Y, mu, weights, n);
+	if (warm) {
+		/* start from the fitted means of the last model */
+		memcpy(mu, irls_start_mu, n * sizeof(double));
+	} else {
+		glmfamily->initialize(Y, mu, weights, n);
+	}
 	glmfamily->linkfun(mu, eta, n);
 	glmfamily->linkinv(eta, mu, n);
 	glmfamily->dev_resids(Y, mu, weights, residuals, n);
 	devold = deviance(residuals, n);
 	devnew = devold;
-	conv = 0.0;
+	conv = 0;
 	it = 0;
+	use_qr = 0;
 
-	while ( conv < 1 && it < REAL(getListElement(Rcontrol, "maxit"))[0]) {
-		glmfamily->mu_eta(eta, mu_eta, n);
+	while ( conv < 1 && it < maxit) {
+		/* for the log link, mu_eta(eta) = exp(eta) = mu */
+		if (log_link_family) {
+			memcpy(mu_eta, mu, n * sizeof(double));
+		} else {
+			glmfamily->mu_eta(eta, mu_eta, n);
+		}
 		glmfamily->variance(mu, variance, n);
 
 		for (i=0, l=0; i<n; i++) {
@@ -381,30 +460,58 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 		for (j=0, l=0; j<p; j++) {
 			pivot[j] = j+1;
 			for (i=0; i<n; i++, l++) {
-				Xwork[l] = REAL(RX)[l]*w[i];
+				Xwork[l] = X[l]*w[i];
 			}
 		}
 
 		disp = glmfamily->dispersion(residuals, weights, n, rank);
 		
 		
-		rank = 1;
-		for (j=0; j<p; j++) {
-			pivot[j] = j+1;
+		if (!use_qr) {
+			/* R = upper Cholesky factor of X'WX; coefwork = X'Wz */
+			F77_NAME(dsyrk)("U", "T", &p, &n, &one, &Xwork[0], &n, &zero,
+			                &R[0], &p FCONE FCONE);
+			F77_NAME(dgemv)("T", &n, &p, &one, &Xwork[0], &n, &Ywork[0], &inc,
+			                &zero, &coefwork[0], &inc FCONE);
+			for (j = 0; j < p; j++) xtxdiag[j] = R[j * p + j];
+			F77_NAME(dpotrf)("U", &p, &R[0], &p, &info FCONE);
+			for (j = 0; info == 0 && j < p; j++) {
+				dmin = (xtxdiag[j] > 0.0) ? R[j * p + j] / sqrt(xtxdiag[j]) : 0.0;
+				if (!(dmin > CHOL_TOL)) info = j + 1;
+			}
+			if (info == 0) {
+				F77_NAME(dpotrs)("U", &p, &inc, &R[0], &p, &coefwork[0], &p,
+				                 &info FCONE);
+			}
+			if (info == 0) {
+				rank = p;
+				for (j = 0; j < p; j++) {
+					pivot[j] = j + 1;
+					coef[j] = coefwork[j];
+				}
+			} else {
+				use_qr = 1;
+			}
 		}
+		if (use_qr) {
+			rank = 1;
+			for (j=0; j<p; j++) {
+				pivot[j] = j+1;
+			}
 
-		F77_NAME(dqrls)(&Xwork[0], &n, &p, &Ywork[0], &inc, &tol,  &coefwork[0],
-			&residuals[0], &effects[0], &rank, &pivot[0], &qraux[0], &work[0]);
+			F77_NAME(dqrls)(&Xwork[0], &n, &p, &Ywork[0], &inc, &tol,  &coefwork[0],
+				&residuals[0], &effects[0], &rank, &pivot[0], &qraux[0], &work[0]);
 
-		//    Rprintf("rank %ld \n", rank);
-    //    should no get here
-		if (n < rank) { // # nocov start
-			error("X has rank %d but there are only %d observations", rank, n);
-			conv = 1;  // # nocov end
-		}
+			//    Rprintf("rank %ld \n", rank);
+	    //    should no get here
+			if (n < rank) { // # nocov start
+				error("X has rank %d but there are only %d observations", rank, n);
+				conv = 1;  // # nocov end
+			}
 
-		for (j=0; j<p; j++) {
-			coef[pivot[j] - 1] = coefwork[j];
+			for (j=0; j<p; j++) {
+				coef[pivot[j] - 1] = coefwork[j];
+			}
 		}
 
 		F77_NAME(dcopy)(&n, &offset[0], &inc, &eta[0], &inc);
@@ -413,12 +520,16 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 
 		glmfamily->linkinv(eta, mu, n);
 		glmfamily->dev_resids(Y, mu, weights, residuals, n);
+		/* mu_eta and the variance are computed at the start of the next
+		   iteration */
 		devnew = deviance(residuals, n);
-		glmfamily->mu_eta(eta, mu_eta, n);
-		glmfamily->variance(mu, variance, n);
-
-		devnew = deviance(residuals, n);
-		if (fabs(devnew - devold)/(0.1 + fabs(devnew)) < REAL(getListElement(Rcontrol, "epsilon"))[0]) {
+		/* The test on the change in the deviance determines the
+		   coefficients only to about sqrt(epsilon) for the non-canonical
+		   links (Gamma and negative binomial with the log link), for which
+		   IRLS converges linearly, so that the coefficients from a warm
+		   start agree with those from the family's initial values to about
+		   that accuracy. */
+		if (fabs(devnew - devold)/(0.1 + fabs(devnew)) < epsilon) {
 			conv = 1;
 		} else {
 			devold = devnew;
@@ -426,26 +537,58 @@ SEXP glm_bas(SEXP RX, SEXP RY, glmstptr *glmfamily, SEXP Roffset, SEXP Rweights,
 		it += 1;
 
 		dev[0] = devnew;
-		memset(se, 0.0, p*sizeof(double));
-		
-		if (rank == p)   {
-			chol2se(&Xwork[0], &se[0], &R[0], &cov[0], p, n);
-		} else {
-			QR2cov(&Xwork[0], &R[0], &cov[0], rank, n);
-			for (j=0; j < rank; j++) {
-				se[pivot[j]-1] = cov[j*rank + j];
-			}
-		}
-		
-		for (j=0; j < p; j++) {
-		  se[j] = sqrt(se[j]*disp);
-		}
-		
-
-		regSS[0] = quadform(coefwork, R, rank);
-
 		INTEGER(Rrank)[0] = rank;
 	}
+
+	if (warm && !(conv && R_FINITE(devnew))) {
+		warm = 0;
+		goto restart;
+	}
+	if (conv && R_FINITE(devnew)) irls_save_start(glmfamily, key, mu, n);
+
+	/* standard errors and RegSS at the last iteration (previously computed
+	   at every iteration) */
+	memset(se, 0.0, p*sizeof(double));
+	if (!use_qr) {
+		/* the Cholesky factor of X'WX with the weights at the final fitted
+		   values (the weights of the last iteration are those at the
+		   previous fitted values, which from a warm start are less accurate
+		   than after the longer path from the family's initial values) */
+		if (log_link_family) {
+			memcpy(mu_eta, mu, n * sizeof(double));
+		} else {
+			glmfamily->mu_eta(eta, mu_eta, n);
+		}
+		glmfamily->variance(mu, variance, n);
+		for (i = 0, l = 0; i < n; i++) {
+			w[i] = sqrt(weights[i]*mu_eta[i]*mu_eta[i]/variance[i]);
+		}
+		for (j = 0, l = 0; j < p; j++) {
+			for (i = 0; i < n; i++, l++) Xwork[l] = X[l] * w[i];
+		}
+		F77_NAME(dsyrk)("U", "T", &p, &n, &one, &Xwork[0], &n, &zero,
+		                &R[0], &p FCONE FCONE);
+		F77_NAME(dpotrf)("U", &p, &R[0], &p, &info FCONE);
+		if (info == 0) {
+			Lapack_chol2inv(R, p, cov);
+			for (j = 0; j < p; j++) se[j] = cov[j * p + j];
+		} else {
+			/* X'WX was positive definite at the last iteration, but not at the
+			   fitted values: no standard errors */
+			for (j = 0; j < p; j++) se[j] = NA_REAL;   // # nocov
+		}
+	} else if (rank == p)   {
+		chol2se(&Xwork[0], &se[0], &R[0], &cov[0], p, n);
+	} else {
+		QR2cov(&Xwork[0], &R[0], &cov[0], rank, n);
+		for (j=0; j < rank; j++) {
+			se[pivot[j]-1] = cov[j*rank + j];
+		}
+	}
+	for (j=0; j < p; j++) {
+		se[j] = sqrt(se[j]*disp);
+	}
+	regSS[0] = ISNA(se[0]) ? NA_REAL : quadform(coefwork, R, rank);
 
 	SET_VECTOR_ELT(ANS, 0, Rcoef);
 	SET_VECTOR_ELT(ANS, 1, Rse);
