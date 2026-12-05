@@ -413,6 +413,16 @@ double cond_prob(double *model, int j, int n, double *mean, double *beta_matrix 
 
 void insert_model_tree(struct Node *tree, struct Var *vars,  int n, int *model, int num_models);
 
+/* cache of the log marginal likelihoods of models fit but not stored by the
+   MCMC samplers (model_cache.c) */
+typedef struct model_cache model_cache;
+model_cache *model_cache_create(int nvars, double max_mb);
+R_xlen_t model_cache_size(model_cache *c);
+int model_cache_lookup(model_cache *c, int *model, struct Var *vars,
+                       double *logmarg);
+void model_cache_insert(model_cache *c, int *model, struct Var *vars,
+                        double logmarg);
+
 int *GetModel_m(SEXP Rmodel_m, int *model, int p);
 
 void CreateTree(NODEPTR branch, struct Var *vars, int *bestmodel,

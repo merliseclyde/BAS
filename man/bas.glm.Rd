@@ -34,7 +34,8 @@ bas.glm(
   GROW = TRUE,
   expand = 1.25,
   n.models.init = 2500,
-  bigmem = FALSE
+  bigmem = FALSE,
+  MCMC.cache = 100
 )
 }
 \arguments{
@@ -265,6 +266,19 @@ default is `n.models = 2500`.}
 \item{bigmem}{Logical variable to indicate that there is access to
 large amounts of memory (physical or virtual) for enumeration
 with large model spaces, e.g. > 2^25.}
+
+\item{MCMC.cache}{Memory limit in megabytes (default 100) for a cache of
+the log marginal likelihoods of models that the \code{"MCMC"} and
+\code{"MCMC+BAS"} samplers fit but do not store (proposals that are
+rejected, or accepted but not kept because of thinning), so that a model
+proposed again is not refit.  A cached model that is later accepted is
+refit to obtain its coefficients and standard errors.  A model is stored
+as a bitset with its log marginal likelihood, \code{8 * ceiling(p/64) + 9}
+bytes in a hash table that is kept at most half full, so the default holds
+about 260,000 models when \code{p = 1000} and about two million when
+\code{p <= 64} (the table doubles in size until the next doubling
+would exceed the limit, and then no more models are added).  The results do
+not depend on the cache; \code{MCMC.cache = 0} turns it off.}
 }
 \value{
 \code{bas.glm} returns an object of class \code{basglm}

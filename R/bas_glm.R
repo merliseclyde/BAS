@@ -222,6 +222,18 @@
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25.
+#' @param MCMC.cache Memory limit in megabytes (default 100) for a cache of
+#' the log marginal likelihoods of models that the \code{"MCMC"} and
+#' \code{"MCMC+BAS"} samplers fit but do not store (proposals that are
+#' rejected, or accepted but not kept because of thinning), so that a model
+#' proposed again is not refit.  A cached model that is later accepted is
+#' refit to obtain its coefficients and standard errors.  A model is stored
+#' as a bitset with its log marginal likelihood, \code{8 * ceiling(p/64) + 9}
+#' bytes in a hash table that is kept at most half full, so the default holds
+#' about 260,000 models when \code{p = 1000} and about two million when
+#' \code{p <= 64} (the table doubles in size until the next doubling
+#' would exceed the limit, and then no more models are added).  The results do
+#' not depend on the cache; \code{MCMC.cache = 0} turns it off.
 #' @return \code{bas.glm} returns an object of class \code{basglm}
 #'
 #' An object of class \code{basglm} is a list containing at least the following
@@ -355,7 +367,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = deprecated(), renormalize = FALSE,
                     force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
-                    bigmem = FALSE) {
+                    bigmem = FALSE, MCMC.cache = 100) {
   num.updates <- 10
   call <- match.call()
 
@@ -365,6 +377,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   
   if (is.function(family)) {
     family <- family()
+  }
+  if (!(is.numeric(MCMC.cache) && length(MCMC.cache) == 1 &&
+        !is.na(MCMC.cache) && MCMC.cache >= 0)) {
+    stop("MCMC.cache must be a non-negative number (megabytes)")
   }
   # negative binomial (GitHub issue #15): MASS::negative.binomial(theta) is
   # the NB2 model with theta fixed
@@ -768,7 +784,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                    family = family, Rcontrol = control,
                    Rlaplace = as.integer(laplace),
                    Rparents = parents, Rexpand = as.numeric(expand),
-                   RnModelsMax = as.integer(n.models.max)
+                   RnModelsMax = as.integer(n.models.max),
+                   RcacheMB = as.numeric(MCMC.cache)
     ),
     "BAS" = .Call(C_glm_sampleworep_grow,
       RY = y, X = X,
@@ -815,7 +832,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       MCMC_Iteration = as.integer(MCMC.iterations),
       family = family, Rcontrol = control,
       Rupdate = as.integer(update), Rlaplace = as.integer(laplace),
-      Rparents = parents
+      Rparents = parents, RcacheMB = as.numeric(MCMC.cache)
     ),
     "deterministic" = .Call(C_glm_deterministic,
       RY = y, X = X,

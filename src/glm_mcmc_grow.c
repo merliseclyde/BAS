@@ -11,7 +11,8 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	      SEXP Rprobinit, SEXP RnModels,
 	      SEXP modelprior,  SEXP betaprior, SEXP Rbestmodel,  SEXP plocal,
 	      SEXP BURNIN_Iterations, SEXP MCMC_Iterations, SEXP Rthin, 
-	      SEXP family, SEXP Rcontrol, SEXP Rlaplace, SEXP Rparents, SEXP Rexpand, SEXP RnModelsMax
+	      SEXP family, SEXP Rcontrol, SEXP Rlaplace, SEXP Rparents, SEXP Rexpand, SEXP RnModelsMax,
+	      SEXP RcacheMB
 			  )
 {
 
@@ -174,7 +175,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 //	SetModel1(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q,Rintercept, m);
   	SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
              prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
-//  	UNPROTECT(2);
+	/* SetModel_glm unprotects Rmodel_m and glm_fit */
 
 	int nUnique=0, newmodel=0;
 	double *real_model = vecalloc(n);
@@ -190,6 +191,10 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	int *varin= ivecalloc(p);
 	int *varout= ivecalloc(p);
 	double problocal = REAL(plocal)[0];
+	/* models fit but not stored, so that they are not refit when proposed
+	   again (model_cache.c) */
+	model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
+	int fitted, stored;
 	
 	while (m < (INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0]))
 	  {
@@ -216,20 +221,21 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		if (pmodel  == n_sure || pmodel == n + n_sure) {
 			MH = 1.0/(1.0 - problocal);
 		}
+		fitted = 0; stored = 0;
 		if (newmodel == 1) {
 		  new_loc = nUnique;
-		  PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
-		  GetModel_m(Rmodel_m, model, p);
-
-		  glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
-						 glmfamily, Rcontrol, Rlaplace,
-						 betapriorfamily));
 		  prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-
-		  logmarg_m = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
-		  shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
-						  "shrinkage"))[0];
-
+		  if (!model_cache_lookup(cache, model, vars, &logmarg_m)) {
+		    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
+		    GetModel_m(Rmodel_m, model, p);
+		    glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
+		                                   glmfamily, Rcontrol, Rlaplace,
+		                                   betapriorfamily));
+		    fitted = 1;
+		    logmarg_m = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
+		    shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
+		                                      "shrinkage"))[0];
+		  }
 		  postnew = logmarg_m + log(prior_m);
 		} else {
 		  new_loc = branch->where;
@@ -241,26 +247,42 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		if (unif_rand() < MH) {
 		 if (newmodel == 1)  {
 			if ((m % thin) == 0 )  {
+			  if (!fitted) {
+			    /* from the cache: refit for the coefficients etc. */
+			    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
+			    GetModel_m(Rmodel_m, model, p);
+			    glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
+			                                   glmfamily, Rcontrol, Rlaplace,
+			                                   betapriorfamily));
+			    fitted = 1;
+			    logmarg_m = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
+			    shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
+			                                      "shrinkage"))[0];
+			  }
 			  new_loc = nUnique;
 			  INTEGER(Rcounts)[new_loc] = 0; 
 			  insert_model_tree(tree, vars, n, model, nUnique);
 			  INTEGER(modeldim)[nUnique] = pmodel;
-				//Rprintf("model %d: %d variables\n", m, pmodel);
-//			  SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, logmarg, shrinkage, priorprobs, nUnique);
-//			  SetModel1(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept, nUnique);
     	  SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
                      prior_m, sampleprobs, logmarg, shrinkage, priorprobs, nUnique);
+			  stored = 1;
 			  ++nUnique;
+			} else {
+			  /* accepted but not stored (thinning); not in the tree */
+			  model_cache_insert(cache, model, vars, logmarg_m);
 			}
-			else UNPROTECT(2);
 		 }
 			old_loc = new_loc;
 			postold = postnew;
 			pmodel_old = pmodel;
 			memcpy(modelold, model, sizeof(int)*p);
 		 } else  {
-			if (newmodel == 1) UNPROTECT(2);
+		   if (newmodel == 1 && fitted) {
+		     model_cache_insert(cache, model, vars, logmarg_m);
+		   }
 		}
+		/* SetModel_glm unprotects a stored fit; release any other */
+		if (fitted && !stored) UNPROTECT(2);
 		INTEGER(Rcounts)[old_loc] += 1;
 		for (i = 0; i < n; i++) {
 			// store in opposite order so nth variable is first
