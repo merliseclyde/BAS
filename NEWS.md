@@ -2,14 +2,20 @@
 
 ## Changes
 
-* The `"MCMC"` and `"MCMC+BAS"` samplers in `bas.glm()` keep a cache of the log marginal likelihoods of the models
-that they fit but do not store, such as rejected proposals, so that a model proposed again is not refit; a cached model
-that is accepted later is refit for its coefficients and standard errors.  The cache is a hash table keyed by a bitset of
-the model (`8 * ceiling(p/64) + 9` bytes per slot, at most half full; about 260,000 models in the default 100 MB when p = 1000) with a memory limit set by the new argument `MCMC.cache`
-(megabytes, default 100; 0 turns it off).  Results are unchanged.  For a Poisson regression with n = 5190 and 12
-predictors, 10,000 MCMC iterations take 0.6 s rather than 7.4 s with `bic.prior()`, and 3 s rather than 9 s with the
-`CCH()` and `EB.local()` priors.  This is a first step towards GitHub issue #20 (reducing memory for large model
-spaces).
+* `method = "MCMC"` in `bas.lm()` and `bas.glm()` finds the models it has already stored with a hash table rather than
+the tree used for sampling without replacement (`method = "BAS"`), which took up to p nodes of about 56 bytes for each
+model: up to 56 KB per model when p = 1000, against about 280 bytes in the table.  For `bas.lm()` with p = 1000 and
+500,000 iterations, the peak memory drops by 185 MB and the run time from 12.9 s to 2.3 s.  Results are unchanged.
+GitHub issue #20
+
+* The `"MCMC"` samplers in `bas.lm()` and `bas.glm()`, and `"MCMC+BAS"` in `bas.glm()`, keep the log marginal
+likelihoods of the models that they fit but do not store, such as rejected proposals, so that a model proposed again is
+not refit; such a model that is accepted later is refit for its coefficients and standard errors.  The models are kept
+in the same hash table as a bit set (`8 * ceiling(p/64) + 12` bytes, with the table at most half full; about 370,000
+models in the default 100 MB when p = 1000) up to a memory limit set by the new argument `MCMC.cache` (megabytes,
+default 100; 0 turns it off).  Results are unchanged.  For a Poisson regression with n = 5190 and 12 predictors, 10,000
+MCMC iterations take 0.6 s rather than 7.4 s with `bic.prior()`, and 3 s rather than 9 s with the `CCH()` and
+`EB.local()` priors.  GitHub issue #20
 
 * Faster model fitting in `bas.glm()`: each IRLS iteration solves the weighted least squares problem by the Cholesky
 decomposition of X'WX (BLAS and LAPACK) rather than the LINPACK QR decomposition, which is kept as a fallback for

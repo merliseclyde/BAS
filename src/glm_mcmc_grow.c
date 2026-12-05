@@ -149,17 +149,13 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 
 	GetRNGstate();
 
-	NODEPTR tree, branch;
-	tree = make_node(-1.0);
-	//  Rprintf("For m=0, Initialize Tree with initial Model\n");
-
 	m = 0;
 	bestmodel = INTEGER(Rbestmodel);
 	INTEGER(modeldim)[m] = n_sure;
-
-	// Rprintf("Create Tree\n");
-	branch = tree;
-	CreateTree(branch, vars, bestmodel, model, n, m, modeldim, Rparents);
+	for (i = 0; i < n; i++) {
+	  model[vars[i].index] = bestmodel[vars[i].index];
+	  INTEGER(modeldim)[m] += bestmodel[vars[i].index];
+	}
 	int pmodel = INTEGER(modeldim)[m];
 	SEXP Rmodel_m =	PROTECT(allocVector(INTSXP,pmodel));
 	GetModel_m(Rmodel_m, model, p);
@@ -191,10 +187,13 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	int *varin= ivecalloc(p);
 	int *varout= ivecalloc(p);
 	double problocal = REAL(plocal)[0];
-	/* models fit but not stored, so that they are not refit when proposed
-	   again (model_cache.c) */
+	/* the models visited: where the stored models are, and the log
+	   marginal likelihoods of models fit but not stored, so that they are
+	   not refit when proposed again (model_cache.c; this replaces the
+	   tree, which took up to n nodes per model) */
 	model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
-	int fitted, stored;
+	model_cache_store(cache, model, vars, 0, REAL(logmarg)[0]);
+	int fitted, stored, found, cwhere;
 	
 	while (m < (INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0]))
 	  {
@@ -204,19 +203,10 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		MH = GetNextModelCandidate(pmodel_old, n, n_sure, model, vars, problocal,
                              varin, varout, Rparents);
 
-		branch = tree;
-		newmodel= 0;
-		for (i = 0; i< n; i++) {
-			int bit =  model[vars[i].index];
-			if (bit == 1) {
-				if (branch->one != NULL) branch = branch->one;
-				else newmodel = 1;
-			} else {
-				if (branch->zero != NULL)  branch = branch->zero;
-				else newmodel = 1;
-			}
-			pmodel  += bit;
-		}
+		for (i = 0; i< n; i++) pmodel += model[vars[i].index];
+		/* found: stored (cwhere >= 0) or fit but not stored (cwhere < 0) */
+		found = model_cache_lookup(cache, model, vars, &logmarg_m, &cwhere);
+		newmodel = !(found && cwhere >= 0);
 
 		if (pmodel  == n_sure || pmodel == n + n_sure) {
 			MH = 1.0/(1.0 - problocal);
@@ -225,7 +215,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		if (newmodel == 1) {
 		  new_loc = nUnique;
 		  prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-		  if (!model_cache_lookup(cache, model, vars, &logmarg_m)) {
+		  if (!found) {
 		    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
 		    GetModel_m(Rmodel_m, model, p);
 		    glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
@@ -238,7 +228,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		  }
 		  postnew = logmarg_m + log(prior_m);
 		} else {
-		  new_loc = branch->where;
+		  new_loc = cwhere;
 		  postnew =  REAL(logmarg)[new_loc] + log(REAL(priorprobs)[new_loc]);
 		}
 
@@ -261,14 +251,14 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 			  }
 			  new_loc = nUnique;
 			  INTEGER(Rcounts)[new_loc] = 0; 
-			  insert_model_tree(tree, vars, n, model, nUnique);
+			  model_cache_store(cache, model, vars, nUnique, logmarg_m);
 			  INTEGER(modeldim)[nUnique] = pmodel;
     	  SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
                      prior_m, sampleprobs, logmarg, shrinkage, priorprobs, nUnique);
 			  stored = 1;
 			  ++nUnique;
 			} else {
-			  /* accepted but not stored (thinning); not in the tree */
+			  /* accepted but not stored (thinning) */
 			  model_cache_insert(cache, model, vars, logmarg_m);
 			}
 		 }

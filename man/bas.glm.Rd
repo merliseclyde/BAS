@@ -267,18 +267,21 @@ default is `n.models = 2500`.}
 large amounts of memory (physical or virtual) for enumeration
 with large model spaces, e.g. > 2^25.}
 
-\item{MCMC.cache}{Memory limit in megabytes (default 100) for a cache of
-the log marginal likelihoods of models that the \code{"MCMC"} and
+\item{MCMC.cache}{Memory limit in megabytes (default 100) for keeping the
+log marginal likelihoods of models that the \code{"MCMC"} and
 \code{"MCMC+BAS"} samplers fit but do not store (proposals that are
 rejected, or accepted but not kept because of thinning), so that a model
-proposed again is not refit.  A cached model that is later accepted is
-refit to obtain its coefficients and standard errors.  A model is stored
-as a bitset with its log marginal likelihood, \code{8 * ceiling(p/64) + 9}
-bytes in a hash table that is kept at most half full, so the default holds
-about 260,000 models when \code{p = 1000} and about two million when
-\code{p <= 64} (the table doubles in size until the next doubling
-would exceed the limit, and then no more models are added).  The results do
-not depend on the cache; \code{MCMC.cache = 0} turns it off.}
+proposed again is not refit.  Such a model that is later accepted is
+refit to obtain its coefficients and standard errors.  The models are kept
+in a hash table as a bit set with the log marginal likelihood,
+\code{8 * ceiling(p/64) + 12} bytes in a table that is at most half full,
+so the default holds about 370,000 models when \code{p = 1000} and 2.6
+million when \code{p <= 64}; after that, models that are not stored are
+refit when proposed again.  The \code{"MCMC"} sampler also uses the table
+to find the models that are stored (in addition to the limit), in place
+of the tree used by \code{method = "BAS"}, which took up to \code{p}
+nodes of about 56 bytes per model.  The results do not depend on the
+cache; \code{MCMC.cache = 0} turns it off.}
 }
 \value{
 \code{bas.glm} returns an object of class \code{basglm}

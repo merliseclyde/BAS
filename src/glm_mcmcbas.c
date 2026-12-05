@@ -128,7 +128,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	/* models fit but not stored in the MCMC phase, so that they are not
 	   refit when proposed again (model_cache.c) */
 	model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
-	int fitted, stored;
+	int fitted, stored, cwhere;
 
 
  	while (nUnique <  nModels && m < INTEGER(BURNIN_Iterations)[0]) {
@@ -159,7 +159,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		if (newmodel == 1) {
 		  new_loc = nUnique;
 		  prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-		  if (!model_cache_lookup(cache, model, vars, &logmargy)) {
+		  if (!model_cache_lookup(cache, model, vars, &logmargy, &cwhere)) {
 		    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
 		    GetModel_m(Rmodel_m, model, p);
 		    glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,

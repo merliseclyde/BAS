@@ -6,68 +6,80 @@
 #include "bas.h"
 #include <stdint.h>
 
-/* A compact cache of the log marginal likelihoods of models that the MCMC
-   samplers have fit but not stored (proposals that were rejected, or
-   accepted on an iteration that is thinned out), so that a model proposed
-   again is not refit.  Only the model, as a bit set over the variables
-   that are sampled, and its log marginal likelihood are kept: 8 bytes per
-   64 variables plus 8 bytes per model, with the table at most half full,
-   so about 32 bytes per model for p <= 64 and 288 bytes for p = 1000.
-   (The tree used by the samplers takes up to p nodes of about 56 bytes for
-   each model, and the stored models their coefficients and standard
-   errors; GitHub issue #20.)  A model taken from the cache and accepted is
-   refit to obtain the rest of its summaries.
+/* A hash table of the models visited by the MCMC samplers (GitHub issue
+   #20).  It holds two kinds of model:
 
-   The table is an open-addressing hash table with linear probing that
-   doubles when it is half full, up to a limit on its memory, after which
-   no more models are added.  It is allocated with R_alloc, so it is freed
-   at the end of the call to the sampler, also on an error or interrupt
-   (the tables that have been outgrown are freed then too, which at most
-   doubles the memory used). */
+   - models stored in the result, with their position ('where'), so that
+     a model proposed again is found without the tree that the samplers
+     used before.  The tree takes up to p nodes of about 56 bytes for each
+     model, up to 56 KB per model when p = 1000;
+
+   - models fit but not stored (proposals that were rejected, or accepted
+     on an iteration that is thinned out), with their log marginal
+     likelihood, so that they are not refit when proposed again.  A model
+     taken from the table that is then accepted is refit to obtain the
+     rest of its summaries.
+
+   A model is kept as a bit set over the variables that are sampled with
+   its log marginal likelihood and position: 8 bytes per 64 variables plus
+   12 bytes, with the table at most half full, so about 40 bytes per model
+   for p <= 64 and 280 bytes for p = 1000.  Stored models are always added;
+   models that are not stored are added only while they take less than
+   the memory limit (max_mb), after which they are refit when proposed
+   again.
+
+   The table uses open addressing with linear probing and doubles when it
+   is half full.  It is allocated with R_alloc, so it is freed at the end
+   of the call to the sampler, also on an error or interrupt (the tables
+   that have been outgrown are freed then too, which at most doubles the
+   memory used). */
+
+#define SLOT_EMPTY  -2
+#define NOT_STORED  -1
 
 struct model_cache {
   int nvars, nwords;
-  R_xlen_t capacity, size, max_size;
+  R_xlen_t capacity, size, n_cached, max_cached;
   uint64_t *keys;   /* nwords per slot */
-  double *values;
-  unsigned char *used;
-  double max_bytes;
+  double *values;   /* log marginal likelihoods */
+  int *where;       /* position in the result, NOT_STORED or SLOT_EMPTY */
   uint64_t *keybuf; /* scratch key */
 };
 
 static size_t cache_slot_bytes(int nwords)
 {
-  return (size_t) nwords * sizeof(uint64_t) + sizeof(double) + 1;
+  return (size_t) nwords * sizeof(uint64_t) + sizeof(double) + sizeof(int);
 }
 
 static void cache_alloc(model_cache *c, R_xlen_t capacity)
 {
+  R_xlen_t i;
+
   c->capacity = capacity;
-  c->keys = (uint64_t *) R_alloc((size_t) capacity * c->nwords, sizeof(uint64_t));
+  c->keys = (uint64_t *) R_alloc((size_t) capacity * c->nwords,
+                                 sizeof(uint64_t));
   c->values = (double *) R_alloc((size_t) capacity, sizeof(double));
-  c->used = (unsigned char *) R_alloc((size_t) capacity, sizeof(unsigned char));
-  memset(c->used, 0, (size_t) capacity);
+  c->where = (int *) R_alloc((size_t) capacity, sizeof(int));
+  for (i = 0; i < capacity; i++) c->where[i] = SLOT_EMPTY;
 }
 
-/* a cache for models over the variables vars[0], ..., vars[nvars - 1], using
-   at most max_mb megabytes; NULL if max_mb is not positive */
+/* a table for models of the nvars sampled variables; models that are not
+   stored may use up to max_mb megabytes (0 to not keep them) */
 model_cache *model_cache_create(int nvars, double max_mb)
 {
   model_cache *c;
-  R_xlen_t cap = 1024;
 
-  if (!(max_mb > 0.0) || nvars < 1) return NULL;
+  if (nvars < 0) return NULL;
   c = (model_cache *) R_alloc(1, sizeof(model_cache));
   c->nvars = nvars;
-  c->nwords = (nvars + 63) / 64;
+  /* one word also when every variable is forced in (a single model) */
+  c->nwords = (nvars > 0) ? (nvars + 63) / 64 : 1;
   c->size = 0;
-  c->max_bytes = max_mb * 1048576.0;
-  /* the table must hold at least one model, half full */
-  while (cap > 2 && (double) cap * cache_slot_bytes(c->nwords) > c->max_bytes) {
-    cap /= 2;
-  }
-  cache_alloc(c, cap);
-  c->max_size = cap / 2;
+  c->n_cached = 0;
+  /* the table is at most half full, so a model takes two slots */
+  c->max_cached = (max_mb > 0.0) ?
+    (R_xlen_t) (max_mb * 1048576.0 / (2.0 * cache_slot_bytes(c->nwords))) : 0;
+  cache_alloc(c, 1024);
   c->keybuf = (uint64_t *) R_alloc(c->nwords, sizeof(uint64_t));
   return c;
 }
@@ -77,6 +89,13 @@ R_xlen_t model_cache_size(model_cache *c)
   return (c == NULL) ? 0 : c->size;
 }
 
+/* the number of models that are in the table but not stored */
+R_xlen_t model_cache_ncached(model_cache *c)
+{
+  return (c == NULL) ? 0 : c->n_cached;
+}
+
+/* the model as a bit set over the sampled variables, in the order of vars */
 static void cache_key(model_cache *c, int *model, struct Var *vars,
                       uint64_t *key)
 {
@@ -84,7 +103,8 @@ static void cache_key(model_cache *c, int *model, struct Var *vars,
 
   memset(key, 0, c->nwords * sizeof(uint64_t));
   for (i = 0; i < c->nvars; i++) {
-    if (model[vars[i].index] == 1) key[i / 64] |= ((uint64_t) 1) << (i % 64);
+    if (model[vars[i].index] == 1)
+      key[i / 64] |= ((uint64_t) 1) << (i % 64);
   }
 }
 
@@ -109,7 +129,7 @@ static R_xlen_t cache_find(model_cache *c, const uint64_t *key)
   R_xlen_t mask = c->capacity - 1,
     s = (R_xlen_t) (cache_hash(key, c->nwords) & (uint64_t) mask);
 
-  while (c->used[s] &&
+  while (c->where[s] != SLOT_EMPTY &&
          memcmp(c->keys + (size_t) s * c->nwords, key,
                 c->nwords * sizeof(uint64_t)) != 0) {
     s = (s + 1) & mask;
@@ -117,19 +137,19 @@ static R_xlen_t cache_find(model_cache *c, const uint64_t *key)
   return s;
 }
 
-/* 1 and *logmarg if the model is in the cache, 0 otherwise */
+/* 1 if the model is in the table, with its log marginal likelihood and
+   its position in the result (-1 if it is not stored); 0 otherwise */
 int model_cache_lookup(model_cache *c, int *model, struct Var *vars,
-                       double *logmarg)
+                       double *logmarg, int *where)
 {
-  uint64_t *key;
   R_xlen_t s;
 
   if (c == NULL || c->size == 0) return 0;
-  key = c->keybuf;
-  cache_key(c, model, vars, key);
-  s = cache_find(c, key);
-  if (!c->used[s]) return 0;
+  cache_key(c, model, vars, c->keybuf);
+  s = cache_find(c, c->keybuf);
+  if (c->where[s] == SLOT_EMPTY) return 0;
   *logmarg = c->values[s];
+  *where = c->where[s];
   return 1;
 }
 
@@ -137,41 +157,61 @@ static void cache_grow(model_cache *c)
 {
   uint64_t *keys = c->keys;
   double *values = c->values;
-  unsigned char *used = c->used;
+  int *where = c->where;
   R_xlen_t old = c->capacity, i, s;
 
   cache_alloc(c, 2 * old);
   for (i = 0; i < old; i++) {
-    if (used[i]) {
+    if (where[i] != SLOT_EMPTY) {
       s = cache_find(c, keys + (size_t) i * c->nwords);
       memcpy(c->keys + (size_t) s * c->nwords, keys + (size_t) i * c->nwords,
              c->nwords * sizeof(uint64_t));
       c->values[s] = values[i];
-      c->used[s] = 1;
+      c->where[s] = where[i];
     }
   }
 }
 
-/* add a model; ignored once the cache has reached its memory limit */
+static void cache_put(model_cache *c, int where, double logmarg)
+{
+  R_xlen_t s = cache_find(c, c->keybuf);
+
+  if (c->where[s] == SLOT_EMPTY) {
+    if (c->size >= c->capacity / 2) {
+      cache_grow(c);
+      s = cache_find(c, c->keybuf);
+    }
+    memcpy(c->keys + (size_t) s * c->nwords, c->keybuf,
+           c->nwords * sizeof(uint64_t));
+    c->size++;
+    if (where == NOT_STORED) c->n_cached++;
+  } else if (c->where[s] == NOT_STORED && where != NOT_STORED) {
+    c->n_cached--;
+  }
+  c->values[s] = logmarg;
+  c->where[s] = where;
+}
+
+/* add a model that is not stored, while the memory limit allows; a model
+   that is stored is left as it is */
 void model_cache_insert(model_cache *c, int *model, struct Var *vars,
                         double logmarg)
 {
-  uint64_t *key;
   R_xlen_t s;
 
   if (c == NULL) return;
-  if (c->size >= c->max_size) {
-    if (2.0 * c->capacity * cache_slot_bytes(c->nwords) > c->max_bytes) return;
-    cache_grow(c);
-    c->max_size = c->capacity / 2;
-  }
-  key = c->keybuf;
-  cache_key(c, model, vars, key);
-  s = cache_find(c, key);
-  if (!c->used[s]) {
-    memcpy(c->keys + (size_t) s * c->nwords, key, c->nwords * sizeof(uint64_t));
-    c->used[s] = 1;
-    c->size++;
-  }
-  c->values[s] = logmarg;
+  cache_key(c, model, vars, c->keybuf);
+  s = cache_find(c, c->keybuf);
+  if (c->where[s] >= 0) return;
+  if (c->where[s] == SLOT_EMPTY && c->n_cached >= c->max_cached) return;
+  cache_put(c, NOT_STORED, logmarg);
+}
+
+/* record that the model is stored at position where in the result */
+void model_cache_store(model_cache *c, int *model, struct Var *vars,
+                       int where, double logmarg)
+{
+  if (c == NULL) return;
+  cache_key(c, model, vars, c->keybuf);
+  cache_put(c, where, logmarg);
 }

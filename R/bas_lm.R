@@ -384,6 +384,21 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25. default; used in determining rank of 
 #' X^TX in Cholesky decomposition with pivoting.
+#' @param MCMC.cache Memory limit in megabytes (default 100) for keeping the
+#' log marginal likelihoods of models that the \code{"MCMC"} sampler
+#' fits but does not store (proposals that are
+#' rejected, or accepted but not kept because of thinning), so that a model
+#' proposed again is not refit.  Such a model that is later accepted is
+#' refit to obtain its coefficients and standard errors.  The models are kept
+#' in a hash table as a bit set with the log marginal likelihood,
+#' \code{8 * ceiling(p/64) + 12} bytes in a table that is at most half full,
+#' so the default holds about 370,000 models when \code{p = 1000} and 2.6
+#' million when \code{p <= 64}; after that, models that are not stored are
+#' refit when proposed again.  The sampler also uses the table
+#' to find the models that are stored (in addition to the limit), in place
+#' of the tree used by \code{method = "BAS"}, which took up to \code{p}
+#' nodes of about 56 bytes per model.  The results do not depend on the
+#' cache; \code{MCMC.cache = 0} turns it off.
 #'
 #' @return \code{bas} returns an object of class \code{bas}
 #'
@@ -637,7 +652,12 @@ bas.lm <- function(formula,
                    GROW = TRUE,
                    expand = 1.25,
                    n.models.init = 2500,
-                   bigmem = FALSE) {
+                   bigmem = FALSE,
+                   MCMC.cache = 100) {
+  if (!(is.numeric(MCMC.cache) && length(MCMC.cache) == 1 &&
+        !is.na(MCMC.cache) && MCMC.cache >= 0)) {
+    stop("MCMC.cache must be a non-negative number (megabytes)")
+  }
   num.updates <- 10
   call <- match.call()
   priormethods <- c(
@@ -1090,7 +1110,8 @@ bas.lm <- function(formula,
       Rpivot = pivot,
       Rtol = tol,
       Rexpand = as.numeric(expand),
-      RnModelsMax = as.integer(n.models.max)
+      RnModelsMax = as.integer(n.models.max),
+      RcacheMB = as.numeric(MCMC.cache)
     ),
     "AMCMC" = .Call(
       C_amcmc_grow,
