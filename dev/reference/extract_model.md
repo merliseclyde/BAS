@@ -135,7 +135,7 @@ coef(pima_bpm)
 #> 
 #>  Based on the top  1 models 
 #>            post mean  post SD    post p(B != 0)
-#> Intercept  -9.938059   1.541571   1.000000     
+#> Intercept  -9.938059   1.541572   1.000000     
 #> npreg       0.103142   0.064517   1.000000     
 #> glu         0.031809   0.006667   1.000000     
 #> bp          0.000000   0.000000   0.000000     

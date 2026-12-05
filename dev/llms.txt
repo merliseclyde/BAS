@@ -9,7 +9,7 @@ checks](https://badges.cranchecks.info/worst/BAS.svg)](https://cran.r-project.or
 [![](https://cranlogs.r-pkg.org/badges/BAS)](https://cran.r-project.org/package=BAS/)
 [![](https://cranlogs.r-pkg.org/badges/grand-total/BAS)](https://cran.r-project.org/package=BAS/)
 [![Coverage
-Status](https://img.shields.io/codecov/c/github/merliseclyde/BAS/master.svg)](https://app.codecov.io/github/merliseclyde/BAS?branch=master)
+Status](https://img.shields.io/codecov/c/github/merliseclyde/BAS/main.svg)](https://app.codecov.io/github/merliseclyde/BAS?branch=main)
 [![R-CMD-check.yaml](https://github.com/merliseclyde/BAS/actions/workflows/check-standard.yaml/badge.svg)](https://github.com/merliseclyde/BAS/actions/workflows/check-standard.yaml)
 [![OpenSSF Best
 Practices](https://www.bestpractices.dev/projects/2055/badge)](https://www.bestpractices.dev/projects/2055)
@@ -82,6 +82,13 @@ Zellner-Siow Cauchy prior via
 
 data(Hald)
 hald.ZS = bas.lm(Y ~ ., data=Hald, prior="ZS-null", modelprior=uniform(), method="BAS")
+#> Warning: bas.lm(prior = "ZS-null") was deprecated in BAS 2.2.0.
+#> ℹ Please use bas.lm(prior = "JZS") instead.
+#> ℹ The Laplace approximation used for "ZS-null" can be inaccurate; "JZS" uses
+#>   numerical integration and is now the default.
+#> This warning is displayed once per session.
+#> Call `lifecycle::last_lifecycle_warnings()` to see where this warning was
+#> generated.
 ```
 
 `BAS` has `summary`, `plot` `coef`, `predict` and `fitted` functions

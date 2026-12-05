@@ -166,7 +166,7 @@ and variance and so the same extended quasi-likelihood:
 <span class="r-in"><span>                   family <span class="op">=</span> <span class="fu">negbin</span><span class="op">(</span><span class="op">)</span>, betaprior <span class="op">=</span> <span class="fu"><a href="g.prior.html">g.prior</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">Pima.tr</span><span class="op">)</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                   modelprior <span class="op">=</span> <span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, method <span class="op">=</span> <span class="st">"BAS"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">pima.nb</span><span class="op">$</span><span class="va">theta</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1.499732 2.983023 1.570119 2.975420 2.977261 2.981684 1.568522 1.508262</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1.499732 2.981775 1.570137 2.974102 2.976073 2.980274 1.568522 1.508269</span>
 <span class="r-in"><span><span class="va">pima.fb</span> <span class="op">&lt;-</span> <span class="fu"><a href="bas.glm.html">bas.glm</a></span><span class="op">(</span><span class="va">npreg</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="va">bmi</span> <span class="op">+</span> <span class="va">glu</span>, data <span class="op">=</span> <span class="va">Pima.tr</span>,</span></span>
 <span class="r-in"><span>                   family <span class="op">=</span> <span class="fu">negbin_FB</span><span class="op">(</span><span class="op">)</span>, betaprior <span class="op">=</span> <span class="fu"><a href="g.prior.html">g.prior</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">Pima.tr</span><span class="op">)</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                   modelprior <span class="op">=</span> <span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span>, method <span class="op">=</span> <span class="st">"BAS"</span><span class="op">)</span></span></span>
@@ -174,8 +174,8 @@ and variance and so the same extended quasi-likelihood:
 <span class="r-out co"><span class="r-pr">#&gt;</span>              EB         FB</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 1.00000000 1.00000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 1.00000000 1.00000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.06626812 0.06629383</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.06781301 0.06785741</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.06626797 0.06629377</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.06781298 0.06785732</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -116,7 +116,7 @@ pima.nb <- bas.glm(npreg ~ age + bmi + glu, data = Pima.tr,
                    family = negbin(), betaprior = g.prior(nrow(Pima.tr)),
                    modelprior = uniform(), method = "BAS")
 pima.nb$theta
-#> [1] 1.499732 2.983023 1.570119 2.975420 2.977261 2.981684 1.568522 1.508262
+#> [1] 1.499732 2.981775 1.570137 2.974102 2.976073 2.980274 1.568522 1.508269
 pima.fb <- bas.glm(npreg ~ age + bmi + glu, data = Pima.tr,
                    family = negbin_FB(), betaprior = g.prior(nrow(Pima.tr)),
                    modelprior = uniform(), method = "BAS")
@@ -124,6 +124,6 @@ cbind(EB = pima.nb$probne0, FB = pima.fb$probne0)
 #>              EB         FB
 #> [1,] 1.00000000 1.00000000
 #> [2,] 1.00000000 1.00000000
-#> [3,] 0.06626812 0.06629383
-#> [4,] 0.06781301 0.06785741
+#> [3,] 0.06626797 0.06629377
+#> [4,] 0.06781298 0.06785732
 ```
