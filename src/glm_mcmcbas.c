@@ -240,7 +240,11 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		memset(pigamma, 0.0, p*sizeof(double));
 
 		update_probs(probs, vars, mcurrent, nModels, p);
-		update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent, modelwork);
+		/* update_tree() takes the index of the last model (as in
+		   lm_mcmcbas.c), not the number of models; with mcurrent it read
+		   the empty slot after the last model as the null model, and
+		   crashed when the tree had no path to it (a non-null bestmodel) */
+		update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent - 1, modelwork);
 
  // now sample
 

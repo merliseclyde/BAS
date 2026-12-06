@@ -127,10 +127,10 @@ void gexpectations(int p, int pmodel, int nobs, double R2, double alpha, int met
       gmix_logmarg_shrinkage(GMIX_JZS, R2, nobs, pmodel, alpha,
                              logmarg, shrinkage);
       break;
-  default:
+  default: // # nocov start
+      // should not get here: bas.lm() checks the prior
       error("Method must be one of g-prior, hyper-g, laplace (hyper-g), AIC, BIC, ZS-null, or ZS-full\n");
-      // should not get here
-      break;
+      break; // # nocov end
     }
 }
 
@@ -150,6 +150,10 @@ int cholregpivot(double *XtY, double *XtX, double *coefficients, double *se, dou
 	job = 01;
 	info = 1;
 
+	/* the work arrays are released on return (vmaxset below); R_alloc alone
+	   keeps them until the .Call returns, about 1.4 KB for every model fit
+	   by a sampler (GitHub issue #20) */
+	const void *vmax = vmaxget();
 	piv  = (int *)  R_alloc(p, sizeof(int));
 	memset(piv, 0, p*sizeof(int));
 
@@ -253,6 +257,7 @@ ete = 0.0;
 			l += 1;
 		}
 	}
+	vmaxset(vmax);
 return(rank);
   }
 
@@ -510,7 +515,7 @@ double log_laplace_2F1(double a, double b, double c, double z)
      if (c > b + a)
      logint =  lgammafn(c) + lgammafn(c - a - b) - lgammafn(c - b)
        - lgammafn(c - a);
-     else logint = log(0.0);
+     else logint = log(0.0); // # nocov: hypergeometric2F1() returns Inf first
    }
    else{
 /*  Laplace approximation in terms of exp(tau) = g  */

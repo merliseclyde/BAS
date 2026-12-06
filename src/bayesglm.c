@@ -74,19 +74,16 @@ SEXP glm_fit(SEXP RX, SEXP RY,SEXP family, SEXP Roffset, SEXP Rweights, SEXP Rpr
   //  if (getListElement(Rpriorcoef, "hyper") != R_NilValue)
   hyper = REAL(getListElement(Rpriorcoef, "hyper"));
 
-  if  (strcmp(coefprior->class, "gprior") == 0) {
-    coefprior->shrinkage = shrinkage_gprior;
-    coefprior->log_marginal_likelihood = log_marginal_likelihood_gprior;
-    if  (strcmp(coefprior->family, "fixed-g-prior") == 0)
-      coefprior->g = g_gprior;
-    else
-      coefprior->g = g_EB_local;
-}
+  /* only the information criteria (bic.prior(), aic.prior(), IC.prior());
+     bayesglm.fit() checks this.  The branch for "gprior" never matched the
+     class of g.prior() ("g-prior"), so other priors left these functions
+     unset and crashed R */
   if  (strcmp(coefprior->class, "IC") == 0) {
     coefprior->shrinkage = no_shrinkage;
     coefprior->log_marginal_likelihood = log_marginal_likelihood_IC;
     coefprior->g = no_g;
-}
+  }
+  else error("bayesglm.fit only implements bic.prior(), aic.prior() and IC.prior()"); // # nocov
 
 
     glmfamily->initialize(Y, mu, weights, n);
@@ -131,10 +128,11 @@ SEXP glm_fit(SEXP RX, SEXP RY,SEXP family, SEXP Roffset, SEXP Rweights, SEXP Rpr
 
     //    Rprintf("rank %ld \n", rank);
 
-    if (n < rank) {
+    // the rank cannot exceed the number of observations
+    if (n < rank) { // # nocov start
       warning("X has rank %d but there are only %d observations", rank, n);
       conv = 1;
-    }
+    } // # nocov end
 
     for (j=0; j<p; j++) {
       coef[pivot[j] - 1] = coefwork[j];
@@ -170,6 +168,9 @@ SEXP glm_fit(SEXP RX, SEXP RY,SEXP family, SEXP Roffset, SEXP Rweights, SEXP Rpr
 
   if (rank == p)   chol2se(&Xwork[0], &se[0], &R[0], &cov[0], p, n);
       else	{
+	  /* the aliased coefficients are 0 with standard error 0; se was not
+	     set for them */
+	  memset(se, 0, p * sizeof(double));
 	  QR2cov(&Xwork[0], &R[0], &cov[0], rank, n);
   	for (j=0; j < rank; j++)  se[pivot[j]-1] = cov[j*rank + j];
         }

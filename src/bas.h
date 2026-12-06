@@ -89,8 +89,6 @@ betapriorptr * make_betaprior_structure(SEXP betaprior, SEXP glmfamily);
 double CalculateRSquareFull(double *XtY, double *XtX, double *XtXwork, double *XtYwork,
                             SEXP Rcoef_m, SEXP Rse_m, int p, int nobs, double yty, double SSY);
 int *GetModel_m(SEXP Rmodel_m, int *model, int p);
-void SetModel2(double logmargy, double shrinkage_m, double prior_m,
-               SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs, int m);
 
 void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspace,
                   SEXP deviance, SEXP R2, SEXP Q, SEXP Rintercept, 
@@ -271,12 +269,8 @@ double testBF_prior_glm_logmarg(SEXP hyperparams, int pmodel, double W,
                                 int Laplace );
 
 double no_shrinkage(double dev,  double regSS, int n, int p, int pgamma, double g,  double *hyper);
-double shrinkage_gprior(double dev,  double regSS, int n, int p, int pgamma,  double g, double *hyper);
-double g_EB_local(double dev,  double regSS, int n, int p, int pgamma, double *hyper);
-double g_gprior(double dev,  double regSS, int n, int p, int pgamma, double *hyper);
 double no_g(double dev,  double regSS, int n, int p, int pgamma, double *hyper);
 double log_marginal_likelihood_IC(double dev, double regSS, int n, int p, int pgamma, double g, double *hyper) ;
-double log_marginal_likelihood_gprior(double dev, double regSS, int n, int p, int pgamma, double g, double *hyper);
 
 
 extern double loghyperg1F1(double, double, double, int);
@@ -416,10 +410,11 @@ void insert_model_tree(struct Node *tree, struct Var *vars,  int n, int *model, 
 /* hash table of the models visited by the MCMC samplers: where the stored
    models are, and the log marginal likelihoods of models fit but not
    stored (model_cache.c) */
+/* refit.c: whether the samplers store coefficients (issue #20) */
+int bas_store_coef(void);
+
 typedef struct model_cache model_cache;
 model_cache *model_cache_create(int nvars, double max_mb);
-R_xlen_t model_cache_size(model_cache *c);
-R_xlen_t model_cache_ncached(model_cache *c);
 int model_cache_lookup(model_cache *c, int *model, struct Var *vars,
                        double *logmarg, int *where);
 void model_cache_insert(model_cache *c, int *model, struct Var *vars,
@@ -448,11 +443,7 @@ double GetNextModel_AMC(struct Var *vars,
                       double *Cov, double delta);
 void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *model, int n, int m, double *pigamma, double eps);
 
-void SetModel1(SEXP Rfit, SEXP Rmodel_m,
-               SEXP beta, SEXP se, SEXP modelspace, SEXP deviance, SEXP R2, SEXP Q, SEXP Rintercept, int m);
 
-void SetModel2(double logmargy, double shrinkage_m, double prior_m,
-               SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs, int m);
 double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
                 double *XtYwork, double *XtXwork, double yty, double SSY, int pmodel, int p,
                 int nobs, int m, double *pmse_m, int *rank_m, int pivot, double tol);

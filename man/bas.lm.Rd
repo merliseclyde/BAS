@@ -40,7 +40,8 @@ bas.lm(
   expand = 1.25,
   n.models.init = 2500,
   bigmem = FALSE,
-  MCMC.cache = 100
+  MCMC.cache = 100,
+  coefficients = TRUE
 )
 }
 \arguments{
@@ -327,6 +328,16 @@ to find the models that are stored (in addition to the limit), in place
 of the tree used by \code{method = "BAS"}, which took up to \code{p}
 nodes of about 56 bytes per model.  The results do not depend on the
 cache; \code{MCMC.cache = 0} turns it off.}
+
+\item{coefficients}{Logical (default TRUE): store the MLEs and their
+standard errors (\code{mle} and \code{mle.se}) of every model.  With
+\code{FALSE} only the summaries of each model are stored (log marginal
+likelihood, shrinkage, R2 and MSE, rank and size, prior and posterior
+probabilities), which reduces the memory for large model spaces by
+about two thirds (GitHub issue #20); \code{coef()}, \code{predict()},
+\code{fitted()} and \code{confint()} then compute the coefficients of the
+models they use, by default the top models with posterior probability
+0.999 (at most 10000), unless \code{n.models} or \code{top} is given.}
 }
 \value{
 \code{bas} returns an object of class \code{bas}
@@ -359,9 +370,9 @@ method "MCMC".}
 \item{mle}{list of lists with one list per model giving the
 MLE (OLS) estimate of each (nonzero) coefficient for each model. NOTE: The
 intercept is the mean of Y as each column of X has been centered by
-subtracting its mean.}
+subtracting its mean; \code{NULL} with \code{coefficients = FALSE}.}
 \item{mle.se}{list of lists with one list per model
-giving the MLE (OLS) standard error of each coefficient for each model}
+giving the MLE (OLS) standard error of each coefficient for each model; \code{NULL} with \code{coefficients = FALSE}.}
 \item{prior}{the name of the prior that created the BMA object}
 \item{alpha}{value of hyperparameter in coefficient prior used to create the BMA
 object. }

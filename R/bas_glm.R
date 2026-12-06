@@ -237,6 +237,15 @@
 #' of the tree used by \code{method = "BAS"}, which took up to \code{p}
 #' nodes of about 56 bytes per model.  The results do not depend on the
 #' cache; \code{MCMC.cache = 0} turns it off.
+#' @param coefficients Logical (default TRUE): store the MLEs and their
+#' standard errors (\code{mle} and \code{mle.se}) of every model.  With
+#' \code{FALSE} only the summaries of each model are stored (log marginal
+#' likelihood, shrinkage, deviance, rank and size, prior and posterior
+#' probabilities), which reduces the memory for large model spaces by
+#' about two thirds (GitHub issue #20); \code{coef()}, \code{predict()},
+#' \code{fitted()} and \code{confint()} then compute the coefficients of the
+#' models they use, by default the top models with posterior probability
+#' 0.999 (at most 10000), unless \code{n.models} or \code{top} is given.
 #' @return \code{bas.glm} returns an object of class \code{basglm}
 #'
 #' An object of class \code{basglm} is a list containing at least the following
@@ -253,10 +262,10 @@
 #' with one list per model with variables that are included in the model}
 #' \item{probne0}{the posterior probability that each variable is non-zero}
 #' \item{mle}{list of lists with one list per model giving the GLM
-#' estimate of each (nonzero) coefficient for each model.} 
+#' estimate of each (nonzero) coefficient for each model; \code{NULL} with \code{coefficients = FALSE}.}
 #' \item{mle.se}{list of
 #' lists with one list per model giving the GLM standard error of each
-#' coefficient for each model} 
+#' coefficient for each model; \code{NULL} with \code{coefficients = FALSE}.}
 #' \item{deviance}{the GLM deviance for each model}
 #' \item{dispersion}{for the `Gamma()`, `quasipoisson()` and `gaussian()`
 #' families, the
@@ -370,7 +379,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = deprecated(), renormalize = FALSE,
                     force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
-                    bigmem = FALSE, MCMC.cache = 100) {
+                    bigmem = FALSE, MCMC.cache = 100,
+                    coefficients = TRUE) {
   num.updates <- 10
   call <- match.call()
 
@@ -381,6 +391,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   if (is.function(family)) {
     family <- family()
   }
+  if (!(is.logical(coefficients) && length(coefficients) == 1 &&
+        !is.na(coefficients))) {
+    stop("coefficients must be TRUE or FALSE")
+  }
   if (!(is.numeric(MCMC.cache) && length(MCMC.cache) == 1 &&
         !is.na(MCMC.cache) && MCMC.cache >= 0)) {
     stop("MCMC.cache must be a non-negative number (megabytes)")
@@ -389,32 +403,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   # the NB2 model with theta fixed
   family <- .as.negbin(family)
 
-  if (!(family$family %in% c("binomial", "poisson", "quasipoisson", "Gamma",
-                             "gaussian", "negbin"))) {
-    stop(paste("family ", family$family, "not implemented"))
-  }
-  else {
-    if (family$family == "binomial") {
-      if (family$link != "logit") {
-        stop("Only logit link is implemented for binomial family currently")
-      }
-    }
-    if (family$family == "Gamma") {
-      if (family$link != "log") {
-        stop("Only log link is implemented for Gamma family currently")
-      }
-    }
-    if (family$family %in% c("poisson", "quasipoisson", "negbin")) {
-      if (family$link != "log") {
-        stop("Only log link is implemented for poisson family currently")
-      }
-    }
-    if (family$family == "gaussian") {
-      if (family$link != "identity") {
-        stop("Only identity link is implemented for gaussian family currently")
-      }
-    }
-  }
+  .check.glm.family(family, c("binomial", "poisson", "quasipoisson", "Gamma",
+                               "gaussian", "negbin"))
   # GitHub issues #15 and #106: families with a overdispersion parameter, the
   # dispersion or the negative binomial theta, which is integrated out
   # ("FB") or estimated by empirical Bayes ("EB").  The choice is the
@@ -570,7 +560,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       "eplogp" = eplogprob(glm(Y ~ X - 1,
                                family = family, weights = weights,
                                offset = offset)),
-      "marg-eplogp" = eplogprob.marg(Y, X),
+      # correlations with a numeric response: a factor gave an error in
+      # cor(); for a two column binomial response, the proportions
+      "marg-eplogp" = eplogprob.marg(
+        if (is.factor(Y)) as.numeric(Y != levels(Y)[1])
+        else if (is.matrix(Y)) Y[, 1] / pmax(rowSums(Y), 1)
+        else as.numeric(Y), X),
       "uniform" = c(1.0, rep(.5, p - 1)),
       "Uniform" = c(1.0, rep(.5, p - 1))
     )
@@ -753,6 +748,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     weights.all <- coerced$weights
   }
   
+  # with coefficients = FALSE the samplers do not store the MLEs and their
+  # standard errors (GitHub issue #20); restored on exit, also on an error
+  old.store <- .Call(C_set_store_coef, coefficients)
+  on.exit(.Call(C_set_store_coef, old.store), add = TRUE)
   result <- switch(method,
     "MCMC_OLD" = .Call(C_glm_mcmc,
       RY = y, X = X,
@@ -852,6 +851,12 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   )
 
 
+  if (!coefficients) {
+    result$mle <- NULL
+    result$mle.se <- NULL
+  }
+  # to compute the coefficients again when they are not stored (refit.R)
+  result$fit.control <- list(control = control, laplace = laplace)
   result$namesx <- namesx
   result$n <- nrow(X)
   result$modelprior <- modelprior
@@ -890,7 +895,9 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   result$offset <- as.numeric(offset.org)
   result$call <- call
   result$terms <- mt
-  result$contrasts <- attr(X, "contrasts")
+  # from the model matrix before centering or subsetting, which drop the
+  # attribute: predictions with newdata used the default contrasts
+  result$contrasts <- attr(Xorg, "contrasts")
   result$xlevels <- .getXlevels(mt, mf)
   result$model <- mf
 
@@ -932,6 +939,20 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
 
   class(result) <- c("basglm", "bas")
   return(result)
+}
+
+# the families and links implemented in C (family.c)
+.check.glm.family <- function(family, families) {
+  if (!(family$family %in% families)) {
+    stop(paste("family ", family$family, "not implemented"))
+  }
+  links <- c(binomial = "logit", poisson = "log", quasipoisson = "log",
+             negbin = "log", Gamma = "log", gaussian = "identity")
+  if (family$link != links[[family$family]]) {
+    stop("Only ", links[[family$family]], " link is implemented for ",
+         family$family, " family currently")
+  }
+  invisible(family)
 }
 
 # log-likelihood of the negative binomial (NB2) at theta, or maximized over
@@ -1068,6 +1089,6 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       disp <- deviance / sum(w)
       sum(stats::dnorm(y, mu, sqrt(disp / w), log = TRUE))
     },
-    -0.5 * deviance
+    -0.5 * deviance # nocov (bas.glm() checks the family)
   )
 }

@@ -41,6 +41,10 @@
 list2matrix.bas <- function(x, what, which.models = NULL) {
   namesx <- x$namesx
   if (is.null(which.models)) which.models <- 1:x$n.models
+  if (what %in% c("mle", "mle.se")) {
+    # computed for these models if they were not stored (refit.R)
+    x <- .with.coef(x, which.models)
+  }
   listobj <- x[[what]][which.models]
   which <- x$which[which.models]
   n.models <- length(which.models)

@@ -59,7 +59,8 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
   if (n.models > 2^25 && !bigmem && !(method == "MCMC")) {
     stop(paste0("Number of requested models to sample is ",
                n.models,
-               "; rerun with bigmem=TRUE or using method='MCMC'"
+               "; rerun with bigmem=TRUE (and consider coefficients=FALSE ",
+               "to reduce the memory) or using method='MCMC'"
                ))
   }
   return(n.models)
@@ -399,6 +400,15 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' of the tree used by \code{method = "BAS"}, which took up to \code{p}
 #' nodes of about 56 bytes per model.  The results do not depend on the
 #' cache; \code{MCMC.cache = 0} turns it off.
+#' @param coefficients Logical (default TRUE): store the MLEs and their
+#' standard errors (\code{mle} and \code{mle.se}) of every model.  With
+#' \code{FALSE} only the summaries of each model are stored (log marginal
+#' likelihood, shrinkage, R2 and MSE, rank and size, prior and posterior
+#' probabilities), which reduces the memory for large model spaces by
+#' about two thirds (GitHub issue #20); \code{coef()}, \code{predict()},
+#' \code{fitted()} and \code{confint()} then compute the coefficients of the
+#' models they use, by default the top models with posterior probability
+#' 0.999 (at most 10000), unless \code{n.models} or \code{top} is given.
 #'
 #' @return \code{bas} returns an object of class \code{bas}
 #'
@@ -430,9 +440,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \item{mle}{list of lists with one list per model giving the
 #' MLE (OLS) estimate of each (nonzero) coefficient for each model. NOTE: The
 #' intercept is the mean of Y as each column of X has been centered by
-#' subtracting its mean.}
+#' subtracting its mean; \code{NULL} with \code{coefficients = FALSE}.}
 #' \item{mle.se}{list of lists with one list per model
-#' giving the MLE (OLS) standard error of each coefficient for each model}
+#' giving the MLE (OLS) standard error of each coefficient for each model; \code{NULL} with \code{coefficients = FALSE}.}
 #' \item{prior}{the name of the prior that created the BMA object}
 #' \item{alpha}{value of hyperparameter in coefficient prior used to create the BMA
 #' object. }
@@ -653,7 +663,12 @@ bas.lm <- function(formula,
                    expand = 1.25,
                    n.models.init = 2500,
                    bigmem = FALSE,
-                   MCMC.cache = 100) {
+                   MCMC.cache = 100,
+                   coefficients = TRUE) {
+  if (!(is.logical(coefficients) && length(coefficients) == 1 &&
+        !is.na(coefficients))) {
+    stop("coefficients must be TRUE or FALSE")
+  }
   if (!(is.numeric(MCMC.cache) && length(MCMC.cache) == 1 &&
         !is.na(MCMC.cache) && MCMC.cache >= 0)) {
     stop("MCMC.cache must be a non-negative number (megabytes)")
@@ -1023,6 +1038,10 @@ bas.lm <- function(formula,
 
  
   #  sampleprobs = as.double(rep(0.0, n.models))
+  # with coefficients = FALSE the samplers do not store the MLEs and their
+  # standard errors (GitHub issue #20); restored on exit, also on an error
+  old.store <- .Call(C_set_store_coef, coefficients)
+  on.exit(.Call(C_set_store_coef, old.store), add = TRUE)
   result <- switch(
     method,
     "BAS_OLD" = .Call(
@@ -1178,6 +1197,12 @@ bas.lm <- function(formula,
       Rtol = tol
     )
   )
+  if (!coefficients) {
+    result$mle <- NULL
+    result$mle.se <- NULL
+  }
+  # to compute the coefficients again when they are not stored (refit.R)
+  result$fit.control <- list(pivot = pivot, tol = tol)
   result$rank_deficient <- FALSE
   if (any(is.na(result$logmarg))) {
     warning(
@@ -1255,7 +1280,9 @@ bas.lm <- function(formula,
   result$mean.x <- mean.x
   result$call <- call
 
-  result$contrasts <- attr(X, "contrasts")
+  # from the model matrix before centering or subsetting, which drop the
+  # attribute: predictions with newdata used the default contrasts
+  result$contrasts <- attr(Xorg, "contrasts")
   result$xlevels <- .getXlevels(mt, mf)
   result$terms <- mt
   result$model <- mf

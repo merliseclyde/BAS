@@ -77,6 +77,8 @@ double phi1_int(double a, double b, double c, double x, double y, int div, doubl
     epsabs = R_pow(DBL_EPSILON, 0.25);
     epsrel = epsabs;
     lenw = 4 * limit;
+    /* released on return, rather than when the .Call returns */
+    const void *vmax = vmaxget();
     iwork = (int *) R_alloc((size_t) limit, sizeof(int));
     work = (double *) R_alloc((size_t) lenw, sizeof(double));
     
@@ -108,6 +110,7 @@ double phi1_int(double a, double b, double c, double x, double y, int div, doubl
     
     if (scale > 0) offset = (double) div * log(scale);
     
+    vmaxset(vmax);
     UNPROTECT(1);
     return(log(result)- offset);
 }

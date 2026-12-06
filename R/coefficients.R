@@ -95,13 +95,17 @@ coef.bas <- function(object, n.models, estimator = "BMA", ...) {
     n.models <- 1
   }
   if (missing(n.models)) {
-    n.models <- length(postprobs)
+    # without stored coefficients, the models are fit again: by default the
+    # top models with posterior probability 0.999 (at most 10000)
+    n.models <- if (is.null(object$mle)) .n.models.refit(object) else
+      length(postprobs)
   }
 
   topm <- order(-postprobs)[1:n.models]
+  object <- .with.coef(object, topm)
   postprobs <- postprobs[topm] / sum(postprobs[topm])
   shrinkage <- object$shrinkage[topm]
-  conditionalmeans <- list2matrix.bas(object, "mle")[topm, , drop = F]
+  conditionalmeans <- list2matrix.bas(object, "mle", which.models = topm)
   conditionalmeans[, -1] <- sweep(conditionalmeans[, -1, drop = F], 1,
     shrinkage,
     FUN = "*"
@@ -113,7 +117,7 @@ coef.bas <- function(object, n.models, estimator = "BMA", ...) {
      object$prior = object$betaprior$class
   }
   
-  conditionalsd <- list2matrix.bas(object, "mle.se")[topm, , drop = F]
+  conditionalsd <- list2matrix.bas(object, "mle.se", which.models = topm)
   if (!(object$prior == "AIC" | object$prior == "BIC" | object$prior == "IC")) {
     conditionalsd[, -1] <- sweep(conditionalsd[, -1, drop = F], 1,
       sqrt(shrinkage),

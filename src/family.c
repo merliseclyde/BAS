@@ -704,7 +704,7 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 		glmfamily->initialize = binomial_initialize;
 		glmfamily->loglik = binomial_loglik;
 		if (strcmp(glmfamily->link, "logit") != 0) {
-		  warning("no other links implemented yet, using logit\n");
+		  warning("no other links implemented yet, using logit\n"); // # nocov: bas.glm() and bayesglm.fit() check the link
 		}
 
 		glmfamily->linkfun = logit_link;
@@ -720,7 +720,7 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->variance = poisson_variance;
 	  glmfamily->loglik =  poisson_loglik;
 	  if (strcmp(glmfamily->link, "log") != 0) {
-	    warning("no other links implemented yet, using log\n");
+	    warning("no other links implemented yet, using log\n"); // # nocov: bas.glm() and bayesglm.fit() check the link
 	  }
 	  glmfamily->linkfun = log_link;
 	  glmfamily->mu_eta = log_mu_eta;
@@ -775,7 +775,7 @@ struct glmfamilystruc * make_glmfamily_structure(SEXP family) {
 	  glmfamily->variance = gamma_variance;
 	  glmfamily->loglik =  gamma_loglik;
 	  if (strcmp(glmfamily->link, "log") != 0) {
-	    warning("no other links implemented yet, using log\n");
+	    warning("no other links implemented yet, using log\n"); // # nocov: bas.glm() and bayesglm.fit() check the link
 	  }
 	  glmfamily->linkfun = log_link;
 	  glmfamily->mu_eta = log_mu_eta;

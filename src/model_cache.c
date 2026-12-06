@@ -84,17 +84,6 @@ model_cache *model_cache_create(int nvars, double max_mb)
   return c;
 }
 
-R_xlen_t model_cache_size(model_cache *c)
-{
-  return (c == NULL) ? 0 : c->size;
-}
-
-/* the number of models that are in the table but not stored */
-R_xlen_t model_cache_ncached(model_cache *c)
-{
-  return (c == NULL) ? 0 : c->n_cached;
-}
-
 /* the model as a bit set over the sampled variables, in the order of vars */
 static void cache_key(model_cache *c, int *model, struct Var *vars,
                       uint64_t *key)

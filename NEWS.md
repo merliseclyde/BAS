@@ -2,6 +2,36 @@
 
 ## Changes
 
+* New argument `coefficients` in `bas.lm()` and `bas.glm()` (default `TRUE`).  With `coefficients = FALSE` the
+coefficients and standard errors of each model (`mle` and `mle.se`) are not stored, only the summaries of each model
+(log marginal likelihood, shrinkage, R2 or deviance, rank and size, probabilities); `coef()`, `predict()`, `fitted()`,
+`confint()` and `list2matrix.bas()` compute the coefficients of the models they use with the same C code as the samplers,
+by default the top models with posterior probability 0.999 (at most 10,000).  Enumerating 21 predictors (2 million
+models) with `bas.lm()` takes a 377 MB object and 1.4 GB at most, rather than 1.1 GB and 4.5 GB, and `coef()` takes 0.4 s
+rather than 19 s.  GitHub issue #20
+
+* Fixed a memory leak in the linear model samplers: the Cholesky decomposition with pivoting kept its work arrays
+(about 1.4 KB) for every model fit until the sampler returned, so that enumerating 21 predictors with `bas.lm()` needed
+more than 8 GB; it now needs 4.5 GB with the coefficients stored.  The numerical integration for the CCH priors kept
+its work arrays the same way.  GitHub issue #20
+
+* Fixed a crash (segfault) in `bas.glm(method = "MCMC+BAS")` when `bestmodel` was not the null model: the update of the
+sampling probabilities after the MCMC phase read past the last model.
+
+* `bayesglm.fit()` gives an error for priors other than `bic.prior()`, `aic.prior()` and `IC.prior()`, which are the
+ones it implements: `g.prior()` crashed R and the others gave obscure errors.  `bic.prior()` without `n` used `n` rather
+than `log(n)` as the penalty, and the standard errors of aliased coefficients were not set.  Unsupported families
+and links give the same errors as in `bas.glm()`.
+
+* `initprobs = "marg-eplogp"` in `bas.glm()` gave an error for a factor response.
+
+* `predict()` with `newdata` used the default contrasts rather than those given to `bas.lm()` (always) or `bas.glm()`
+(when some weights are zero), as the contrasts were taken from the model matrix after centering or subsetting.
+
+* `hypergeometric1F1(a, a, x)` returns `x` (the log of `exp(x)`); for large `x` it gave `-Inf`.
+
+* Removed code that was not used: the old linear model MCMC sampler (`lm_mcmc.c`).
+
 * `method = "MCMC"` in `bas.lm()` and `bas.glm()` finds the models it has already stored with a hash table rather than
 the tree used for sampling without replacement (`method = "BAS"`), which took up to p nodes of about 56 bytes for each
 model: up to 56 KB per model when p = 1000, against about 280 bytes in the table.  For `bas.lm()` with p = 1000 and

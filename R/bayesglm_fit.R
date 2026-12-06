@@ -21,12 +21,12 @@
 #' @param offset a priori known component to be included in the linear
 #' predictor
 #' @param family a description of the error distribution and link function for
-#' exponential family; currently only binomial(), poisson(), and Gamma() with canonical
-#' links are implemented.
+#' exponential family; currently only binomial() with the logit link, and
+#' poisson() and Gamma() with the log link, are implemented.
 #' @param coefprior function specifying prior distribution on coefficients with
 #' optional hyperparameters leading to marginal likelihood calculations;
-#' options include \code{bic.prior()},\code{ aic.prior()}, and
-#' \code{ic.prior()}
+#' options are \code{bic.prior()},\code{ aic.prior()}, and
+#' \code{IC.prior()}; use \code{\link{bas.glm}} for the other priors
 #' @param control a list of parameters that control convergence in the fitting
 #' process.  See the documentation for \code{glm.control()}
 #' @param intercept should an intercept be included in the null model?
@@ -67,6 +67,7 @@ bayesglm.fit <-
     
 #  if (!is.double(x)) stop("x must be a numeric vector/matrix")
     
+    .check.glm.family(family, c("binomial", "poisson", "Gamma"))
     x <- as.matrix(x)
     storage.mode(x) <- "double"
     ynames <- if (is.matrix(y)){
@@ -86,7 +87,14 @@ bayesglm.fit <-
     if (is.null(weights)) weights <- rep.int(1, nobs)
     if (is.null(offset)) offset <- rep.int(0, nobs)
     eval(family$initialize)
-    if (coefprior$family == "BIC" & is.null(coefprior$hyper)) coefprior$hyper = as.numeric(nobs)
+    # the C code (bayesglm.c) implements only these; other priors left its
+    # functions unset, and g.prior() crashed R
+    if (!identical(coefprior$class, "IC")) {
+      stop("bayesglm.fit only implements bic.prior(), aic.prior() and ",
+           "IC.prior(); use bas.glm() for other priors")
+    }
+    # the BIC penalty is log(n); it was n when bic.prior() was given without n
+    if (coefprior$family == "BIC" & is.null(coefprior$hyper)) coefprior$hyper = log(as.numeric(nobs))
     newfit <- .Call(C_glm_fit,
       RX = x, RY = y,
       family = family, Roffset = offset,

@@ -13,6 +13,9 @@ double loghyperg1F1(double a, double b, double x, int laplace)
      hypergeometric1F1() are deprecated and ignored (GitHub issue #116) */
   double y;
 
+  /* 1F1(a; a; x) = exp(x); the Cephes function overflows for large x and
+     the Laplace approximation below gave -Inf */
+  if (a == b) return x;
   if (b > a && a > 0.0) {
     /* 1F1(a; b; x) = int_0^1 u^(a-1) (1-u)^(b-a-1) exp(x u) du / B(a, b - a),
        by the series or the scaled integration in tcch_integrate.c, which
@@ -83,7 +86,7 @@ double loghyperg1F1_laplace(double a, double b, double x)
 
 	//	Rprintf("mode %lf prec %lf, Lap 1F1(%lf, %lf, %lf) = %lf\n", mode, prec, a,b,x, logy);
      }
-     else {logy = 0.0;}
+     else {logy = 0.0;} // # nocov (x = 0: the Cephes function is 1)
   }
   else {
     logy = x + loghyperg1F1_laplace(b - a, a, -x);

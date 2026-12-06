@@ -546,30 +546,6 @@ double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m
   return R2_m;
 }
 
-// used with glm*
-void SetModel2(double logmargy, double shrinkage_m, double prior_m,
-               SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs, int m) {
-  REAL(sampleprobs)[m] = 0.0;
-  REAL(logmarg)[m] = logmargy;
-  REAL(shrinkage)[m] = shrinkage_m;
-  REAL(priorprobs)[m] = prior_m;
-}
-
-// used with glm_*.c
-void SetModel1(SEXP Rfit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspace,
-               SEXP deviance, SEXP R2, SEXP Q, SEXP Rintercept, int m) {
-  
-  SET_ELEMENT(beta, m, getListElement(getListElement(Rfit, "fit"),"coefficients"));
-  SET_ELEMENT(se, m, getListElement(getListElement(Rfit, "fit"),"se"));
-  SET_ELEMENT(modelspace, m, Rmodel_m);
-  
-  REAL(R2)[m] = NA_REAL;
-  REAL(deviance)[m] = REAL(getListElement(getListElement(Rfit, "fit"),"deviance"))[0];
-  REAL(Q)[m] = REAL(getListElement(getListElement(Rfit, "lpy"),"Q"))[0];
-  REAL(Rintercept)[m] = REAL(getListElement(getListElement(Rfit, "lpy"),"intercept"))[0];
-}
-
-// used with glm_*.c
 void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspace,
                   SEXP deviance, SEXP R2, SEXP Q, SEXP Rintercept, 
                   double prior_m, SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs,
@@ -582,8 +558,10 @@ void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspa
   REAL(sampleprobs)[m] = 0.0;
   REAL(priorprobs)[m] = prior_m;
   
-  SET_ELEMENT(beta, m, getListElement(getListElement(glm_fit, "fit"),"coefficients"));
-  SET_ELEMENT(se, m, getListElement(getListElement(glm_fit, "fit"),"se"));
+  if (bas_store_coef()) {
+    SET_ELEMENT(beta, m, getListElement(getListElement(glm_fit, "fit"),"coefficients"));
+    SET_ELEMENT(se, m, getListElement(getListElement(glm_fit, "fit"),"se"));
+  }
   SET_ELEMENT(modelspace, m, Rmodel_m);
   
   /* R2 is recomputed in R for GLMs, so this slot carries the dispersion
@@ -607,8 +585,10 @@ void SetModel_lm(double logmarg_m, double shrinkage_m, double prior_m,
   REAL(shrinkage)[m] = shrinkage_m;
   REAL(priorprobs)[m] = prior_m;
   
-  SET_ELEMENT(beta, m, Rcoef_m);
-  SET_ELEMENT(se, m, Rse_m);
+  if (bas_store_coef()) {
+    SET_ELEMENT(beta, m, Rcoef_m);
+    SET_ELEMENT(se, m, Rse_m);
+  }
   SET_ELEMENT(modelspace, m, Rmodel_m);
   
   REAL(R2)[m] = R2_m;

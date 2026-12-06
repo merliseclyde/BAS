@@ -116,7 +116,7 @@ plot.bas = function (x,
     labpos <- if (adj.x)
       label.pos[1 + as.numeric(x > mean(range(x)))]
     else
-      3
+      3 # nocov (text.id() is always called with adj.x = TRUE)
     text(
       x,
       y,

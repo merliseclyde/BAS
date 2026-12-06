@@ -398,7 +398,12 @@ predict.bas <- function(object,
   best <- order(-postprobs)
   if (!is.null(top)) {
     best <- best[1:top]
+  } else if (is.null(object$mle)) {
+    # without stored coefficients, the models are fit again: by default the
+    # top models with posterior probability 0.999 (at most 10000)
+    best <- best[seq_len(.n.models.refit(object))]
   }
+  object <- .with.coef(object, best)
   models <- object$which[best]
   beta <- object$mle[best]
   gg <- object$shrinkage[best]
@@ -575,7 +580,7 @@ fitted.bas <- function(object,
                        ...) {
   nmodels <- length(object$which)
   X <- object$X
-  if (is.null(top)) {
+  if (is.null(top) && !is.null(object$mle)) {
     top <- nmodels
   }
   if (estimator == "HPM") {

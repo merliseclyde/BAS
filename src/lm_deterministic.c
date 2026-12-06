@@ -162,8 +162,10 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
                       pivot, tol);
       INTEGER(rank)[m] = rank_m;
 
-      SET_ELEMENT(beta, m, Rcoef_m);
-      SET_ELEMENT(se, m, Rse_m);
+      if (bas_store_coef()) {
+        SET_ELEMENT(beta, m, Rcoef_m);
+        SET_ELEMENT(se, m, Rse_m);
+      }
 
       REAL(R2)[m] = R2_m;
       REAL(mse)[m] = mse_m;
