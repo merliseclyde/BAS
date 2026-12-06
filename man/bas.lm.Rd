@@ -174,7 +174,9 @@ to always be included in the model.}
 \item{include.always}{A formula with terms that should always be included
 in the model with probability one.  By default this is `~ 1` meaning that the
 intercept is always included.  This will also override any of the values in `initprobs`
-above by setting them to 1.}
+above by setting them to 1.  With \code{force.heredity = TRUE}, the terms that these
+terms require (the main effects and lower order interactions in an interaction)
+are always included too.}
 
 \item{method}{A character variable indicating which sampling method to use:
 \itemize{
@@ -273,19 +275,20 @@ to estimate the normalizing constant, or "Bayes_HT"
 which uses an additional correction to the normalizing constant to account for unsampled models
 using sampling probabilities.}
 
-\item{force.heredity}{Logical variable to force all levels of a factor to be
-included together and to include higher order interactions only if lower
-order terms are included.  Currently supported with `method='MCMC'`
-and experimentally with `method='BAS'` on non-Solaris platforms. This is not
-compatible currently for enforcing hierachical constraints with orthogonal 
-polynomials, poly(x, degree = 3). Without hereditary constraints the number of 
-possible models with all possible interactions is 2^2^k where k is the number 
-of factors with more than 2 levels.  With hereditary constraints the number of
-models is much less, but computing this for k can be quite expensive 
-for large k. For the model y ~ x1*x2*x3*x4*x5*x6) there are 7828353 models, 
-which is more than 2^22.  With n.models given, this will limit the number of
-models to the min(n.models, # models under the heredity constraints)
-Default is FALSE currently.}
+\item{force.heredity}{Logical variable to include higher order interactions only if
+the lower order terms they contain are included, with the columns of a term
+included together: all levels of a factor, and all columns of \code{poly(x, degree)},
+so that \code{poly(x, 3)} is in a model with its three columns or not at all
+(a term such as \code{I(x^2)} is a separate term with no constraint).  Terms in
+\code{include.always} are included with the terms they require (with a warning
+if these were not in \code{include.always}).  Supported with \code{method = "MCMC"}
+and \code{method = "BAS"}.  The number of models allocated is the number that
+satisfy the constraints and include the terms in \code{include.always}, at most
+\code{n.models}; it is counted from the same constraints that the samplers use.
+Without the constraints, \code{k} predictors with all their interactions have
+\code{2^(2^k - 1)} models; with them there are far fewer (the Dedekind numbers,
+7,828,353 for \code{y ~ x1*x2*x3*x4*x5*x6}, rather than \code{2^63}).
+Default is FALSE.}
 
 \item{pivot}{Logical variable to allow pivoting of columns when obtaining the
 OLS estimates of a model so that models that are not full rank can be fit.

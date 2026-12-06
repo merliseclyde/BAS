@@ -121,3 +121,18 @@ analytic <- function(f) {
     return(sum(m))
   }
 }
+
+# brute force count of the models allowed by a parents matrix from
+# make.parents.of.interactions() (at the level of columns, as the samplers),
+# with the columns 'keep' always included
+brute_force_parents <- function(parents, keep = integer(0)) {
+  P <- parents[-1, -1, drop = FALSE]
+  p <- ncol(P)
+  M <- as.matrix(expand.grid(rep(list(0:1), p)))
+  ok <- apply(M, 1, function(m) {
+    all(m == apply(P, 1, function(r) all(m[r == 1] == 1)))
+  })
+  keep <- setdiff(keep, 1) - 1
+  if (length(keep)) ok <- ok & apply(M[, keep, drop = FALSE] == 1, 1, all)
+  sum(ok)
+}

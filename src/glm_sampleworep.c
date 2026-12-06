@@ -138,6 +138,8 @@ SEXP glm_sampleworep(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
 	probs =  REAL(Rprobs);
 	int n = sortvars(vars, probs, p);
+	/* parents before the terms that require them (force.heredity) */
+	order_for_heredity(vars, n, Rparents);
 	int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
 
 	int *model = ivecalloc(p);

@@ -262,3 +262,91 @@ count.heredity.models <- function(f, max_models = NULL) {75
     return(sum(m))
   }
 }
+
+# Number of models that satisfy the heredity constraint in 'parents' (from
+# make.parents.of.interactions(), with the intercept in the first row and
+# column), with the columns 'keep' always included; at most max_models.
+#
+# This counts exactly the models that the samplers allow, as it uses the
+# same matrix: the columns of a term (the levels of a factor, the columns of
+# poly()) are included together, an interaction needs its lower order
+# terms, and the terms in include.always and their parents are always in
+# the model.  (count.heredity.models() counts from the terms of a formula
+# and does not know about include.always.)
+#
+# The models are the order ideals of the partial order "requires" on the
+# terms.  They are counted recursively: independent groups of terms
+# multiply, and for one term x, the models without x exclude everything
+# that requires x, and the models with x include everything x requires.
+count.heredity.parents <- function(parents, keep = 1, max_models = Inf) {
+  if (is.null(max_models)) max_models <- Inf
+  P <- parents[-1, -1, drop = FALSE] != 0
+  p <- ncol(P)
+  if (p == 0) return(1)
+  # columns that require each other form one term (block)
+  req <- P | diag(p) > 0
+  block <- integer(p)
+  nb <- 0L
+  for (j in seq_len(p)) {
+    if (block[j] == 0L) {
+      nb <- nb + 1L
+      block[req[j, ] & req[, j]] <- nb
+    }
+  }
+  # R[a, b]: term a requires term b (transitively, as in
+  # make.parents.of.interactions(), which lists all lower order terms)
+  R <- matrix(FALSE, nb, nb)
+  for (a in seq_len(nb)) {
+    R[a, unique(block[apply(req[block == a, , drop = FALSE], 2, any)])] <- TRUE
+  }
+  # terms always included, with the terms they require
+  keep <- setdiff(keep, 1) - 1L
+  forced <- unique(block[keep])
+  if (length(forced)) forced <- which(apply(R[forced, , drop = FALSE], 2, any))
+  free <- setdiff(seq_len(nb), forced)
+
+  memo <- new.env(hash = TRUE)
+  count <- function(S) {
+    if (length(S) == 0) return(1)
+    key <- paste(S, collapse = ",")
+    if (!is.null(memo[[key]])) return(memo[[key]])
+    # independent groups of terms
+    A <- R[S, S, drop = FALSE] | t(R[S, S, drop = FALSE])
+    comp <- integer(length(S))
+    nc <- 0L
+    for (i in seq_along(S)) {
+      if (comp[i] == 0L) {
+        nc <- nc + 1L
+        grow <- i
+        while (length(grow)) {
+          comp[grow] <- nc
+          grow <- which(comp == 0L & apply(A[grow, , drop = FALSE], 2, any))
+        }
+      }
+    }
+    total <- 1
+    for (k in seq_len(nc)) {
+      Sk <- S[comp == k]
+      nk <- if (length(Sk) == 1) 2 else {
+        # branch on the term related to the most others
+        x <- Sk[which.max(rowSums(R[Sk, Sk, drop = FALSE]) +
+                            colSums(R[Sk, Sk, drop = FALSE]))]
+        without <- count(Sk[!R[Sk, x]])           # nothing requiring x
+        if (without >= max_models) max_models else
+          without + count(Sk[!R[x, Sk]])          # x and what it requires
+      }
+      total <- total * nk
+      if (total >= max_models) break
+    }
+    total <- min(total, max_models)
+    memo[[key]] <- total
+    total
+  }
+  count(free)
+}
+
+# the columns that the columns 'keep' require under heredity (including
+# keep), from make.parents.of.interactions()
+heredity.closure <- function(keep, parents) {
+  sort(unique(c(1L, keep, which(apply(parents[keep, , drop = FALSE] != 0, 2, any)))))
+}

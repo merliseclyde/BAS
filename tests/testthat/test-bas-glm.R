@@ -64,11 +64,12 @@ test_that("GLM logit", {
                       modelprior = uniform()
   )
   expect_equal(pima_BAS$postprobs, pima_BAS2$postprobs)
-  expect_error(bas.glm(type ~ .,
+  expect_error(expect_warning(bas.glm(type ~ .,
                        data = Pima.tr, method = "BAS",
                        betaprior = bic.prior(),
                        family = "gaussian",
                        modelprior = uniform())
+  )
   )
   newprior = bic.prior(); newprior$family = "homeless"; newprior$class  = "homeless"
   expect_error(bas.glm(type ~ .,

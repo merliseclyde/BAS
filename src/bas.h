@@ -150,6 +150,7 @@ void insert_children(int subset, double *list, double *subsetsum,
 		     int *type, char *bits, int n);
 void set_bits(char *bits, int subset, int *pattern, int *position, int n);
 int sortvars(struct Var *vars, double *prob, int p);
+void order_for_heredity(struct Var *vars, int n, SEXP Rparents);
 
 void Lapack_chol2inv(double *cov, int p,double *covwork);
 void F77_NAME(dpofa)(double *a, int *lda, int *n, int *info);

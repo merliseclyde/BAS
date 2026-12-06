@@ -130,15 +130,60 @@ int sortvars(struct Var *vars, double *prob, int p)
 }
 
 
+/* the variables that are sampled first, by decreasing |logit| of their
+   probabilities, then those that are always in or out; ties in the order of
+   the columns, so that the order is the same on every platform (qsort() is
+   not stable, and returned 1 for any two variables left out, which is not
+   a consistent order) */
 int compare(struct Var *i, struct Var *j)
 {
-  if (i->leaveout) return(1);
-  if (j->leaveout) return(-1);
-  if (i->logit > j->logit)
-    return (-1);
-  if (i->logit < j->logit)
-    return (1);
-  return (0);
+  if (i->leaveout != j->leaveout) return (i->leaveout ? 1 : -1);
+  if (!i->leaveout) {
+    if (i->logit > j->logit) return (-1);
+    if (i->logit < j->logit) return (1);
+  }
+  return ((i->index > j->index) - (i->index < j->index));
+}
+
+/* With heredity constraints (Rparents with more than one row), reorder the
+   sampled variables vars[0..n-1] so that each comes after the variables
+   that it requires, keeping the order from sortvars() otherwise.
+   got_parents() checks only the variables earlier in the order, so an
+   interaction sorted before one of its main effects (more extreme |logit|,
+   or a tie broken differently by qsort() on another platform) could be
+   sampled without it, and models violating the constraint were returned.
+   Rparents[i + p j] is 1 when column i requires column j; the columns of a
+   term (levels of a factor) require each other and are not ordered. */
+void order_for_heredity(struct Var *vars, int n, SEXP Rparents)
+{
+  int *dims = INTEGER(getAttrib(Rparents, R_DimSymbol));
+  int p = dims[0];
+  if (p == 1 || n < 2) return;
+  double *parents = REAL(Rparents);
+  const void *vmax = vmaxget();
+  struct Var *ordered = (struct Var *) R_alloc(n, sizeof(struct Var));
+  int *used = (int *) R_alloc(n, sizeof(int));
+  memset(used, 0, n * sizeof(int));
+
+  for (int k = 0; k < n; k++) {
+    int pick = -1;
+    for (int i = 0; i < n && pick < 0; i++) {
+      if (used[i]) continue;
+      int a = vars[i].index, ready = 1;
+      for (int t = 0; t < n && ready; t++) {
+        if (used[t] || t == i) continue;
+        int b = vars[t].index;
+        /* a requires b, and b is not a column of the same term */
+        if (parents[a + p * b] == 1.0 && parents[b + p * a] != 1.0) ready = 0;
+      }
+      if (ready) pick = i;
+    }
+    if (pick < 0) error("the heredity constraints have a cycle"); // # nocov
+    ordered[k] = vars[pick];
+    used[pick] = 1;
+  }
+  memcpy(vars, ordered, n * sizeof(struct Var));
+  vmaxset(vmax);
 }
 
 

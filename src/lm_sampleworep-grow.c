@@ -137,6 +137,8 @@ extern SEXP sampleworep_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 	struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
 	probs =  REAL(Rprobs);
 	int n = sortvars(vars, probs, p);
+	/* parents before the terms that require them (force.heredity) */
+	order_for_heredity(vars, n, Rparents);
 	int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
 
 	SEXP  Rse_m = NULL, Rcoef_m = NULL, Rmodel_m = NULL;

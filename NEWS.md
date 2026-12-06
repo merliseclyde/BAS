@@ -2,6 +2,24 @@
 
 ## Changes
 
+* Fixed `method = "BAS"` with `force.heredity = TRUE` returning models that violate the heredity constraint when an
+interaction was sorted before one of its main effects: the samplers sort the variables by how far their inclusion
+probabilities are from 0.5, and checked the constraint only against the variables sorted earlier, so an interaction with
+`initprobs` further from 0.5 than its main effects, or a tie that `qsort()` ordered differently (as on macOS), could
+be sampled without them.  With heredity constraints the variables are now ordered so that each comes after the terms it
+requires, and ties are broken by the order of the columns on every platform.
+
+* With `force.heredity = TRUE`, terms in `include.always` are always included with the terms they require (the main
+effects and lower order interactions of an interaction), with a warning if these were not in `include.always`.
+Before, forcing an interaction without its main effects made the initial model fail the heredity check, so it was
+reset to the null model and the forced term was dropped.
+
+* With `force.heredity = TRUE`, `bas.lm()` and `bas.glm()` allocate space for the number of models that satisfy the
+heredity constraints and include the terms in `include.always` (at most `n.models`), counted from the same matrix of
+parents that the samplers use, so that the levels of a factor and the columns of `poly()` count as one term, as in the
+samplers.  `bas.lm()` counted from the terms of the formula without `include.always`, and `bas.glm()` did not count.
+The count takes 0.01 s for 30 predictors with a four way interaction (11 billion models).
+
 * New argument `coefficients` in `bas.lm()` and `bas.glm()` (default `TRUE`).  With `coefficients = FALSE` the
 coefficients and standard errors of each model (`mle` and `mle.se`) are not stored, only the summaries of each model
 (log marginal likelihood, shrinkage, R2 or deviance, rank and size, probabilities); `coef()`, `predict()`, `fitted()`,

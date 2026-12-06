@@ -208,3 +208,112 @@ test_that("full factorial models give the Dedekind numbers", {
     expect_equal(brute_force(f), dedekind[k])
   }
 })
+
+test_that("models counted from the parents matrix, with terms always included", {
+  set.seed(1)
+  n <- 60
+  d <- data.frame(y = rnorm(n), x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
+                  x4 = rnorm(n), g = factor(sample(letters[1:3], n, TRUE)),
+                  h = factor(sample(1:2, n, TRUE)))
+  # factors and poly() are blocks of columns included together, as in the
+  # samplers; I(x^2) is a separate term
+  fs <- list(y ~ x1 * x2, y ~ g + x1, y ~ g * x1, y ~ g * h,
+             y ~ poly(x1, 3) + x2, y ~ poly(x1, 2) * x2,
+             y ~ x1 + I(x1^2) + x2, y ~ g * x1 * x2,
+             y ~ x1 * x2 * x3 + x2 * x4, y ~ g * x1 + h * x2)
+  for (f in fs) {
+    P <- make.parents.of.interactions(f, d)
+    expect_equal(count.heredity.parents(P), brute_force_parents(P))
+    expect_equal(count.heredity.parents(P), count.heredity.models(f))
+    # each column always included, with the columns it requires
+    for (j in 2:ncol(P)) {
+      keep <- heredity.closure(j, P)
+      expect_equal(count.heredity.parents(P, keep),
+                   brute_force_parents(P, keep))
+    }
+  }
+  # capped, and the Dedekind numbers
+  P <- make.parents.of.interactions(y ~ x1 * x2 * x3 * x4, d)
+  expect_equal(count.heredity.parents(P), 167)
+  expect_equal(count.heredity.parents(P, max_models = 100), 100)
+  expect_equal(count.heredity.parents(P, max_models = NULL), 167)
+  expect_equal(count.heredity.parents(matrix(1, 1, 1)), 1)
+})
+
+test_that("include.always with force.heredity keeps the forced terms", {
+  set.seed(2)
+  n <- 80
+  d <- data.frame(y = rnorm(n), x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
+                  g = factor(sample(letters[1:3], n, TRUE)))
+  d$yb <- rbinom(n, 1, 0.5)
+  check <- function(b, f, n.models) {
+    W <- which.matrix(b$which, b$n.vars)
+    P <- make.parents.of.interactions(f, d)
+    expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+    expect_true(all(W[, b$include.always] == 1))
+    expect_equal(b$n.models, n.models)
+    expect_equal(anyDuplicated(lapply(b$which, sort)), 0)
+  }
+  # the parents of a forced interaction are forced too (the forced term was
+  # dropped, as the initial model failed the heredity check)
+  expect_warning(
+    b <- bas.lm(y ~ x1 * x2 * x3, data = d, force.heredity = TRUE,
+                include.always = ~ x1:x2),
+    "also including x1, x2")
+  check(b, y ~ x1 * x2 * x3, 6)
+  expect_warning(
+    b <- bas.lm(y ~ g * x1 + x2, data = d, force.heredity = TRUE,
+                include.always = ~ g:x1),
+    "also including gb, gc, x1")
+  check(b, y ~ g * x1 + x2, 2)
+  # forced terms that satisfy heredity: no warning, and only the models
+  # with them are counted (14 rather than 19)
+  b <- bas.lm(y ~ x1 * x2 * x3, data = d, force.heredity = TRUE,
+              include.always = ~ x1)
+  check(b, y ~ x1 * x2 * x3, 14)
+  b <- bas.lm(y ~ poly(x1, 2) * x2 + g, data = d, force.heredity = TRUE,
+              include.always = ~ x2)
+  check(b, y ~ poly(x1, 2) * x2 + g, 6)
+  # bas.glm counts the models too (BAS sampling enumerates them; the
+  # default method in bas.glm is MCMC)
+  expect_warning(
+    g <- bas.glm(yb ~ x1 * x2 * x3, data = d, family = binomial(),
+                 method = "BAS", force.heredity = TRUE,
+                 include.always = ~ x1:x2),
+    "also including x1, x2")
+  check(g, yb ~ x1 * x2 * x3, 6)
+  g <- bas.glm(yb ~ g * x1 + x2, data = d, family = binomial(),
+               method = "BAS", force.heredity = TRUE)
+  check(g, yb ~ g * x1 + x2, 10)
+})
+
+test_that("heredity holds whatever the order of the inclusion probabilities", {
+  # the samplers check the constraint only against the variables sampled
+  # earlier; an interaction sorted before its main effects (a more extreme
+  # initprob, or a tie that qsort() orders differently on another platform)
+  # could be sampled without them
+  set.seed(3)
+  n <- 60
+  d <- data.frame(y = rnorm(n), x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+  d$yb <- rbinom(n, 1, 0.5)
+  f <- y ~ x1 * x2 * x3
+  P <- make.parents.of.interactions(f, d)
+  for (ip in list(c(1, rep(0.3, 3), rep(0.9, 4)),
+                  c(1, rep(0.05, 3), rep(0.5, 4)))) {
+    for (grow in c(TRUE, FALSE)) {
+      set.seed(4)
+      b <- bas.lm(f, data = d, force.heredity = TRUE, initprobs = ip,
+                  GROW = grow)
+      W <- which.matrix(b$which, b$n.vars)
+      expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+      expect_equal(b$n.models, 19)
+      set.seed(4)
+      g <- bas.glm(yb ~ x1 * x2 * x3, data = d, family = binomial(),
+                   method = "BAS", force.heredity = TRUE, initprobs = ip,
+                   GROW = grow)
+      W <- which.matrix(g$which, g$n.vars)
+      expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+      expect_equal(g$n.models, 19)
+    }
+  }
+})

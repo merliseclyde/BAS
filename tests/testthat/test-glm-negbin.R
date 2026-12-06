@@ -240,14 +240,27 @@ test_that("BAS sampling without replacement (GROW = FALSE)", {
   i <- match(nb_key(fit), nb_key(full))
   expect_equal(fit$logmarg, full$logmarg[i], tolerance = 1e-8)
 
-  # heredity: the interaction only with both main effects leaves 10 of the
-  # 16 models
+  # fewer models than allocated: the last variable is all but certain to be
+  # included, so the probability of the models without it is exhausted
+  # after 5 of the 8 models
   expect_output(
-    fit <- bas.glm(type ~ bmi * age + glu, data = Pima.tr,
+    few <- bas.glm(type ~ bmi + age + glu, data = Pima.tr,
                    family = binomial(), method = "BAS", GROW = FALSE,
-                   force.heredity = TRUE, betaprior = bic.prior(),
-                   modelprior = uniform()),
+                   n.models = 8, initprobs = c(1, 0.5, 0.5, 1 - 1e-12),
+                   betaprior = bic.prior(), modelprior = uniform()),
     "constraints have reduced the number of models")
+  expect_equal(few$n.models, 5)
+  expect_equal(lengths(list(few$logmarg, few$which, few$postprobs,
+                            few$deviance, few$mle, few$shrinkage, few$Q)),
+               rep(5, 7))
+  expect_equal(sum(few$postprobs), 1)
+
+  # heredity: the interaction only with both main effects leaves 10 of the
+  # 16 models, and exactly these are allocated (the models are counted)
+  fit <- bas.glm(type ~ bmi * age + glu, data = Pima.tr,
+                 family = binomial(), method = "BAS", GROW = FALSE,
+                 force.heredity = TRUE, betaprior = bic.prior(),
+                 modelprior = uniform())
   expect_equal(fit$n.models, 10)
   expect_equal(lengths(list(fit$logmarg, fit$which, fit$postprobs,
                             fit$deviance, fit$mle, fit$shrinkage, fit$Q)),
