@@ -215,7 +215,9 @@
 #' \code{include.always} are included with the terms they require (with a warning
 #' if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
 #' \code{"MCMC"} and \code{"MCMC+BAS"}, but not \code{"deterministic"} (or
-#' \code{"AMCMC"} in \code{bas.lm}), where it is ignored with a warning.  The number of models allocated is the number that
+#' \code{"AMCMC"} in \code{bas.lm}), where it is ignored with a warning.
+#' The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
+#' \code{poly()}).  The number of models allocated is the number that
 #' satisfy the constraints and include the terms in \code{include.always}, at most
 #' \code{n.models}; it is counted from the same constraints that the samplers use.
 #' Without the constraints, \code{k} predictors with all their interactions have

@@ -2,6 +2,15 @@
 
 ## Changes
 
+* Fixed biased MCMC with `force.heredity = TRUE` (`method = "MCMC"`, and the MCMC phase of `"MCMC+BAS"`, in `bas.lm()`
+and `bas.glm()`).  The proposals flipped one column and then added its parents or dropped the terms that require it,
+which has no reverse move of the same kind (the null model to `x1 + x2 + x1:x2` in one step, but not back), with a
+Metropolis-Hastings ratio of 1; the frequencies overstated the models with interactions (two to three times their
+probability for `y ~ x1 * x2 * x3` with no signal).  The proposals now add, drop or swap whole terms (the levels of a
+factor, or one degree of `poly()`) chosen uniformly among the moves possible in the model, with the ratio of the
+numbers of moves in the acceptance probability; the frequencies agree with the exact probabilities.  As the moves
+add all the levels of a factor at once, MCMC also mixes better over models with factors.  GitHub issue #20
+
 * `force.heredity = TRUE` includes the columns of `poly(x, degree)` by degree: degree 2 only with degree 1, also in
 interactions such as `poly(x, 2):z`, rather than all the columns of the polynomial or none; the levels of a factor are
 still included together, and a multivariate polynomial `poly(x, z, degree = 2)` as a whole.  `poly(x1, 3) + x2` has 8

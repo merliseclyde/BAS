@@ -228,7 +228,7 @@ SEXP glm_mcmc(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 			pmodel  += bit;
 		}
 
-		if (pmodel  == n_sure || pmodel == n + n_sure) {
+		if (!has_heredity(Rparents) && (pmodel == n_sure || pmodel == n + n_sure)) {
 			MH = 1.0/(1.0 - problocal);
 		}
 		if (newmodel == 1) {

@@ -397,3 +397,41 @@ test_that("MCMC+BAS keeps the heredity constraint", {
                          force.heredity = TRUE, method = "deterministic"),
                  "not implemented")
 })
+
+test_that("MCMC under heredity samples models in proportion to their probability", {
+  # moves of whole terms with the Metropolis-Hastings ratio for the numbers
+  # of possible moves; the previous moves (flip a column, then add its
+  # parents or drop its children) had no reverse of the same kind and
+  # overstated the inclusion of the interactions (by 0.02 to 0.035 here)
+  set.seed(3)
+  n <- 100
+  d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+  d$y <- rnorm(n)
+  f <- y ~ x1 * x2 * x3
+  ex <- bas.lm(f, data = d, force.heredity = TRUE, method = "BAS",
+               modelprior = uniform(), prior = "g-prior", alpha = 100)
+  set.seed(1)
+  mc <- bas.lm(f, data = d, force.heredity = TRUE, method = "MCMC",
+               MCMC.iterations = 30000, modelprior = uniform(),
+               prior = "g-prior", alpha = 100)
+  expect_lt(abs(sum(mc$probne0.MCMC[5:7]) - sum(ex$probne0[5:7])), 0.01)
+  expect_lt(max(abs(mc$probne0.MCMC - ex$probne0)), 0.015)
+  W <- which.matrix(mc$which, mc$n.vars)
+  P <- make.parents.of.interactions(f, d)
+  expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+  # terms of a factor and of poly() move together, by degree
+  d$g <- factor(sample(letters[1:3], n, TRUE))
+  f <- y ~ poly(x1, 2) * x2 + g
+  P <- make.parents.of.interactions(f, d)
+  set.seed(2)
+  mc <- bas.lm(f, data = d, force.heredity = TRUE, method = "MCMC",
+               MCMC.iterations = 5000, modelprior = uniform())
+  W <- which.matrix(mc$which, mc$n.vars)
+  expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+  set.seed(2)
+  mg <- bas.glm(I(y > 0) ~ poly(x1, 2) * x2 + g, data = d,
+                family = binomial(), force.heredity = TRUE,
+                MCMC.iterations = 5000, modelprior = uniform())
+  W <- which.matrix(mg$which, mg$n.vars)
+  expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+})

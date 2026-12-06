@@ -208,7 +208,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		found = model_cache_lookup(cache, model, vars, &logmarg_m, &cwhere);
 		newmodel = !(found && cwhere >= 0);
 
-		if (pmodel  == n_sure || pmodel == n + n_sure) {
+		if (!has_heredity(Rparents) && (pmodel == n_sure || pmodel == n + n_sure)) {
 			MH = 1.0/(1.0 - problocal);
 		}
 		fitted = 0; stored = 0;

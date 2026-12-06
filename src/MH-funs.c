@@ -5,9 +5,104 @@
 //
 #include "bas.h"
 
+int has_heredity(SEXP Rparents) {
+  return INTEGER(getAttrib(Rparents, R_DimSymbol))[0] > 1;
+}
+
+/* Proposals under heredity constraints (force.heredity = TRUE; GitHub issue
+   #20) move whole terms: the block of columns of a factor, or one degree of
+   poly().  A term can be added when the terms it requires are in the model,
+   and dropped when no other term in the model requires it.  The previous
+   proposals flipped a column and then added its parents or dropped its
+   children, which has no reverse move of the same kind (from the null model
+   to x1 + x2 + x1:x2 in one step, but not back), with a Metropolis-Hastings
+   ratio of 1, so that the MCMC frequencies were biased towards models with
+   interactions.  Here a move is chosen uniformly among the moves possible
+   in the model, so the ratio of the proposal probabilities is the ratio of
+   the numbers of moves.  Parents[i + p j] is 1 when column i requires
+   column j; the columns of a factor require each other. */
+static int same_block(double *P, int p, int a, int b) {
+  return a == b || (P[a + p * b] == 1.0 && P[b + p * a] == 1.0);
+}
+
+static void set_block(int *model, struct Var *vars, int n, double *P, int p,
+                      int col, int value) {
+  for (int i = 0; i < n; i++) {
+    if (same_block(P, p, col, vars[i].index)) model[vars[i].index] = value;
+  }
+}
+
+/* the term of column col can be added (if it is out) or dropped (if in) */
+static int term_movable(int *model, double *P, int p, int col) {
+  if (model[col] == 0) {
+    for (int c = 0; c < p; c++)
+      if (P[col + p * c] == 1.0 && model[c] == 0 && !same_block(P, p, col, c))
+        return 0;
+  } else {
+    for (int k = 0; k < p; k++)
+      if (model[k] == 1 && P[k + p * col] == 1.0 && !same_block(P, p, col, k))
+        return 0;
+  }
+  return 1;
+}
+
+/* the terms (by their first sampled column) that can be moved: added
+   (want = 0), dropped (want = 1) or either (want = -1), except the term of
+   column exclude; returns their number, listed in list */
+static int term_moves(int *model, struct Var *vars, int n, double *P, int p,
+                      int *list, int want, int exclude) {
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    int c = vars[i].index, first = 1;
+    for (int j = 0; j < i && first; j++)
+      if (same_block(P, p, c, vars[j].index)) first = 0;
+    if (!first || (exclude >= 0 && same_block(P, p, c, exclude))) continue;
+    if (want >= 0 && model[c] != want) continue;
+    if (term_movable(model, P, p, c)) list[k++] = c;
+  }
+  return k;
+}
+
+/* add or drop a term (random walk), or swap a term in the model for one
+   that is not (with probability problocal); returns the ratio of the
+   proposal probabilities q(new -> old) / q(old -> new).  The model is not
+   changed when there is no such move.  list needs space for n integers. */
+double heredity_proposal(int *model, struct Var *vars, int n, double problocal,
+                         SEXP Rparents, int *list) {
+  int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
+  double *P = REAL(Rparents);
+
+  if (unif_rand() < problocal) {
+    /* swap: drop r, then add a term a other than r */
+    int nr = term_moves(model, vars, n, P, p, list, 1, -1);
+    if (nr == 0) return 1.0;
+    int r = list[(int) ftrunc(nr * unif_rand())];
+    set_block(model, vars, n, P, p, r, 0);
+    int na = term_moves(model, vars, n, P, p, list, 0, r);
+    if (na == 0) {
+      set_block(model, vars, n, P, p, r, 1);
+      return 1.0;
+    }
+    int a = list[(int) ftrunc(na * unif_rand())];
+    set_block(model, vars, n, P, p, a, 1);
+    /* the reverse drops a and adds r back, among the same terms */
+    int nr_new = term_moves(model, vars, n, P, p, list, 1, -1);
+    return (double) nr / (double) nr_new;
+  }
+  int nm = term_moves(model, vars, n, P, p, list, -1, -1);
+  if (nm == 0) return 1.0;
+  int b = list[(int) ftrunc(nm * unif_rand())];
+  set_block(model, vars, n, P, p, b, 1 - model[b]);
+  int nm_new = term_moves(model, vars, n, P, p, list, -1, -1);
+  return (double) nm / (double) nm_new;
+}
+
 double GetNextModelCandidate(int pmodel_old, int n, int n_sure, int *model, struct Var *vars, double problocal,
                              int *varin, int *varout, SEXP Rparents) {
   double MH = 1.0;
+  if (has_heredity(Rparents)) {
+    return heredity_proposal(model, vars, n, problocal, Rparents, varin);
+  }
   if (pmodel_old == n_sure || pmodel_old == n_sure + n){
     MH =  random_walk_heredity(model, vars,  n, Rparents);
     MH =  1.0 - problocal;
@@ -81,6 +176,8 @@ double random_walk_heredity(int *model, struct Var *vars, int n, SEXP Rparents) 
   p = dims[0];
   
   
+  // # nocov start: with heredity constraints GetNextModelCandidate() uses
+  // heredity_proposal()
   if (p > 1) {
     // force in parents
     //  Rprintf("%d %d %d %d\n",n,p,  vars[index].index, model[vars[index].index]);
@@ -104,6 +201,7 @@ double random_walk_heredity(int *model, struct Var *vars, int n, SEXP Rparents) 
     //    Rprintf("\n");
     
   }
+  // # nocov end
   return(1.0);
 }
 
@@ -144,7 +242,8 @@ double random_switch_heredity(int *model, struct Var *vars, int n,
   p = dims[0];
   
   // force in parents and sibs of variable that was swapped in
-  
+  // # nocov start: with heredity constraints GetNextModelCandidate() uses
+  // heredity_proposal()
   if (p > 1) {
     //  to drop swapin, traverse column of parents to identify children/sibs
     //  that also need to be dropped.  ignore others
@@ -157,6 +256,7 @@ double random_switch_heredity(int *model, struct Var *vars, int n,
       if (parents[varout[swapout] + p*j] == 1.0)   model[j] = 1;
     }
   }
+  // # nocov end
   return(1.0);
 }
 

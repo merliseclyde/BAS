@@ -283,7 +283,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 		  pmodel  += bit;
 		}
 
-		if (pmodel  == n_sure || pmodel == n + n_sure) {
+		if (!has_heredity(Rparents) && (pmodel == n_sure || pmodel == n + n_sure)) {
 		  MH = 1.0/(1.0 - problocal);
 		}
 

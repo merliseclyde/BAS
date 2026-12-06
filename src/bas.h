@@ -433,6 +433,9 @@ void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars, int *bestmodel, i
 
 double GetNextModelCandidate(int pmodel_old, int n, int n_sure, int *model, struct Var *vars, double problocal,
                              int *varin, int *varout, SEXP Rparents);
+int has_heredity(SEXP Rparents);
+double heredity_proposal(int *model, struct Var *vars, int n, double problocal,
+                         SEXP Rparents, int *list);
 double got_parents(int *model, SEXP Rparents, int level, struct Var *var, int nsure);
 
 void GetNextModel_swop(NODEPTR branch, struct Var *vars, int *model, int n, int m,  double *pigamma,

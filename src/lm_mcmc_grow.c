@@ -237,7 +237,7 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		newmodel = !(found && cwhere >= 0);
 		fitted = 0;
 
-		if (pmodel  == n_sure || pmodel == n + n_sure) {
+		if (!has_heredity(Rparents) && (pmodel == n_sure || pmodel == n + n_sure)) {
 		  MH = 1.0/(1.0 - problocal);
 		}
 
