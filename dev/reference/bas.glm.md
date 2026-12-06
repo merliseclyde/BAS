@@ -34,7 +34,9 @@ bas.glm(
   GROW = TRUE,
   expand = 1.25,
   n.models.init = 2500,
-  bigmem = FALSE
+  bigmem = FALSE,
+  MCMC.cache = 100,
+  coefficients = TRUE
 )
 ```
 
@@ -335,6 +337,41 @@ bas.glm(
   memory (physical or virtual) for enumeration with large model spaces,
   e.g. \> 2^25.
 
+- MCMC.cache:
+
+  Memory limit in megabytes (default 100) for keeping the log marginal
+  likelihoods of models that the `"MCMC"` and `"MCMC+BAS"` samplers fit
+  but do not store (proposals that are rejected, or accepted but not
+  kept because of thinning), so that a model proposed again is not
+  refit. Such a model that is later accepted is refit to obtain its
+  coefficients and standard errors. The models are kept in a hash table
+  as a bit set with the log marginal likelihood,
+  `8 * ceiling(p/64) + 12` bytes in a table that is at most half full,
+  so the default holds about 370,000 models when `p = 1000` and 2.6
+  million when `p <= 64`; after that, models that are not stored are
+  refit when proposed again. The `"MCMC"` sampler also uses the table to
+  find the models that are stored (in addition to the limit), in place
+  of the tree used by `method = "BAS"`, which took up to `p` nodes of
+  about 56 bytes per model. The results do not depend on the cache;
+  `MCMC.cache = 0` turns it off.
+
+- coefficients:
+
+  Logical (default TRUE): store the MLEs and their standard errors
+  (`mle` and `mle.se`) of every model. With `FALSE` only the summaries
+  of each model are stored (log marginal likelihood, shrinkage,
+  deviance, rank and size, prior and posterior probabilities), which
+  reduces the memory for large model spaces by about two thirds (GitHub
+  issue \#20);
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md),
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md),
+  [`fitted()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md)
+  and
+  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md)
+  then compute the coefficients of the models they use, by default the
+  top models with posterior probability 0.999 (at most 10000), unless
+  `n.models` or `top` is given.
+
 ## Value
 
 `bas.glm` returns an object of class `basglm`
@@ -376,12 +413,13 @@ components:
 - mle:
 
   list of lists with one list per model giving the GLM estimate of each
-  (nonzero) coefficient for each model.
+  (nonzero) coefficient for each model; `NULL` with
+  `coefficients = FALSE`.
 
 - mle.se:
 
   list of lists with one list per model giving the GLM standard error of
-  each coefficient for each model
+  each coefficient for each model; `NULL` with `coefficients = FALSE`.
 
 - deviance:
 

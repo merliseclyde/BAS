@@ -55,16 +55,20 @@ bayesglm.fit(
 - family:
 
   a description of the error distribution and link function for
-  exponential family; currently only binomial(), poisson(), and Gamma()
-  with canonical links are implemented.
+  exponential family; currently only binomial() with the logit link, and
+  poisson() and Gamma() with the log link, are implemented.
 
 - coefprior:
 
   function specifying prior distribution on coefficients with optional
   hyperparameters leading to marginal likelihood calculations; options
-  include
+  are
   [`bic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md),` `[`aic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md),
-  and `ic.prior()`
+  and
+  [`IC.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md);
+  use
+  [`bas.glm`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  for the other priors
 
 - control:
 

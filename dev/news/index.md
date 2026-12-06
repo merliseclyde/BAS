@@ -4,6 +4,121 @@
 
 ### Changes
 
+- New argument `coefficients` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  (default `TRUE`). With `coefficients = FALSE` the coefficients and
+  standard errors of each model (`mle` and `mle.se`) are not stored,
+  only the summaries of each model (log marginal likelihood, shrinkage,
+  R2 or deviance, rank and size, probabilities);
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md),
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md),
+  [`fitted()`](http://merliseclyde.github.io/BAS/dev/reference/fitted.md),
+  [`confint()`](http://merliseclyde.github.io/BAS/dev/reference/confint.coef.md)
+  and
+  [`list2matrix.bas()`](http://merliseclyde.github.io/BAS/dev/reference/list2matrix.md)
+  compute the coefficients of the models they use with the same C code
+  as the samplers, by default the top models with posterior probability
+  0.999 (at most 10,000). Enumerating 21 predictors (2 million models)
+  with
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  takes a 377 MB object and 1.4 GB at most, rather than 1.1 GB and 4.5
+  GB, and
+  [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+  takes 0.4 s rather than 19 s. GitHub issue
+  [\#20](https://github.com/merliseclyde/BAS/issues/20)
+
+- Fixed a memory leak in the linear model samplers: the Cholesky
+  decomposition with pivoting kept its work arrays (about 1.4 KB) for
+  every model fit until the sampler returned, so that enumerating 21
+  predictors with
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  needed more than 8 GB; it now needs 4.5 GB with the coefficients
+  stored. The numerical integration for the CCH priors kept its work
+  arrays the same way. GitHub issue
+  [\#20](https://github.com/merliseclyde/BAS/issues/20)
+
+- Fixed a crash (segfault) in `bas.glm(method = "MCMC+BAS")` when
+  `bestmodel` was not the null model: the update of the sampling
+  probabilities after the MCMC phase read past the last model.
+
+- [`bayesglm.fit()`](http://merliseclyde.github.io/BAS/dev/reference/bayesglm.fit.md)
+  gives an error for priors other than
+  [`bic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md),
+  [`aic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md)
+  and
+  [`IC.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md),
+  which are the ones it implements:
+  [`g.prior()`](http://merliseclyde.github.io/BAS/dev/reference/g.prior.md)
+  crashed R and the others gave obscure errors.
+  [`bic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md)
+  without `n` used `n` rather than `log(n)` as the penalty, and the
+  standard errors of aliased coefficients were not set. Unsupported
+  families and links give the same errors as in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md).
+
+- `initprobs = "marg-eplogp"` in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  gave an error for a factor response.
+
+- [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  with `newdata` used the default contrasts rather than those given to
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  (always) or
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  (when some weights are zero), as the contrasts were taken from the
+  model matrix after centering or subsetting.
+
+- `hypergeometric1F1(a, a, x)` returns `x` (the log of `exp(x)`); for
+  large `x` it gave `-Inf`.
+
+- Removed code that was not used: the old linear model MCMC sampler
+  (`lm_mcmc.c`).
+
+- `method = "MCMC"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  finds the models it has already stored with a hash table rather than
+  the tree used for sampling without replacement (`method = "BAS"`),
+  which took up to p nodes of about 56 bytes for each model: up to 56 KB
+  per model when p = 1000, against about 280 bytes in the table. For
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  with p = 1000 and 500,000 iterations, the peak memory drops by 185 MB
+  and the run time from 12.9 s to 2.3 s. Results are unchanged. GitHub
+  issue [\#20](https://github.com/merliseclyde/BAS/issues/20)
+
+- The `"MCMC"` samplers in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  and
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md),
+  and `"MCMC+BAS"` in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md),
+  keep the log marginal likelihoods of the models that they fit but do
+  not store, such as rejected proposals, so that a model proposed again
+  is not refit; such a model that is accepted later is refit for its
+  coefficients and standard errors. The models are kept in the same hash
+  table as a bit set (`8 * ceiling(p/64) + 12` bytes, with the table at
+  most half full; about 370,000 models in the default 100 MB when p
+  = 1000) up to a memory limit set by the new argument `MCMC.cache`
+  (megabytes, default 100; 0 turns it off). Results are unchanged. For a
+  Poisson regression with n = 5190 and 12 predictors, 10,000 MCMC
+  iterations take 0.6 s rather than 7.4 s with
+  [`bic.prior()`](http://merliseclyde.github.io/BAS/dev/reference/IC.prior.md),
+  and 3 s rather than 9 s with the
+  [`CCH()`](http://merliseclyde.github.io/BAS/dev/reference/CCH.md) and
+  [`EB.local()`](http://merliseclyde.github.io/BAS/dev/reference/EB.local.md)
+  priors. GitHub issue
+  [\#20](https://github.com/merliseclyde/BAS/issues/20)
+
+- `tools/regression` has scripts that compare results with the release
+  on CRAN (or any git commit), model by model, with intended changes
+  listed in `tools/regression/known-changes.R`;
+  `.github/workflows/regression.yaml` runs them on pushes and pull
+  requests. The cases include the data from the BACE replication (Porwal
+  and Raftery).
+
 - Faster model fitting in
   [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md):
   each IRLS iteration solves the weighted least squares problem by the
