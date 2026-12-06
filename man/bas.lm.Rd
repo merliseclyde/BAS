@@ -277,12 +277,15 @@ using sampling probabilities.}
 
 \item{force.heredity}{Logical variable to include higher order interactions only if
 the lower order terms they contain are included, with the columns of a term
-included together: all levels of a factor, and all columns of \code{poly(x, degree)},
-so that \code{poly(x, 3)} is in a model with its three columns or not at all
-(a term such as \code{I(x^2)} is a separate term with no constraint).  Terms in
+included together (all levels of a factor), and to include the columns of
+\code{poly(x, degree)} by degree: degree 2 only with degree 1, also in
+interactions such as \code{poly(x, 2):z} (a multivariate polynomial
+\code{poly(x, z, degree = 2)} is included as a whole, and a term such as
+\code{I(x^2)} is a separate term with no constraint).  Terms in
 \code{include.always} are included with the terms they require (with a warning
-if these were not in \code{include.always}).  Supported with \code{method = "MCMC"}
-and \code{method = "BAS"}.  The number of models allocated is the number that
+if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
+\code{"MCMC"} and \code{"MCMC+BAS"}, but not \code{"deterministic"} (or
+\code{"AMCMC"} in \code{bas.lm}), where it is ignored with a warning.  The number of models allocated is the number that
 satisfy the constraints and include the terms in \code{include.always}, at most
 \code{n.models}; it is counted from the same constraints that the samplers use.
 Without the constraints, \code{k} predictors with all their interactions have

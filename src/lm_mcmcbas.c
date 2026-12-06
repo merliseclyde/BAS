@@ -99,6 +99,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
   probs =  REAL(Rprobs);
   int n = sortvars(vars, probs, p);
+	/* parents before the terms that require them (force.heredity) */
+	order_for_heredity(vars, n, Rparents);
   int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
 
   for (i =n; i <p; i++) REAL(MCMCprobs)[vars[i].index] = probs[vars[i].index];
@@ -331,7 +333,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
  //    Rprintf("updating tree for SWOR\n");
   if (m < nModels ) {
   if (update_probs(probs, vars, mcurrent, nModels, p) == 1) {
-     update_tree(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent, modelwork);
+     update_tree(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent, modelwork, Rparents);
     }
   }
  
@@ -388,7 +390,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	      if (update_probs(probs, vars, mcurrent,nModels, p) == 1) {
         	  // Rprintf("Updating Model Tree %d \n", m);
 	           update_tree(modelspace, tree, modeldim, vars,nModels, p, n ,mcurrent,
-                         modelwork);
+                         modelwork, Rparents);
 	          // Rprintf("Done with update\n");
 	        }
         }

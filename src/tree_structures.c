@@ -11,7 +11,11 @@ NODEPTR make_node(double pr) {
   newnode->prob = pr;
   newnode->counts_1=0;
   newnode->counts_0=0;
-  newnode->update = 0;
+  /* not yet updated: update_tree() resets the nodes whose stamp differs
+     from the index of the last model, which is 0 when only one model has
+     been sampled (MCMC+BAS staying at its initial model); with 0 here the
+     nodes kept the placeholder probability -1 of CreateTree() */
+  newnode->update = -1;
   newnode->logmarg = 0.0;
   newnode->where = -1;
   newnode->one = NULL;
@@ -211,8 +215,14 @@ int update_probs(double *probs, struct Var *vars, int m, int k, int p) {
 
 
 
+/* With heredity constraints (Rparents with more than one row) a node keeps
+   the probability allowed by the constraint given the variables above it
+   (got_parents(): 0 without a parent, 1 with a sibling level of a factor);
+   resetting it to vars[i].prob let the BAS phase of MCMC+BAS, and BAS with
+   updates, sample models that violate the constraint. */
 void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim, 
-                 struct Var *vars, int k, int p, int n, int kt, int *model)
+                 struct Var *vars, int k, int p, int n, int kt, int *model,
+                 SEXP Rparents)
 {
   int i,m, bit;
   double prone, pigamma, przero;
@@ -229,7 +239,7 @@ void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim,
     pigamma = 0.0;
     for (i = 0; i < n; i++) {
      if (branch->update != kt) {
-        branch->prob = vars[i].prob;
+        branch->prob = got_parents(model, Rparents, i, vars, n);
         branch->update = kt;
       }
       bit = model[vars[i].index];

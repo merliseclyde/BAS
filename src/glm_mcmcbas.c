@@ -70,6 +70,8 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
 	probs =  REAL(Rprobs);
 	n = sortvars(vars, probs, p);
+	/* parents before the terms that require them (force.heredity) */
+	order_for_heredity(vars, n, Rparents);
 	for (i =n; i <p; i++) REAL(MCMCprobs)[vars[i].index] = probs[vars[i].index];
 	for (i =0; i <n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
 	int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
@@ -244,7 +246,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		   lm_mcmcbas.c), not the number of models; with mcurrent it read
 		   the empty slot after the last model as the null model, and
 		   crashed when the tree had no path to it (a non-null bestmodel) */
-		update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent - 1, modelwork);
+		update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent - 1, modelwork, Rparents);
 
  // now sample
 
@@ -292,7 +294,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	        compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
 	        if (update_probs(probs, vars, mcurrent, nModels, p) == 1) {
 	      // ("Updating Model Tree %d \n", m);
-	            update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent, modelwork);
+	            update_tree(modelspace, tree, modeldim, vars, nModels,p,n,mcurrent, modelwork, Rparents);
 	        }
 	      }
 	    }

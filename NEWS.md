@@ -2,23 +2,36 @@
 
 ## Changes
 
+* `force.heredity = TRUE` includes the columns of `poly(x, degree)` by degree: degree 2 only with degree 1, also in
+interactions such as `poly(x, 2):z`, rather than all the columns of the polynomial or none; the levels of a factor are
+still included together, and a multivariate polynomial `poly(x, z, degree = 2)` as a whole.  `poly(x1, 3) + x2` has 8
+models rather than 4.  GitHub issue #20
+
+* `force.heredity = TRUE` is supported with `method = "MCMC+BAS"` in `bas.lm()` and `bas.glm()`: the updates of the
+sampling probabilities in the tree keep the constraint.  It is still not implemented for `method = "deterministic"`
+(or `"AMCMC"` in `bas.lm()`), and is now ignored there with a warning rather than silently.  GitHub issue #20
+
+* Fixed `method = "MCMC+BAS"` stopping with an error ("BAS finished sampling at ... models") when the MCMC phase stayed
+at its initial model: the tree of sampling probabilities was not updated for a single model, as new nodes had the
+stamp of the first model, so its nodes kept a placeholder probability.  GitHub issue #20
+
 * Fixed `method = "BAS"` with `force.heredity = TRUE` returning models that violate the heredity constraint when an
 interaction was sorted before one of its main effects: the samplers sort the variables by how far their inclusion
 probabilities are from 0.5, and checked the constraint only against the variables sorted earlier, so an interaction with
 `initprobs` further from 0.5 than its main effects, or a tie that `qsort()` ordered differently (as on macOS), could
 be sampled without them.  With heredity constraints the variables are now ordered so that each comes after the terms it
-requires, and ties are broken by the order of the columns on every platform.
+requires, and ties are broken by the order of the columns on every platform.  GitHub issue #20
 
 * With `force.heredity = TRUE`, terms in `include.always` are always included with the terms they require (the main
 effects and lower order interactions of an interaction), with a warning if these were not in `include.always`.
 Before, forcing an interaction without its main effects made the initial model fail the heredity check, so it was
-reset to the null model and the forced term was dropped.
+reset to the null model and the forced term was dropped.  GitHub issue #20
 
 * With `force.heredity = TRUE`, `bas.lm()` and `bas.glm()` allocate space for the number of models that satisfy the
 heredity constraints and include the terms in `include.always` (at most `n.models`), counted from the same matrix of
 parents that the samplers use, so that the levels of a factor and the columns of `poly()` count as one term, as in the
 samplers.  `bas.lm()` counted from the terms of the formula without `include.always`, and `bas.glm()` did not count.
-The count takes 0.01 s for 30 predictors with a four way interaction (11 billion models).
+The count takes 0.01 s for 30 predictors with a four way interaction (11 billion models).  GitHub issue #20
 
 * New argument `coefficients` in `bas.lm()` and `bas.glm()` (default `TRUE`).  With `coefficients = FALSE` the
 coefficients and standard errors of each model (`mle` and `mle.se`) are not stored, only the summaries of each model

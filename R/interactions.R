@@ -32,7 +32,23 @@ make.parents.of.interactions <-
 
     loc <- attr(X, "assign")[-1] # drop intercept
 
-    parents <- parents[loc, loc]
+    parents <- parents[loc, loc, drop = FALSE]
+
+    # poly(): a column of degree d requires the columns of lower degree of
+    # the same polynomial, rather than all the columns of the term, and in an
+    # interaction such as poly(x, 2):z, the column of degree d requires the
+    # columns of degree up to d (GitHub issue #20)
+    degrees <- .poly.degrees(termnamesX[loc], colnames(X)[-1])
+    if (any(lengths(degrees) > 0)) {
+      for (a in seq_along(loc)) {
+        for (b in which(parents[a, ] != 0)) {
+          db <- degrees[[b]]
+          if (length(db) && any(db > degrees[[a]][names(db)])) {
+            parents[a, b] <- 0
+          }
+        }
+      }
+    }
     parents <- rbind(0, parents)
     parents <- cbind(0, parents)
     parents[1, 1] <- 1
@@ -42,6 +58,29 @@ make.parents.of.interactions <-
     return(parents)
   }
 
+
+# the degrees of the poly() components of each column of the model matrix:
+# for the term "poly(x, 2):z" the column "poly(x, 2)2:z" has degree 2 in
+# "poly(x, 2)"; a named integer vector for each column (empty without
+# poly()).  Multivariate polynomials (poly(x, z, degree = 2), columns such
+# as "1.0") are left as one term.
+.poly.degrees <- function(term.labels, colnames) {
+  lapply(seq_along(colnames), function(j) {
+    comps <- strsplit(term.labels[j], ":", fixed = TRUE)[[1]]
+    ccomps <- strsplit(colnames[j], ":", fixed = TRUE)[[1]]
+    d <- integer(0)
+    if (length(comps) == length(ccomps)) {
+      for (k in seq_along(comps)) {
+        if (grepl("^(stats::)?poly\\(", comps[k]) &&
+            startsWith(ccomps[k], comps[k])) {
+          suffix <- substring(ccomps[k], nchar(comps[k]) + 1)
+          if (grepl("^[0-9]+$", suffix)) d[comps[k]] <- as.integer(suffix)
+        }
+      }
+    }
+    d
+  })
+}
 
 # model.matrix(mf, data)
 # attr( , "assign") has where terms are locay ~ ted

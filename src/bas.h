@@ -126,8 +126,8 @@ int compare(struct Var *i, struct Var *j);
 	/* For sim. */
 double *makeprob(double *prob, double *y, double c, double w, double
 		 sigma2, int p, int inc_int);
-void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim, 
-                 struct Var *vars, int k, int p, int n, int kt, int *model);
+void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim, struct Var *vars,
+                 int k, int p, int n, int kt, int *model, SEXP Rparents);
 void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim, 
                  struct Var *vars, int k, int p, int n, int kt, int *model, 
                  double *real_model, double *marg_probs, double *Cov, double delta);

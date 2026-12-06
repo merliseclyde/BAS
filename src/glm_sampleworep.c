@@ -237,7 +237,7 @@ SEXP glm_sampleworep(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 				compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
 				if (update_probs(probs, vars, mcurrent,nUnique, p) == 1) {
 				  //					Rprintf("Updating Model Tree %d \n", m);
-					update_tree(modelspace, tree, modeldim, vars,nUnique,p,n,mcurrent, modelwork);
+					update_tree(modelspace, tree, modeldim, vars,nUnique,p,n,mcurrent, modelwork, Rparents);
 				}
 			}
 		}
