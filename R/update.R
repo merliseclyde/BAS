@@ -110,8 +110,7 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
     )
     object$logmarg <- tmp$logmarg
     object$shrinkage <- tmp$shrinkage
-    object$postprobs <- exp(object$logmarg - min(object$logmarg)) * object$priorprobs
-    object$postprobs <- object$postprobs / sum(object$postprobs)
+    object$postprobs <- .renormalize.postprobs(object$logmarg, .logprior(object))
     which <- which.matrix(object$which, object$n.vars)
     object$probne0 <- as.vector(object$postprobs %*% which)
   }

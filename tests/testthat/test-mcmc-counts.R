@@ -122,3 +122,78 @@ test_that("bas.glm keeps deviance and intercept with the models kept", {
   expect_equal(tr$deviance, full$deviance[k])
   expect_equal(tr$intercept, full$intercept[k])
 })
+
+test_that("AMCMC proposals without heredity are not rejected", {
+  # without constraints got_parents() is the initial probability of each
+  # variable; their product, used to detect a missing parent, underflowed
+  # to 0 (here with tiny initprobs, or with p of about 1000), and every
+  # model proposed in the sampling stage was rejected
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  set.seed(1)
+  f <- bas.lm(y ~ ., data = UScrime, method = "AMCMC",
+              importance.sampling = TRUE, initprobs = c(1, rep(1e-25, 15)),
+              burnin.iterations = 500, MCMC.iterations = 2000)
+  expect_gt(sum(f$freq > 0), 200)
+})
+
+test_that("log prior probabilities (they underflow for large p)", {
+  data(Hald)
+  f <- bas.lm(Y ~ ., data = Hald, modelprior = beta.binomial(1, 1))
+  expect_equal(f$priorprobs, exp(f$logprior))
+  # beta-binomial(1, 1): 1 / ((p + 1) choose(p, k))
+  expect_equal(f$logprior, -log(5 * choose(4, f$size - 1)))
+  g <- bas.glm(Y > 90 ~ ., data = Hald, family = binomial(),
+               betaprior = bic.prior(), method = "BAS",
+               modelprior = tr.beta.binomial(1, 1, 2))
+  expect_true(all(is.finite(g$logprior)))
+  expect_equal(g$priorprobs, exp(g$logprior))
+
+  skip_on_cran()
+  # p = 1100: the prior probability of every model, 2^-1100, is 0 in double
+  # precision; MCMC stopped ("initial model has 0 prior probability") and
+  # BAS returned no models
+  set.seed(3)
+  n <- 1150
+  p <- 1100
+  X <- matrix(rnorm(n * p), n)
+  d <- data.frame(y = X[, 1] + 0.5 * X[, 2] + rnorm(n), X)
+  set.seed(4)
+  b <- bas.lm(y ~ ., data = d, method = "MCMC", prior = "BIC",
+              modelprior = Bernoulli(rep(0.5, p)), MCMC.iterations = 500)
+  expect_equal(unique(b$logprior), p * log(0.5))
+  expect_equal(sum(b$postprobs), 1)
+  # the same as the uniform prior
+  set.seed(4)
+  u <- bas.lm(y ~ ., data = d, method = "MCMC", prior = "BIC",
+              modelprior = uniform(), MCMC.iterations = 500)
+  expect_equal(b$postprobs, u$postprobs)
+  expect_equal(b$probne0, u$probne0)
+})
+
+test_that("MCMC+BAS: the MCMC stage returns to its initial model", {
+  # the tree did not record where the initial model was stored, so that
+  # proposing it again read logmarg[-1] and priorprobs[-1] (a prior
+  # probability of 0, and the chain never returned to it)
+  data(Hald)
+  exact <- bas.lm(Y ~ ., data = Hald, prior = "BIC", modelprior = uniform())
+  best <- exact$which[[which.max(exact$postprobs)]]
+  init <- as.integer((0:4) %in% best)
+  set.seed(7)
+  f <- bas.lm(Y ~ ., data = Hald, prior = "BIC", modelprior = uniform(),
+              method = "MCMC+BAS", initial_model = init,
+              burnin.iterations = 5000, n.models = 16)
+  expect_equal(f$which[[1]], best)
+  expect_equal(f$freq[1] / sum(f$freq), max(exact$postprobs),
+               tolerance = 0.05)
+  # and no model is stored twice
+  key <- vapply(f$which, paste, "", collapse = ",")
+  expect_false(any(duplicated(key)))
+  for (s in 1:30) {
+    set.seed(s)
+    f <- bas.lm(Y ~ ., data = Hald, prior = "BIC", method = "MCMC+BAS",
+                burnin.iterations = sample(2:20, 1))
+    key <- vapply(f$which, paste, "", collapse = ",")
+    expect_false(any(duplicated(key)))
+  }
+})

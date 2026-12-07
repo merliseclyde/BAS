@@ -432,7 +432,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' components:
 #'
 #' \item{postprob}{the posterior probabilities of the models selected}
-#' \item{priorprobs}{the prior probabilities of the models selected}
+#' \item{priorprobs}{the prior probabilities of the models selected, which
+#' underflow to 0 for large p (use \code{logprior})}
+#' \item{logprior}{the log of the prior probabilities of the models selected}
 #' \item{namesx}{the names of the variables}
 #' \item{R2}{R2 values for the
 #' models}
@@ -1244,6 +1246,10 @@ bas.lm <- function(formula,
   if (any(result$rank != result$size)) {
     result$rank_deficient <- TRUE
   }
+  # the C code returns the log prior probabilities of the models, as the
+  # probabilities underflow to 0 for large p (2^-p for the uniform prior)
+  result$logprior <- result$priorprobs
+  result$priorprobs <- exp(result$logprior)
   result$n.models <- length(result$postprobs)
   result$namesx <- namesx
   result$n <- length(Yvec)
@@ -1266,11 +1272,11 @@ bas.lm <- function(formula,
   if (importance.sampling) {
     # the models drawn from the proposal (with sampleprobs = q, which may
     # underflow to 0 for large p)
-    keep.models = (result$freq > 0)  & (result$priorprobs != 0.0)
+    keep.models = (result$freq > 0)  & is.finite(result$logprior)
   }
   else {
     # github issue #74. drop models with zero prior probability
-    keep.models =  result$priorprobs != 0.0
+    keep.models =  is.finite(result$logprior)
   }
 
 
@@ -1290,6 +1296,7 @@ bas.lm <- function(formula,
     result$postprobs = result$postprobs[subset = keep.models]
     result$postprobs.RN = result$postprobs.RN[subset = keep.models]
     result$priorprobs = result$priorprobs[subset = keep.models]
+    result$logprior = result$logprior[subset = keep.models]
     result$n.models = length(result$postprobs)
   }
   

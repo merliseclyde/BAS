@@ -116,7 +116,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	setAttrib(ANS, R_NamesSymbol, ANS_names);
 	
 	
-	double *probs, MH=0.0, prior_m=1.0, shrinkage_m, logmarg_m, postold, postnew;
+	double *probs, MH=0.0, logprior_m = 0.0, shrinkage_m, logmarg_m, postold, postnew;
 	int i, m, n, pmodel_old, *bestmodel;
 	int mcurrent, n_sure;
 
@@ -163,14 +163,14 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	SEXP glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
 					    glmfamily, Rcontrol, Rlaplace,
 					    betapriorfamily));
-	prior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+	logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 
 	logmarg_m = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
 	shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),"shrinkage"))[0];
-//	SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+//	SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 //	SetModel1(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q,Rintercept, m);
   	SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
-             prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+             logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 	/* SetModel_glm unprotects Rmodel_m and glm_fit */
 
 	int nUnique=0, newmodel=0;
@@ -182,7 +182,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	nUnique=1;
 	INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
 	int burnin = INTEGER(BURNIN_Iterations)[0], nsamples = 0;
-	postold =  REAL(logmarg)[m] + log(REAL(priorprobs)[m]);
+	postold =  REAL(logmarg)[m] + REAL(priorprobs)[m];
 	memcpy(modelold, model, sizeof(int)*p);
 	m = 0;
 	int *varin= ivecalloc(p);
@@ -215,7 +215,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		fitted = 0; stored = 0;
 		if (newmodel == 1) {
 		  new_loc = nUnique;
-		  prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+		  logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 		  if (!found) {
 		    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
 		    GetModel_m(Rmodel_m, model, p);
@@ -227,10 +227,10 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		    shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
 		                                      "shrinkage"))[0];
 		  }
-		  postnew = logmarg_m + log(prior_m);
+		  postnew = logmarg_m + logprior_m;
 		} else {
 		  new_loc = cwhere;
-		  postnew =  REAL(logmarg)[new_loc] + log(REAL(priorprobs)[new_loc]);
+		  postnew =  REAL(logmarg)[new_loc] + REAL(priorprobs)[new_loc];
 		}
 
 		MH *= exp(postnew - postold);
@@ -255,7 +255,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 			  model_cache_store(cache, model, vars, nUnique, logmarg_m);
 			  INTEGER(modeldim)[nUnique] = pmodel;
     	  SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
-                     prior_m, sampleprobs, logmarg, shrinkage, priorprobs, nUnique);
+                     logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, nUnique);
 			  stored = 1;
 			  ++nUnique;
 			} else {

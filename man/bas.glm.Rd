@@ -321,7 +321,9 @@ An object of class \code{basglm} is a list containing at least the following
 components:
 
 \item{postprobs}{the posterior probabilities of the models selected}
-\item{priorprobs}{the prior probabilities of the models selected}
+\item{priorprobs}{the prior probabilities of the models selected, which
+underflow to 0 for large p (use \code{logprior})}
+\item{logprior}{the log of the prior probabilities of the models selected}
 \item{logmarg}{values of the log of the marginal likelihood for the models}
 \item{n.vars}{total number of independent variables in the full model,
 including the intercept} 

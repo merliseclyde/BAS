@@ -175,11 +175,11 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                   &shrinkage_m);
     
     
-    double prior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-    if (prior_m == 0.0)  error("initial model has 0 prior probabilty\n");
+    double logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+    if (logprior_m == R_NegInf)  error("initial model has 0 prior probabilty\n");
   
-//    SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
-    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+//    SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
+    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                 Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2, m);
 
    
@@ -198,7 +198,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   
     /* counted when the chain is at it on a kept iteration (every thin) */
     INTEGER(counts)[0] = 0;
-    postold =  REAL(Rlogmarg)[m] + log(REAL(priorprobs)[m]);
+    postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
     
 
     int *varin= ivecalloc(p);
@@ -239,8 +239,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     }
     
     if (newmodel == 1) {
-      prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-      if (prior_m == 0.0) {
+      logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+      if (logprior_m == R_NegInf) {
         MH *= 0.0;
       }
       else {
@@ -255,13 +255,13 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                         &rank_m, pivot, tol);
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
         
-        postnew = logmarg_m + log(prior_m);
+        postnew = logmarg_m + logprior_m;
         MH *= exp(postnew - postold);
       }}
     else {
       new_loc = branch->where;
       postnew =  REAL(Rlogmarg)[new_loc] +
-        log(REAL(priorprobs)[new_loc]);
+        REAL(priorprobs)[new_loc];
       MH *=  exp(postnew - postold);
     }
     
@@ -277,8 +277,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
           
           
           //record model data
-//          SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
-          SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+//          SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
+          SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                       Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
           ++nUnique;
         }
@@ -297,7 +297,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       
     } 
     else{
-      if (newmodel == 1 && prior_m > 0.0) UNPROTECT(3);
+      if (newmodel == 1 && R_FINITE(logprior_m)) UNPROTECT(3);
     }
     
     if ( (m % thin) == 0) {
@@ -312,11 +312,11 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                         pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
                       &logmarg_m, &shrinkage_m);
-        prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+        logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
         insert_model_tree(tree, vars, n, modelold, nUnique);
         INTEGER(modeldim)[nUnique] = pmodel_old;
         INTEGER(rank)[nUnique] = rank_m;
-        SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+        SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                     Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
         old_loc = nUnique;
         ++nUnique;
@@ -360,9 +360,13 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
  
  //    Rprintf("updating tree for SWOR\n");
   if (m < nModels ) {
-  if (update_probs(probs, vars, mcurrent, nModels, p) == 1) {
-     update_tree(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent, modelwork, Rparents);
-    }
+    /* the tree is updated whether or not the probabilities changed, as it
+       is update_tree() that removes the probability of the models visited
+       in the MCMC stage; when update_probs() made no change (the
+       probabilities moved by less than 0.025), the BAS stage could sample
+       those models again, and store them twice (as glm_mcmcbas.c does) */
+    update_probs(probs, vars, mcurrent, nModels, p);
+    update_tree(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent, modelwork, Rparents);
   }
  
   for (m = nUnique;  m < nModels && lessThanOne(pigamma[0]); m++) {
@@ -395,9 +399,9 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     //    Rprintf("rank %d dim %d\n", rank_m, pmodel);
     //		gexpectations(p, pmodel, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
     
-    prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-//    SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
-    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+    logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+//    SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
+    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                 Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,m);
 
 //   REAL(sampleprobs)[m] = compute_sample_probs_bernoulli(Rprobs, model, p);

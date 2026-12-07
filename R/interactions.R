@@ -174,7 +174,11 @@ force.heredity.bas <- function(object, prior.prob = .5) {
   object$n.models <- sum(keep)
   object$sampleprobs <- object$sampleprobs[keep] # if method=MCMC ??? reweight
   object$which <- object$which[keep]
-  object$priorprobs <- object$priorprobs[keep] / sum(object$priorprobs[keep])
+  # renormalized over the models kept, on the log scale
+  logprior <- .logprior(object)[keep]
+  logprior <- logprior - max(logprior) - log(sum(exp(logprior - max(logprior))))
+  object$logprior <- logprior
+  object$priorprobs <- exp(logprior)
   #    wts = priorprobs[keep]/object$priorprobs[keep]  #importance weights
   wts <- 1
   method <- object$call$method
@@ -189,8 +193,7 @@ force.heredity.bas <- function(object, prior.prob = .5) {
   }
   object$logmarg <- object$logmarg[keep]
   object$shrinkage <- object$shrinkage[keep]
-  postprobs.RN <- exp(object$logmarg - min(object$logmarg)) * object$priorprobs
-  object$postprobs.RN <- postprobs.RN / sum(postprobs.RN)
+  object$postprobs.RN <- .renormalize.postprobs(object$logmarg, object$logprior)
   #  browser()
   object$probne0.RN <- as.vector(object$postprobs.RN %*% which[keep, ])
 

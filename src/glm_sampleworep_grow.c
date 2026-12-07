@@ -157,15 +157,15 @@ SEXP glm_sampleworep_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	SEXP glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
 					    glmfamily, Rcontrol, Rlaplace,
 					    betapriorfamily));
-	double prior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+	double logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 	logmargy = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
 	shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
 					"shrinkage"))[0];
 //   Rprintf("SetModel_glm for initial model\n");
-//	SetModel2(logmargy, shrinkage_m, prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+//	SetModel2(logmargy, shrinkage_m, logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 //	SetModel1(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q,Rintercept, m);
 	SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q,Rintercept, 
-              prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+              logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 //	UNPROTECT(2);
 
 	int *modelwork= ivecalloc(p);
@@ -194,15 +194,15 @@ SEXP glm_sampleworep_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
 					       glmfamily, Rcontrol, Rlaplace,
 					       betapriorfamily));
-		prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+		logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 		logmargy = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
 		shrinkage_m = REAL(getListElement(getListElement(glm_fit, "lpy"),
 					"shrinkage"))[0];
 
-//		SetModel2(logmargy, shrinkage_m, prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+//		SetModel2(logmargy, shrinkage_m, logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 //		SetModel1(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2,Q,Rintercept, m);
     SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q,Rintercept, 
-                 prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+                 logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 //		UNPROTECT(2);
 
 		REAL(sampleprobs)[m] = pigamma[0];

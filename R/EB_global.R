@@ -46,13 +46,13 @@ SSE <- (1.0 - object$R2)*SSY
 SSR = SSY - SSE
 p = object$size - 1
 R2 = object$R2
-prior = object$priorprobs
+# log prior probabilities (the probabilities underflow for large p)
+prior = .logprior(object)
 
-  postmodelprob <- function(R2, p, n, g, prior=1) {
+  postmodelprob <- function(R2, p, n, g, prior=0) {
      logmarg  <-  .5*((n - 1 - p)*log(1 + g) - (n-1)*log( 1 + g*(1 - R2)))
      logmarg[p == 0] = 0
-     modelprob <- exp(logmarg -  max(logmarg))
-     modelprob <- modelprob*prior/sum(modelprob*prior)
+     modelprob <- .renormalize.postprobs(logmarg, prior)
      if  (any(is.na(modelprob))) warning("NA's in modelprobs") # nocov
     return(modelprob)
    }

@@ -100,10 +100,10 @@ SEXP glm_deterministic(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		SEXP glm_fit = PROTECT(glm_FitModel(X, Y, Rmodel_m, Roffset, Rweights,
 						    glmfamily, Rcontrol, Rlaplace,
 						    betapriorfamily));
-		double prior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+		double logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 
 		SetModel_glm(glm_fit, Rmodel_m, beta, se, modelspace, deviance, R2, Q, Rintercept,
-                 prior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
+                 logprior_m, sampleprobs, logmarg, shrinkage, priorprobs, m);
 		REAL(sampleprobs)[m] = pigamma;
 	}
 

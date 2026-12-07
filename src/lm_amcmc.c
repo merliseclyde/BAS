@@ -131,7 +131,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	
 	// Rprintf("Allocating Space for %d Models AMCMC\n", nModels) ;
 	double *Xwork, *Ywork,*wts, *probs, shrinkage_m,
-		mse_m, MH=0.0, prior_m=1.0,
+		mse_m, MH=0.0, logprior_m = 0.0,
 		R2_m, RSquareFull, logmarg_m, postold, postnew;
 
 	double *SSgam, *Cov, *priorCov, *marg_probs, one=1.0, wt = 1.0;
@@ -238,10 +238,10 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                &shrinkage_m);
 
 
-	prior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-	if (prior_m == 0.0)  error("initial model has 0 prior probabilty\n");
-//	SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
-	SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+	logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+	if (logprior_m == R_NegInf)  error("initial model has 0 prior probabilty\n");
+//	SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, m);
+	SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
               Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2, m);
 
 	int nUnique=0, newmodel=0, nsamples=0;
@@ -252,7 +252,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	pmodel_old = pmodel;
 	nUnique=1;
 	INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
-	postold =  REAL(Rlogmarg)[m] + log(REAL(priorprobs)[m]);
+	postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
 	memcpy(modelold, model, sizeof(int)*p);
 	m = 0;
 	int *varin= ivecalloc(p);
@@ -288,8 +288,8 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 		}
 
 		if (newmodel == 1) {
-		  prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-		  if (prior_m == 0.0) {
+		  logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+		  if (logprior_m == R_NegInf) {
 		    MH *= 0.0;
 		  }
 		  else {
@@ -303,13 +303,13 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                       &rank_m, pivot, tol);
 		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
 
-		    postnew = logmarg_m + log(prior_m);
+		    postnew = logmarg_m + logprior_m;
 		    MH *= exp(postnew - postold);
 		  }}
 		else {
 		  new_loc = branch->where;
 		  postnew =  REAL(Rlogmarg)[new_loc] +
-		             log(REAL(priorprobs)[new_loc]);
+		             REAL(priorprobs)[new_loc];
 		  MH *=  exp(postnew - postold);
 		}
 
@@ -325,8 +325,8 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 		    INTEGER(Rcounts)[nUnique] = 0;
         
 		    //record model data
-//		    SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
-		    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+//		    SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
+		    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                     Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
 
 		    ++nUnique;
@@ -345,7 +345,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 		  memcpy(modelold, model, sizeof(int)*p);
 
 		} else  {
-		  if (newmodel == 1 && prior_m > 0) UNPROTECT(3);
+		  if (newmodel == 1 && R_FINITE(logprior_m)) UNPROTECT(3);
 		}
 
 		if ( (m % thin) == 0) {
@@ -361,12 +361,12 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
 		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
 		                  &logmarg_m, &shrinkage_m);
-		    prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+		    logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
 		    insert_model_tree(tree, vars, n, modelold, nUnique);
 		    INTEGER(modeldim)[nUnique] = pmodel_old;
 		    INTEGER(rank)[nUnique] = rank_m;
 		    INTEGER(Rcounts)[nUnique] = 0;
-		    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+		    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
 		                Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
 		    old_loc = nUnique;
 		    ++nUnique;
@@ -452,8 +452,8 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     
     MH = 1.0;   // if using IS set MH to 1 to always accept
     if (newmodel == 1) {
-      prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-      if (prior_m == 0.0 || !R_FINITE(pigammanew)) {
+      logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+      if (logprior_m == R_NegInf || !R_FINITE(pigammanew)) {
         MH = 0.0;
       }
       else {
@@ -467,13 +467,13 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                         &rank_m, pivot, tol);
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
         
-        postnew = logmarg_m + log(prior_m);
+        postnew = logmarg_m + logprior_m;
         if (!IS) MH = exp(postnew - postold + pigammaold - pigammanew);
       }}
     else {
       new_loc = branch->where;
       postnew =  REAL(Rlogmarg)[new_loc] +
-        log(REAL(priorprobs)[new_loc]);
+        REAL(priorprobs)[new_loc];
       if (!IS) MH =  exp(postnew - postold + pigammaold - pigammanew);
     }
     
@@ -488,8 +488,8 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
           INTEGER(rank)[nUnique] = rank_m;
           INTEGER(Rcounts)[nUnique] = 0;
           //record model data
-//          SetModel2(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
-          SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+//          SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
+          SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                       Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
           
           ++nUnique;
@@ -509,7 +509,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       memcpy(modelold, model, sizeof(int)*p);
       
     } else  {
-      if (newmodel == 1 && prior_m > 0.0 && R_FINITE(pigammanew)) UNPROTECT(3);
+      if (newmodel == 1 && R_FINITE(logprior_m) && R_FINITE(pigammanew)) UNPROTECT(3);
     }
     
     if ( (m % thin) == 0) {
@@ -525,12 +525,12 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                         pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
                       &logmarg_m, &shrinkage_m);
-        prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+        logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
         insert_model_tree(tree, vars, n, modelold, nUnique);
         INTEGER(modeldim)[nUnique] = pmodel_old;
         INTEGER(rank)[nUnique] = rank_m;
         INTEGER(Rcounts)[nUnique] = 0;
-        SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+        SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                     Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
         old_loc = nUnique;
         ++nUnique;

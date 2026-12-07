@@ -5,31 +5,26 @@
 //
 #include "bas.h"
 
-void compute_modelprobs(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs, int k)
+/* posterior probabilities of models 0, ..., k - 1 from their log marginal
+   likelihoods and log prior probabilities (-Inf for prior probability 0) */
+void compute_modelprobs(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rlogprior, int k)
 {
 	int m;
-	double nc, bestmarg, *modelprobs, *logmarg, *priorprobs;
+	double nc = 0.0, best = R_NegInf, *modelprobs, *logmarg, *logprior;
 
 	logmarg = REAL(Rlogmarg);
 	modelprobs = REAL(Rmodelprobs);
-	priorprobs = REAL(Rpriorprobs);
-
-	bestmarg = logmarg[0];
-	nc = 0.0;
+	logprior = REAL(Rlogprior);
 
 	for (m = 0; m < k; m++) {
-		if (logmarg[m] > bestmarg) bestmarg = logmarg[m];
+		modelprobs[m] = logmarg[m] + logprior[m];
+		if (modelprobs[m] > best) best = modelprobs[m];
 	}
-
 	for (m = 0; m < k; m++) {
-		modelprobs[m] = logmarg[m] - bestmarg;
-		nc += exp(modelprobs[m])*priorprobs[m];
+		if (R_FINITE(modelprobs[m])) nc += exp(modelprobs[m] - best);
 	}
-
 	for (m = 0; m < k; m++) {
-	  /*		modelprobs[m] = exp(modelprobs[m] +
-			log(priorprobs[m]) - log(nc)); */
-		modelprobs[m] = exp(modelprobs[m] - log(nc))*priorprobs[m];
+		modelprobs[m] = R_FINITE(modelprobs[m]) ? exp(modelprobs[m] - best) / nc : 0.0;
 	}
 }
 
@@ -64,8 +59,8 @@ void compute_modelprobs_HT(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs,
   logq = REAL(Rlogsampleprobs); 
   
   for (m = 0; m < k; m++) {
-    if (R_FINITE(logq[m]) && priorprobs[m] > 0.0) {
-      modelprobs[m] = logmarg[m] + log(priorprobs[m]) -
+    if (R_FINITE(logq[m]) && R_FINITE(priorprobs[m])) {
+      modelprobs[m] = logmarg[m] + priorprobs[m] -
         log_incl_prob_swr(logq[m], (double) MCsamples);
       if (modelprobs[m] > best) best = modelprobs[m];
     } else {
@@ -100,7 +95,7 @@ void compute_modelprobs_Bayes_HT(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorpr
   
   for (m = 0; m < M; m++) {
     if (sampleprobs[m] > 0.0) {
-      modelprobs[m] = logmarg[m] - bestmarg + log(priorprobs[m]);
+      modelprobs[m] = logmarg[m] - bestmarg + priorprobs[m];  /* log prior */
       probinS += sampleprobs[m];
       HT += exp(modelprobs[m] - log(sampleprobs[m]));  
       *nc += exp(modelprobs[m]);
@@ -235,9 +230,12 @@ double compute_sample_probs_bernoulli(SEXP Rprobs, int *model, int p) {
 return(pigamma);
 }
 
+/* log prior probability of a model (-Inf for probability 0), on the log
+   scale as the probability underflows for large p (2^-p for the uniform
+   prior is 0 in double precision for p > 1074) */
 double compute_prior_probs(int *model, int modeldim, int p, SEXP modelprior, int noInclusionIs1) {
   const char *family;
-  double *hyper_parameters, priorprob = 1.0;
+  double *hyper_parameters, priorprob = 0.0;
 
 
   family = CHAR(STRING_ELT(getListElement(modelprior, "family"),0));
@@ -270,13 +268,13 @@ double Bernoulli(int *model, int p, double *hyper) {
   double prior;
   int j;
 
-  for (j=1, prior=1.; j < p; j++) {
+  for (j=1, prior=0.; j < p; j++) {
     switch(model[j]) {
     case 0:
-      prior *= (1. - hyper[j]);
+      prior += log1p(-hyper[j]);
       break;
     case 1:
-      prior *= hyper[j];
+      prior += log(hyper[j]);
       break;
 /*  Can't ever get here
     default:
@@ -291,8 +289,8 @@ double Bernoulli(int *model, int p, double *hyper) {
 
 double beta_binomial(int modeldim, int p, double *hyper) {
   /* modeldim and p include the intercept so subtact 1 from each */
-  return(exp(lbeta((double) modeldim - 1.0 + hyper[0], (double) (p - modeldim) + hyper[1]) -
-	     lbeta(hyper[0], hyper[1])));
+  return(lbeta((double) modeldim - 1.0 + hyper[0], (double) (p - modeldim) + hyper[1]) -
+	     lbeta(hyper[0], hyper[1]));
 }
 
 double trunc_beta_binomial(int modeldim, int p, double *hyper) {
@@ -300,12 +298,12 @@ double trunc_beta_binomial(int modeldim, int p, double *hyper) {
 
   double prior;
   if ((double) (modeldim -1) <= hyper[2]) {
-      prior = exp(lbeta((double) modeldim - 1.0 + hyper[0], (double) (p - modeldim) + hyper[1]) -
-		  lbeta(hyper[0], hyper[1]));
+      prior = lbeta((double) modeldim - 1.0 + hyper[0], (double) (p - modeldim) + hyper[1]) -
+		  lbeta(hyper[0], hyper[1]);
       //      Rprintf("pass \n");
 
     }
-  else {prior = 0.0;}
+  else {prior = R_NegInf;}
 
   /*  Rprintf("prior %lf pmodel= %d s0 = %lf\n", prior, modeldim,
       hyper[2]); */
@@ -317,9 +315,9 @@ double trunc_poisson(int modeldim, int p, double *hyper) {
 
   double prior = 0.0;
   if ((double) (modeldim -1) <= hyper[1]) {
-      prior = exp(dpois(modeldim - 1, hyper[0], 1) - ppois(hyper[1], hyper[0], 1, 1) - lchoose((double) p-1, (double) modeldim - 1)); 
+      prior = dpois(modeldim - 1, hyper[0], 1) - ppois(hyper[1], hyper[0], 1, 1) - lchoose((double) p-1, (double) modeldim - 1); 
     }
-  else {prior = 0.0;}
+  else {prior = R_NegInf;}
 
   return(prior);
 }
@@ -329,11 +327,11 @@ double trunc_power_prior(int modeldim, int p, double *hyper) {
 
   double prior = 0.0;
   if ((double) (modeldim -1) <= hyper[1]) {
-    prior = exp(-((double) modeldim - 1.0)*((double) hyper[0])*log((double) hyper[1]+1) -
+    prior = -((double) modeldim - 1.0)*((double) hyper[0])*log((double) hyper[1]+1) -
                   (log1mexp((double)(hyper[1]+1)*(double) hyper[0]*log((double) (hyper[1]+1))) - log1mexp((double) hyper[0]*log( (double) (hyper[1]+1)))) -
-                  lchoose((double) p-1, (double) modeldim - 1));
+                  lchoose((double) p-1, (double) modeldim - 1);
     }
-  else {prior = 0.0;}
+  else {prior = R_NegInf;}
 
   return(prior);
 }

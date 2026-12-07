@@ -366,6 +366,12 @@ void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars,
       branch = branch->zero;
     }
   }
+  /* the leaf of the initial model records where it is stored, as in
+     insert_model_tree(); it was left at -1 (make_node()), so that when the
+     MCMC stage of "MCMC+BAS" proposed the initial model again it read
+     logmarg[-1] and priorprobs[-1], whose prior probability of 0 meant the
+     chain never returned to its initial model */
+  branch->where = m;
 }
 
 void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *model, int n, int m,  double *pigamma, double eps) {
@@ -419,8 +425,8 @@ double GetNextModel_AMC(struct Var *vars,
                         int *model, int n, int m, SEXP modeldim,
                         SEXP Rparents, double *real_model, double*marg_probs, 
                         double *Cov, double delta) {
-  double prob_parents = 1.0, logq = 0.0, prob = 0;
-  int bit;
+  double logq = 0.0, prob = 0;
+  int bit, missing_parent = 0, heredity = has_heredity(Rparents);
   
   for (int i = 0; i< n; i++) {
     
@@ -430,12 +436,14 @@ double GetNextModel_AMC(struct Var *vars,
     real_model[i] = (double) model[vars[i].index];
     
     logq += (bit == 1) ? log(prob) : log1p(-prob);
-    if (i < n-1) {
-        //  check if parents
-        prob_parents *=  got_parents(model, Rparents, i+1, vars, n);
-      }
+    /* a variable without one of its parents (got_parents() is 0); without
+       constraints got_parents() is the variable's initial probability, and
+       the product of those, used here before, underflowed to 0 for large p
+       (about 1000 variables), which rejected every model proposed */
+    if (heredity && i < n-1 &&
+        got_parents(model, Rparents, i+1, vars, n) <= 0.0) missing_parent = 1;
   }
-  if (prob_parents <= 0) logq = R_NegInf;
+  if (missing_parent) logq = R_NegInf;
   return(logq);
 }
 
@@ -602,7 +610,7 @@ double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m
 
 void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspace,
                   SEXP deviance, SEXP R2, SEXP Q, SEXP Rintercept, 
-                  double prior_m, SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs,
+                  double logprior_m, SEXP sampleprobs, SEXP logmarg, SEXP shrinkage, SEXP priorprobs,
                   int m) {
   
   REAL(logmarg)[m] = REAL(getListElement(getListElement(glm_fit, "lpy"),"lpY"))[0];
@@ -610,7 +618,7 @@ void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspa
                                     "shrinkage"))[0];
   
   REAL(sampleprobs)[m] = 0.0;
-  REAL(priorprobs)[m] = prior_m;
+  REAL(priorprobs)[m] = logprior_m;
   
   if (bas_store_coef()) {
     SET_ELEMENT(beta, m, getListElement(getListElement(glm_fit, "fit"),"coefficients"));
@@ -629,7 +637,7 @@ void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspa
 }
 
 
-void SetModel_lm(double logmarg_m, double shrinkage_m, double prior_m, 
+void SetModel_lm(double logmarg_m, double shrinkage_m, double logprior_m, 
                  SEXP sampleprobs, SEXP Rlogmarg, SEXP shrinkage, SEXP priorprobs,
                  SEXP Rcoef_m, SEXP Rse_m, SEXP Rmodel_m, double mse_m, double R2_m,
                  SEXP beta, SEXP se, SEXP modelspace, SEXP Rmse, SEXP R2, int m) {
@@ -637,7 +645,7 @@ void SetModel_lm(double logmarg_m, double shrinkage_m, double prior_m,
   REAL(sampleprobs)[m] = 0.0;
   REAL(Rlogmarg)[m] = logmarg_m;
   REAL(shrinkage)[m] = shrinkage_m;
-  REAL(priorprobs)[m] = prior_m;
+  REAL(priorprobs)[m] = logprior_m;
   
   if (bas_store_coef()) {
     SET_ELEMENT(beta, m, Rcoef_m);

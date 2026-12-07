@@ -272,7 +272,9 @@
 #' components:
 #'
 #' \item{postprobs}{the posterior probabilities of the models selected}
-#' \item{priorprobs}{the prior probabilities of the models selected}
+#' \item{priorprobs}{the prior probabilities of the models selected, which
+#' underflow to 0 for large p (use \code{logprior})}
+#' \item{logprior}{the log of the prior probabilities of the models selected}
 #' \item{logmarg}{values of the log of the marginal likelihood for the models}
 #' \item{n.vars}{total number of independent variables in the full model,
 #' including the intercept} 
@@ -951,12 +953,17 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   result$xlevels <- .getXlevels(mt, mf)
   result$model <- mf
 
+  # the C code returns the log prior probabilities of the models, as the
+  # probabilities underflow to 0 for large p (2^-p for the uniform prior)
+  result$logprior <- result$priorprobs
+  result$priorprobs <- exp(result$logprior)
+
   # drop null model if it is present
   if (betaprior$family == "Jeffreys" & (min(result$size) == 1)) result <- .drop.null.bas(result)
   
   # github issue #74. drop models with zero prior probability
   
-  drop.models = result$priorprobs != 0
+  drop.models = is.finite(result$logprior)
   if (any(!drop.models)) {
     
     result$mle = result$mle[drop.models]
@@ -981,6 +988,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     result$postprobs = result$postprobs[subset = drop.models]
     result$postprobs.RN = result$postprobs.RN[subset = drop.models]
     result$priorprobs = result$priorprobs[subset = drop.models]
+    result$logprior = result$logprior[subset = drop.models]
     result$n.models = length(result$postprobs)
   }
 
@@ -1072,9 +1080,9 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     p <- object$size
     drop <- (1:n.models)[p == 1]
     logmarg <- object$logmarg[-drop]
-    prior <- object$priorprobs[-drop]
+    logprior <- .logprior(object)[-drop]
 
-    postprobs <- .renormalize.postprobs(logmarg, log(prior))
+    postprobs <- .renormalize.postprobs(logmarg, logprior)
     which <- which.matrix(object$which[-drop], object$n.var)
 
     object$probne0 <- as.vector(postprobs %*% which)
@@ -1086,7 +1094,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       object$probne0.MCMC <- as.vector(object$freq %*% which)/sum(object$freq)
     }
 
-    object$priorprobs <- prior
+    object$logprior <- logprior
+    object$priorprobs <- exp(logprior)
     if (!is.null(object$sampleprobs)) object$sampleprobs <- object$sampleprobs[-drop]
     object$which <- object$which[-drop]
     object$logmarg <- logmarg
@@ -1105,9 +1114,15 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   return(object)
 }
 
+# log prior probabilities of the models of a bas object (objects from versions
+# before they were kept have only the probabilities, which may underflow)
+.logprior <- function(object) {
+  if (!is.null(object$logprior)) object$logprior else log(object$priorprobs)
+}
+
 .renormalize.postprobs <- function(logmarg, logprior) {
   probs <- logmarg + logprior
-  probs <- exp(probs - max(probs))
+  probs <- exp(probs - max(probs[is.finite(probs)]))
   probs <- probs / sum(probs)
   return(probs)
 }
