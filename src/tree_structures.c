@@ -424,13 +424,17 @@ void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *m
 double GetNextModel_AMC(struct Var *vars,
                         int *model, int n, int m, SEXP modeldim,
                         SEXP Rparents, double *real_model, double*marg_probs, 
-                        double *Cov, double delta) {
+                        double *Cov, double delta, double *sumprob) {
   double logq = 0.0, prob = 0;
   int bit, missing_parent = 0, heredity = has_heredity(Rparents);
   
   for (int i = 0; i< n; i++) {
     
     prob = cond_prob(real_model,i, n, marg_probs,Cov, delta);
+    /* the conditional probabilities used, whose averages over the draws
+       estimate the marginal P_q(gamma_j = 1) of the proposal
+       (Rao-Blackwellized; within [delta, 1 - delta]) */
+    if (sumprob != NULL) sumprob[vars[i].index] += prob;
     bit = withprob(prob);
     model[vars[i].index] = bit;
     real_model[i] = (double) model[vars[i].index];

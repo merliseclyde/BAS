@@ -394,7 +394,7 @@ predict.bas <- function(object,
   if (estimator == "HPM") {
     top <- 1
   }
-  postprobs <- object$postprobs
+  postprobs <- .bma.weights(object)
   best <- order(-postprobs)
   if (!is.null(top)) {
     best <- best[1:top]
@@ -827,7 +827,7 @@ fitted.bas <- function(object,
   var.pred <- sweep((1 + scale_fit), 2, bayes_mse, FUN = "*")
 
 
-  postprobs <- object$postprobs[best]
+  postprobs <- .bma.weights(object)[best]
 
   # expected variance
   evar.fit <- as.vector(var.fit %*% postprobs)

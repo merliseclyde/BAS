@@ -26,8 +26,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   // allocate return objects
   int nProtected = 0;
   
-  SEXP ANS = PROTECT(allocVector(VECSXP, 16)); ++nProtected;
-  SEXP ANS_names = PROTECT(allocVector(STRSXP, 16)); ++nProtected;
+  SEXP ANS = PROTECT(allocVector(VECSXP, 20)); ++nProtected;
+  SEXP ANS_names = PROTECT(allocVector(STRSXP, 20)); ++nProtected;
   
   SEXP Rprobs = duplicate(Rprobinit); 
   SET_VECTOR_ELT(ANS, 0, Rprobs);
@@ -48,7 +48,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   SET_STRING_ELT(ANS_names, 3, mkChar("postprobs"));
   
   SEXP priorprobs = allocVector(REALSXP, nModels); 
-  memset(REAL(priorprobs), 0.0, sizeof(double) *nModels);
+  for (int i_ = 0; i_ < nModels; i_++) REAL(priorprobs)[i_] = R_NegInf;  /* log prior: -Inf (probability 0) for slots not filled */
   SET_VECTOR_ELT(ANS, 4, priorprobs);
   SET_STRING_ELT(ANS_names, 4, mkChar("priorprobs"));
   
@@ -103,6 +103,12 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   SEXP NumUnique = allocVector(INTSXP, 1); 
   SET_VECTOR_ELT(ANS, 15, NumUnique);
   SET_STRING_ELT(ANS_names, 15, mkChar("n.Unique"));
+  /* set at the end: the estimators of importance sampling (see
+     compute_FPS_estimates()) */
+  SET_STRING_ELT(ANS_names, 16, mkChar("postprobs.bma"));
+  SET_STRING_ELT(ANS_names, 17, mkChar("logC"));
+  SET_STRING_ELT(ANS_names, 18, mkChar("missing.mass"));
+  SET_STRING_ELT(ANS_names, 19, mkChar("Pq"));
 
   
   setAttrib(ANS, R_NamesSymbol, ANS_names);
@@ -124,7 +130,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	int i,j, m, n, pmodel_old, *model_m, *bestmodel, rank_m;
 	int mcurrent, n_sure, inc=1;
 	int print = 1;
-  bool IS = LOGICAL(RIS)[0];
+  /* 0 for the independent Metropolis-Hastings sampler; otherwise importance
+     sampling with the estimator 1 HT, 2 HH, 3 Bayes_HT, 4 Bayes_Basu */
+  int estimator = INTEGER(RIS)[0];
+  bool IS = estimator > 0;
+  /* sums over the draws after burnin of the conditional probabilities of
+     the proposal, whose means estimate its marginals P_q(gamma_j = 1);
+     allocated before the sampling after burnin */
+  double *Pq = NULL;
   
 //	Rprintf("AMCMC\n") ;
 	
@@ -451,11 +464,13 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	/* pigammaold and pigammanew are log q, as q underflows for large p */
 	
 	/* update_tree_AMC(modelspace, tree, modeldim, vars, k,p,n,mcurrent, model, real_model, 
-	                marg_probs, Cov, delta);
+	                marg_probs, Cov, delta, NULL);
 	*/
   // now use AMCMC
   
   // Rprintf("Now start AMCMC with %d nUnique models out of %d at it %d\n", nUnique, nModels, m);
+  Pq = (double *) R_alloc(p, sizeof(double));
+  memset(Pq, 0, p * sizeof(double));
   if (IS) thin = 1; // no need to thin
   
   while (m < (INTEGER(BURNIN_Iterations)[0] + INTEGER(MCMC_Iterations)[0])) {
@@ -465,7 +480,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     branch = tree;
     
     pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents, 
-                     real_model, marg_probs, Cov, delta);
+                     real_model, marg_probs, Cov, delta, Pq);
     if (print == 1) Rprintf("pigammanew %lf\n", pigammanew);
     branch = tree;
     newmodel= 0;
@@ -638,12 +653,33 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	}
 	// Compute marginal probabilities
 	mcurrent = nUnique;
+  SEXP Rbma = R_NilValue, RlogC = R_NilValue, Rmissing = R_NilValue,
+    RPq = R_NilValue;
   if (IS && (INTEGER(MCMC_Iterations)[0] > 0)) {
-    compute_modelprobs_HT(modelprobs, Rlogmarg, priorprobs, sampleprobs,
-                          mcurrent, INTEGER(MCMC_Iterations)[0]);
-                  }
-	else compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
-	compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
+    double T = (double) INTEGER(MCMC_Iterations)[0];
+    RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
+    for (i = 0; i < n; i++) REAL(RPq)[vars[i].index] = Pq[vars[i].index] / T;
+    /* the variables not sampled are always in or always out */
+    for (i = n; i < p; i++) REAL(RPq)[vars[i].index] = (double) model[vars[i].index];
+    RlogC = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
+    Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
+    double *bmaw = NULL;
+    if (estimator >= 3) {
+      Rbma = PROTECT(allocVector(REALSXP, nUnique)); ++nProtected;
+      bmaw = REAL(Rbma);
+    }
+    compute_FPS_estimates(estimator, modelspace, modeldim, Rlogmarg, priorprobs,
+                          REAL(sampleprobs), INTEGER(Rcounts), mcurrent, p, T,
+                          REAL(RPq), REAL(modelprobs), bmaw, probs,
+                          REAL(RlogC), REAL(Rmissing));
+  } else {
+    compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
+    compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
+  }
+  SET_VECTOR_ELT(ANS, 16, Rbma);
+  SET_VECTOR_ELT(ANS, 17, RlogC);
+  SET_VECTOR_ELT(ANS, 18, Rmissing);
+  SET_VECTOR_ELT(ANS, 19, RPq);
 	/* returned as probabilities (0 for models not drawn, or q < 1e-308) */
 	for (i = 0; i < nUnique; i++) REAL(sampleprobs)[i] = exp(REAL(sampleprobs)[i]);
 

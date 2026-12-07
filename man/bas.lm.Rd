@@ -32,7 +32,8 @@ bas.lm(
   thin = 1,
   renormalize = FALSE,
   importance.sampling = FALSE,
-  FPS = "none",
+  estimator = NULL,
+  FPS = NULL,
   force.heredity = FALSE,
   pivot = TRUE,
   tol = 1e-07,
@@ -277,11 +278,40 @@ Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).
 Importance sampling is only implemented for method="AMCMC"; for other
 methods it is ignored with a warning.}
 
-\item{FPS}{Finite Population Sampling estimator for use with method="MCMC+BAS". Options include
-"none" (default) which uses the sum of marginal likelihoods times priors for sampled models
-to estimate the normalizing constant, or "Bayes_HT" 
-which uses an additional correction to the normalizing constant to account for unsampled models
-using sampling probabilities.}
+\item{estimator}{the estimator of the posterior probabilities of models,
+marginal inclusion probabilities and BMA quantities from a sample of
+models, with \eqn{m_i = p(Y | M_i) p(M_i)}, \eqn{S} the distinct models
+sampled, \eqn{q_i} the probability of drawing \eqn{M_i} and
+\eqn{C = \sum m_i} over all models.
+With \code{method = "AMCMC"} and \code{importance.sampling = TRUE}
+(\eqn{T} draws with replacement, inclusion probabilities
+\eqn{\pi_i = 1 - (1 - q_i)^T}):
+\describe{
+\item{"HT"}{(default) the Horvitz-Thompson ratio estimators, with weights
+\eqn{m_i/\pi_i}}
+\item{"HH"}{Hansen-Hurwitz (self-normalized importance sampling), with
+weights \eqn{n_i m_i / q_i}}
+\item{"Bayes_HT"}{the super-population model whose posterior mean of
+\eqn{C} is the Horvitz-Thompson estimate (Ghosh and Sinha, 1990): the
+probability of a sampled model is \eqn{m_i / \hat{C}}, so that they
+sum to one less the estimated probability of the models not sampled
+(\code{missing.mass}); the BMA quantities (\code{postprobs.bma},
+\code{probne0}) are those of "HT"}
+\item{"Bayes_Basu"}{Basu's (1971) super-population model,
+\eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with
+\eqn{\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)}; model
+probabilities \eqn{m_i / \hat{C}}, marginal inclusion probabilities from
+the model stratified by \eqn{\gamma_j}, and BMA weights
+(\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}}
+}
+With \code{method = "MCMC+BAS"}: "renormalized" (default), the sampled
+models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
+independent Bernoulli sampling probabilities at the end of the BAS stage.
+Ignored with the other methods.}
+
+\item{FPS}{deprecated; use \code{estimator} ("none" is
+\code{estimator = "renormalized"} and "Bayes_HT" is
+\code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).}
 
 \item{force.heredity}{Logical variable to include higher order interactions only if
 the lower order terms they contain are included, with the columns of a term
@@ -365,6 +395,20 @@ components:
 \item{priorprobs}{the prior probabilities of the models selected, which
 underflow to 0 for large p (use \code{logprior})}
 \item{logprior}{the log of the prior probabilities of the models selected}
+\item{estimator}{the estimator of the probabilities from the sample of
+models (see the argument), or NULL}
+\item{postprobs.bma}{with the "Bayes_HT", "Bayes_Basu" and "BFPS"
+estimators, the weights of the models for BMA (\code{coef}, \code{predict}),
+which include the prediction for the models not sampled; \code{postprobs}
+are then the posterior probabilities of the sampled models, which sum to
+one less \code{missing.mass}}
+\item{logC}{the log of the estimate of the normalizing constant, the sum
+over all models of the marginal likelihood times the prior probability}
+\item{missing.mass}{the estimated posterior probability of the models not
+sampled}
+\item{Pq}{the marginal probabilities of including each variable under the
+proposal (estimated by the average of its conditional probabilities over
+the draws for "AMCMC"; the sampling probabilities for "BFPS")}
 \item{namesx}{the names of the variables}
 \item{R2}{R2 values for the
 models}

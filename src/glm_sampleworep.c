@@ -87,7 +87,7 @@ SEXP glm_sampleworep(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	setAttrib(ANS, R_NamesSymbol, ANS_names);
 	
 	memset(REAL(modelprobs), 0.0, sizeof(double) *nModels);
-	memset(REAL(priorprobs), 0.0, sizeof(double) *nModels);
+	for (int i_ = 0; i_ < nModels; i_++) REAL(priorprobs)[i_] = R_NegInf;  /* log prior: -Inf (probability 0) for slots not filled */
 	memset(REAL(shrinkage), 0.0, sizeof(double) *nModels);
 	memset(REAL(logmarg), 0.0, sizeof(double) *nModels);
 	memset(REAL(sampleprobs), 0.0, sizeof(double) *nModels);

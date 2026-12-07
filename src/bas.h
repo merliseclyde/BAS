@@ -102,8 +102,6 @@ void SetModel_lm(double logmarg_m, double shrinkage_m, double prior_m,
 void model_to_vec(int *model, int p, SEXP Rmodel);
 double hyp2f1(double a, double b, double c, double x);
 void compute_margprobs(SEXP modelspace, SEXP modeldim, SEXP Rmodelprobs, double *margprobs, int M, int p);
-void compute_margprobs_Bayes_BAS_MCMC(SEXP modelspace, SEXP modeldim, SEXP Rmodelprobs, SEXP Rprobs, SEXP Rsampleprobs, 
-                                      int M, int p, double eta, double NC);
 void compute_margprobs_file(SEXP modeldim, SEXP Rmodelprobs, double *margprobs, int k, int p, FILE *file, int *model);
 double compute_sample_probs_bernoulli(SEXP Rprobs, int *model, int p);
 void compute_sampleprobs_modelspace_Bernoulli(SEXP modelspace, SEXP modeldim, SEXP Rsampleprobs, SEXP Rprobs, 
@@ -117,10 +115,11 @@ int no_prior_inclusion_is_1(int p, double *probs);
 double compute_prior_probs(int *model, int modeldim, int p, SEXP modelprior, int noInclusionIs1);
 void compute_margprobs_old(Bit **models, SEXP Rmodelprobs, double *margprobs, int k, int p);
 void compute_modelprobs(SEXP modelprobs, SEXP logmarg, SEXP priorprobs,  int k);
-void compute_modelprobs_Bayes_HT(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs, 
-                                 SEXP Rsampleprobs, int M, double *eta, double *NC);
-void compute_modelprobs_HT(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs, SEXP Rsampleprobs, 
-                           int k, int MC);
+void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
+                           SEXP Rlogmarg, SEXP Rlogprior, double *logq,
+                           int *counts, int k, int p, double T, double *Pq,
+                           double *modelprobs, double *bmaw, double *probne0,
+                           double *logC, double *missing);
 void set_bits(char *bits, int subset, int *pattern, int *position, int n);
 int compare(struct Var *i, struct Var *j);
 	/* For sim. */
@@ -444,7 +443,7 @@ void GetNextModel_swop(NODEPTR branch, struct Var *vars, int *model, int n, int 
 double GetNextModel_AMC(struct Var *vars,
                       int *model, int n, int m, SEXP modeldim,
                       SEXP Rparents, double *real_model, double*marg_probs, 
-                      double *Cov, double delta);
+                      double *Cov, double delta, double *sumprob);
 void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *model, int n, int m, double *pigamma, double eps);
 
 

@@ -32,8 +32,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   int nUnique=0;
   
   //  Rprintf("Allocating Space for %d Models\n", nModels) ;
-  SEXP ANS = PROTECT(allocVector(VECSXP, 16)); ++nProtected;
-  SEXP ANS_names = PROTECT(allocVector(STRSXP, 16)); ++nProtected;
+  SEXP ANS = PROTECT(allocVector(VECSXP, 20)); ++nProtected;
+  SEXP ANS_names = PROTECT(allocVector(STRSXP, 20)); ++nProtected;
   SEXP Rprobs = PROTECT(duplicate(Rprobinit)); ++nProtected;
   SEXP MCMCprobs= PROTECT(duplicate(Rprobinit)); ++nProtected;
   SEXP R2 = PROTECT(allocVector(REALSXP, nModels)); ++nProtected;
@@ -62,7 +62,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
  /* initialize variables */
  
   memset(REAL(modelprobs), 0.0, sizeof(double) *nModels);
-  memset(REAL(priorprobs), 0.0, sizeof(double) *nModels);
+  for (int i_ = 0; i_ < nModels; i_++) REAL(priorprobs)[i_] = R_NegInf;  /* log prior: -Inf (probability 0) for slots not filled */
   memset(REAL(shrinkage), 0.0, sizeof(double) *nModels);
   memset(REAL(Rlogmarg), 0.0, sizeof(double) *nModels);
   memset(REAL(sampleprobs), 0.0, sizeof(double) *nModels);
@@ -440,30 +440,44 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
  }
 */  
 
-  compute_sampleprobs_modelspace_Bernoulli(modelspace, modeldim, sampleprobs, 
-                                           Rprobs, nModels, p);   
-  
+  /* the models stored (the BAS stage stops when it has visited all of the
+     probability, with fewer than nModels models) */
+  int kfilled = (m < nModels) ? m : nModels;
+  SEXP Rbma = R_NilValue, RlogC = R_NilValue, Rmissing = R_NilValue,
+    RPq = R_NilValue;
+  /* log q under the independent Bernoulli sampling probabilities at the
+     end of the BAS stage */
+  compute_sampleprobs_modelspace_Bernoulli(modelspace, modeldim, sampleprobs,
+                                           Rprobs, kfilled, p);
+  if (INTEGER(RFPS)[0] == 1) {
+    /* BFPS: Basu's super-population estimator (Bayes_Basu) with q, whose
+       marginals are P_q(gamma_j = 1) = rho_j; copied, as the PIPs are
+       written into Rprobs */
+    RPq = PROTECT(duplicate(Rprobs)); ++nProtected;
+    RlogC = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
+    Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
+    Rbma = PROTECT(allocVector(REALSXP, nModels)); ++nProtected;
+    memset(REAL(Rbma), 0, nModels * sizeof(double));
+    compute_FPS_estimates(4, modelspace, modeldim, Rlogmarg, priorprobs,
+                          REAL(sampleprobs), INTEGER(counts), kfilled, p, 1.0,
+                          REAL(RPq), REAL(modelprobs), REAL(Rbma), probs,
+                          REAL(RlogC), REAL(Rmissing));
+  } else {
+    compute_modelprobs(modelprobs, Rlogmarg, priorprobs, kfilled);
+    compute_margprobs(modelspace, modeldim, modelprobs, probs, kfilled, p);
+  }
+  /* returned as probabilities */
+  for (int i_ = 0; i_ < kfilled; i_++)
+    REAL(sampleprobs)[i_] = exp(REAL(sampleprobs)[i_]);
 
- double eta = 1.0, NC = 0.0;
- 
-  switch (INTEGER(RFPS)[0]) {
-    case 1:
-      compute_modelprobs_Bayes_HT(modelprobs, Rlogmarg, priorprobs, sampleprobs, nModels, &eta, &NC);
-    break;
-    default:
-      compute_modelprobs(modelprobs, Rlogmarg, priorprobs,nModels);
-    break;
-  }
-  switch (INTEGER(RFPS)[0]) {
-  case 1:
-    compute_margprobs_Bayes_BAS_MCMC(modelspace, modeldim, modelprobs, Rprobs, sampleprobs,nModels, p, eta,  NC);
-    break;
-  default:
-    compute_margprobs(modelspace, modeldim, modelprobs, probs, nModels, p);
-  break;
-  }
- 
-  
+  SET_VECTOR_ELT(ANS, 16, Rbma);
+  SET_STRING_ELT(ANS_names, 16, mkChar("postprobs.bma"));
+  SET_VECTOR_ELT(ANS, 17, RlogC);
+  SET_STRING_ELT(ANS_names, 17, mkChar("logC"));
+  SET_VECTOR_ELT(ANS, 18, Rmissing);
+  SET_STRING_ELT(ANS_names, 18, mkChar("missing.mass"));
+  SET_VECTOR_ELT(ANS, 19, RPq);
+  SET_STRING_ELT(ANS_names, 19, mkChar("Pq"));
 
   SET_VECTOR_ELT(ANS, 0, Rprobs);
   SET_STRING_ELT(ANS_names, 0, mkChar("probne0"));

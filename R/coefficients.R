@@ -90,7 +90,7 @@ coef.bas <- function(object, n.models, estimator = "BMA", ...) {
     # (GitHub issues #49 and #53)
     object <- .extract_model(object, estimator, env = parent.frame())
   }
-  postprobs <- object$postprobs
+  postprobs <- .bma.weights(object)
   if (estimator != "BMA") {
     n.models <- 1
   }
@@ -177,4 +177,13 @@ print.coef.bas <- function(x,
     quote = FALSE, ...
   )
   invisible()
+}
+
+# the weights of the models for BMA estimates (coef(), predict()): with the
+# Bayes estimators from samples of models (estimator = "Bayes_HT",
+# "Bayes_Basu" or "BFPS" in bas.lm()) postprobs are the probabilities of
+# the sampled models, which sum to one less the missing mass, and the BMA
+# weights (postprobs.bma) include the prediction for the models not sampled
+.bma.weights <- function(object) {
+  if (!is.null(object$postprobs.bma)) object$postprobs.bma else object$postprobs
 }

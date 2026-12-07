@@ -357,11 +357,39 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #'  Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).
 #'  Importance sampling is only implemented for method="AMCMC"; for other
 #'  methods it is ignored with a warning.
-#' @param FPS Finite Population Sampling estimator for use with method="MCMC+BAS". Options include
-#' "none" (default) which uses the sum of marginal likelihoods times priors for sampled models
-#' to estimate the normalizing constant, or "Bayes_HT" 
-#' which uses an additional correction to the normalizing constant to account for unsampled models
-#' using sampling probabilities.  
+#' @param estimator the estimator of the posterior probabilities of models,
+#' marginal inclusion probabilities and BMA quantities from a sample of
+#' models, with \eqn{m_i = p(Y | M_i) p(M_i)}, \eqn{S} the distinct models
+#' sampled, \eqn{q_i} the probability of drawing \eqn{M_i} and
+#' \eqn{C = \sum m_i} over all models.
+#' With \code{method = "AMCMC"} and \code{importance.sampling = TRUE}
+#' (\eqn{T} draws with replacement, inclusion probabilities
+#' \eqn{\pi_i = 1 - (1 - q_i)^T}):
+#' \describe{
+#' \item{"HT"}{(default) the Horvitz-Thompson ratio estimators, with weights
+#' \eqn{m_i/\pi_i}}
+#' \item{"HH"}{Hansen-Hurwitz (self-normalized importance sampling), with
+#' weights \eqn{n_i m_i / q_i}}
+#' \item{"Bayes_HT"}{the super-population model whose posterior mean of
+#' \eqn{C} is the Horvitz-Thompson estimate (Ghosh and Sinha, 1990): the
+#' probability of a sampled model is \eqn{m_i / \hat{C}}, so that they
+#' sum to one less the estimated probability of the models not sampled
+#' (\code{missing.mass}); the BMA quantities (\code{postprobs.bma},
+#' \code{probne0}) are those of "HT"}
+#' \item{"Bayes_Basu"}{Basu's (1971) super-population model,
+#' \eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with
+#' \eqn{\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)}; model
+#' probabilities \eqn{m_i / \hat{C}}, marginal inclusion probabilities from
+#' the model stratified by \eqn{\gamma_j}, and BMA weights
+#' (\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}}
+#' }
+#' With \code{method = "MCMC+BAS"}: "renormalized" (default), the sampled
+#' models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
+#' independent Bernoulli sampling probabilities at the end of the BAS stage.
+#' Ignored with the other methods.
+#' @param FPS deprecated; use \code{estimator} ("none" is
+#' \code{estimator = "renormalized"} and "Bayes_HT" is
+#' \code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).
 #' @param force.heredity Logical variable to include higher order interactions only if
 #' the lower order terms they contain are included, with the columns of a term
 #' included together (all levels of a factor), and to include the columns of
@@ -435,6 +463,20 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \item{priorprobs}{the prior probabilities of the models selected, which
 #' underflow to 0 for large p (use \code{logprior})}
 #' \item{logprior}{the log of the prior probabilities of the models selected}
+#' \item{estimator}{the estimator of the probabilities from the sample of
+#' models (see the argument), or NULL}
+#' \item{postprobs.bma}{with the "Bayes_HT", "Bayes_Basu" and "BFPS"
+#' estimators, the weights of the models for BMA (\code{coef}, \code{predict}),
+#' which include the prediction for the models not sampled; \code{postprobs}
+#' are then the posterior probabilities of the sampled models, which sum to
+#' one less \code{missing.mass}}
+#' \item{logC}{the log of the estimate of the normalizing constant, the sum
+#' over all models of the marginal likelihood times the prior probability}
+#' \item{missing.mass}{the estimated posterior probability of the models not
+#' sampled}
+#' \item{Pq}{the marginal probabilities of including each variable under the
+#' proposal (estimated by the average of its conditional probabilities over
+#' the draws for "AMCMC"; the sampling probabilities for "BFPS")}
 #' \item{namesx}{the names of the variables}
 #' \item{R2}{R2 values for the
 #' models}
@@ -673,7 +715,8 @@ bas.lm <- function(formula,
                    thin = 1,
                    renormalize = FALSE, 
                    importance.sampling = FALSE,
-                   FPS = "none",
+                   estimator = NULL,
+                   FPS = NULL,
                    force.heredity = FALSE,
                    pivot = TRUE,
                    tol = 1e-7,
@@ -774,6 +817,30 @@ bas.lm <- function(formula,
     warning("importance.sampling is only used with method = \"AMCMC\" and ",
             "is ignored for method = \"", method, "\"", call. = FALSE)
     importance.sampling <- FALSE
+  }
+
+  # estimators of the probabilities of models from a sample of models
+  if (!is.null(FPS)) {
+    .Deprecated(msg = "FPS is deprecated; use estimator")
+    if (is.null(estimator) && method == "MCMC+BAS") {
+      estimator <- switch(FPS, none = "renormalized", Bayes_HT = "BFPS",
+                          stop("FPS must be \"none\" or \"Bayes_HT\""))
+    }
+  }
+  estimator.code <- 0L
+  if (importance.sampling) {
+    if (is.null(estimator)) estimator <- "HT"
+    estimator <- match.arg(estimator, c("HT", "HH", "Bayes_HT", "Bayes_Basu"))
+    estimator.code <- match(estimator, c("HT", "HH", "Bayes_HT", "Bayes_Basu"))
+  } else if (method == "MCMC+BAS") {
+    if (is.null(estimator)) estimator <- "renormalized"
+    estimator <- match.arg(estimator, c("renormalized", "BFPS"))
+    estimator.code <- as.integer(estimator == "BFPS")
+  } else if (!is.null(estimator)) {
+    warning("estimator is only used with method = \"AMCMC\" and ",
+            "importance.sampling = TRUE, or method = \"MCMC+BAS\"; it is ",
+            "ignored", call. = FALSE)
+    estimator <- NULL
   }
  
   if (method == "BAS" & !GROW) {
@@ -1044,12 +1111,6 @@ bas.lm <- function(formula,
 
   modelprior <- normalize.modelprior(modelprior, p)
 
-  if (method == "MCMC+BAS") {
-    FPS = as.integer(switch(FPS, 
-                            "none" = 0, 
-                            "Bayes_HT" = 1)
-                     )
-  }
 
   if (is.null(update)) {
     if (force.heredity) {  # do not update tree for BAS
@@ -1137,7 +1198,7 @@ bas.lm <- function(formula,
       Rparents = parents,
       Rpivot = pivot,
       Rtol = tol,
-      RFPS = FPS
+      RFPS = as.integer(estimator.code)
     ),
     "MCMC" = .Call(
       C_mcmc_grow,
@@ -1187,7 +1248,7 @@ bas.lm <- function(formula,
       Rparents = parents,
       Rpivot = pivot,
       Rtol = tol,
-      RIS = importance.sampling,
+      RIS = as.integer(estimator.code),
       Rexpand = expand,
       RnModelsMax = as.integer(n.models.max)
     ),
@@ -1213,7 +1274,7 @@ bas.lm <- function(formula,
       Rparents = parents,
       Rpivot = pivot,
       Rtol = tol,
-      RIS = importance.sampling
+      RIS = as.integer(estimator.code)
     ),
     "deterministic" = .Call(
       C_deterministic,
@@ -1258,6 +1319,11 @@ bas.lm <- function(formula,
   result$alpha <- alpha
   result$probne0.RN <- result$probne0
   result$postprobs.RN <- result$postprobs
+  # the estimators from samples of models (estimator; NULL otherwise)
+  for (comp in c("postprobs.bma", "logC", "missing.mass", "Pq")) {
+    if (comp %in% names(result) && is.null(result[[comp]])) result[[comp]] <- NULL
+  }
+  result$estimator <- estimator
   result$include.always <- keep
   # for summaries by term under force.heredity (term.groups(), summary.R)
   if (force.heredity) {
@@ -1297,7 +1363,17 @@ bas.lm <- function(formula,
     result$postprobs.RN = result$postprobs.RN[subset = keep.models]
     result$priorprobs = result$priorprobs[subset = keep.models]
     result$logprior = result$logprior[subset = keep.models]
+    if (!is.null(result$postprobs.bma)) {
+      result$postprobs.bma = result$postprobs.bma[subset = keep.models]
+    }
     result$n.models = length(result$postprobs)
+  }
+  # with an estimator from the sample, the renormalized estimates are those
+  # of the sampled models (they were the estimator's)
+  if (!is.null(estimator) && estimator != "renormalized") {
+    result$postprobs.RN <- .renormalize.postprobs(result$logmarg, result$logprior)
+    result$probne0.RN <- as.vector(result$postprobs.RN %*%
+                                     which.matrix(result$which, p))
   }
   
   if (importance.sampling) renormalize = TRUE # do not use MCMC probs and use HT

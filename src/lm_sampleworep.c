@@ -105,7 +105,7 @@ extern SEXP sampleworep_new(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 	
 	memset(REAL(Rlogmarg), 0.0, sizeof(double) *nModels);
 	memset(REAL(modelprobs), 0.0, sizeof(double) *nModels);
-	memset(REAL(priorprobs), 0.0, sizeof(double) *nModels);
+	for (int i_ = 0; i_ < nModels; i_++) REAL(priorprobs)[i_] = R_NegInf;  /* log prior: -Inf (probability 0) for slots not filled */
 	memset(REAL(shrinkage), 0.0, sizeof(double) *nModels);
 	memset(REAL(R2), 0.0, sizeof(double) *nModels);
 	memset(REAL(Rlogmarg), 0.0, sizeof(double) *nModels);

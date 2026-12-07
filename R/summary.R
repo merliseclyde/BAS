@@ -45,6 +45,11 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L),
   "\n\n",
   sep = ""
   )
+  if (!is.null(x$missing.mass)) {
+    cat("\n Estimator:", x$estimator,
+        "  estimated probability of the models not sampled:",
+        format(x$missing.mass, digits = digits), "\n")
+  }
   cat("\n Marginal Posterior Inclusion Probabilities: \n")
   tg <- term.groups(x, by.term)
   out <- x$probne0[tg$first]
