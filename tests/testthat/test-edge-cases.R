@@ -213,3 +213,37 @@ test_that("counts of models with the heredity constraint", {
   expect_equal(BAS:::count.heredity.models(y ~ x1 + x2 + x3, 5), 5)
   expect_equal(BAS:::count.heredity.models(y ~ x1 + x2 + x3), 8)
 })
+
+test_that("BAS with growing vectors stops when all models are sampled (#20)", {
+  # X4 is never included, so only 8 of the 12 models asked for exist;
+  # n.models is reduced in R only when it is 2^(p - 1), so the sampler
+  # exhausts the model space and resizes its vectors
+  f <- bas.lm(Y ~ ., data = Hald, GROW = TRUE, n.models = 12,
+              initprobs = c(1, 0.5, 0.5, 0.5, 0), modelprior = uniform())
+  expect_equal(f$n.models, 8)
+  expect_equal(lengths(list(f$logmarg, f$which, f$postprobs, f$size,
+                            f$shrinkage, f$R2, f$mle, f$mle.se)),
+               rep(8, 8))
+  expect_equal(sum(f$postprobs), 1)
+  expect_equal(f$probne0[5], 0)
+  # the same models as without X4
+  f3 <- bas.lm(Y ~ X1 + X2 + X3, data = Hald, modelprior = uniform())
+  expect_equal(sort(f$logmarg), sort(f3$logmarg))
+  expect_equal(f$probne0[1:4], f3$probne0, tolerance = 1e-10)
+
+  data(Pima.tr, package = "MASS")
+  g <- bas.glm(type ~ bmi + age + glu + npreg, data = Pima.tr,
+               family = binomial(), GROW = TRUE, method = "BAS",
+               n.models = 12, betaprior = bic.prior(),
+               initprobs = c(1, 0.5, 0.5, 0.5, 0), modelprior = uniform())
+  expect_equal(g$n.models, 8)
+  expect_equal(lengths(list(g$logmarg, g$which, g$postprobs, g$size,
+                            g$deviance, g$mle, g$shrinkage, g$Q)),
+               rep(8, 8))
+  expect_equal(sum(g$postprobs), 1)
+  expect_equal(g$probne0[5], 0)
+  g3 <- bas.glm(type ~ bmi + age + glu, data = Pima.tr, family = binomial(),
+                method = "BAS", betaprior = bic.prior(),
+                modelprior = uniform())
+  expect_equal(sort(g$logmarg), sort(g3$logmarg), tolerance = 1e-8)
+})
