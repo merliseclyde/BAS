@@ -188,9 +188,14 @@
 #' model.
 #' @param burnin.iterations Number of iterations to discard as part of burnin
 #' when using any of the MCMC
-#' options; should be greater than 'n.models'. By default 10*p.
+#' options; should be greater than 'n.models'. By default 10*p.  The burnin is
+#' not counted in the frequencies of the models; the models visited are kept,
+#' and are used with \code{renormalize = TRUE}.  For "MCMC+BAS" it is the
+#' number of iterations of the MCMC stage.
 #' @param MCMC.iterations Number of MCMC iterations for sampling using any of the MCMC
-#' options; should be greater than 'n.models'. By default 1000*p.
+#' options; should be greater than 'n.models'. By default 1000*p.  With
+#' \code{MCMC.iterations = 0} the probabilities are from the marginal
+#' likelihoods of the models visited, as with \code{renormalize = TRUE}.
 #' @param thin For "MCMC", thin the MCMC chain every "thin" iterations; default 
 #' is no thinning.  For large p, thinning can be used to significantly reduce memory
 #' requirements as models and associated summaries are saved only every thin 
@@ -951,8 +956,8 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   
   # github issue #74. drop models with zero prior probability
   
-  if (any(result$priorprobs == 0)) {
-    drop.models = result$priorprobs != 0
+  drop.models = result$priorprobs != 0
+  if (any(!drop.models)) {
     
     result$mle = result$mle[drop.models]
     result$mle.se = result$mle.se[drop.models]
@@ -967,15 +972,29 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     result$df = result$df[drop.models]
     result$size = result$size[drop.models]
     result$Q = result$Q[drop.models]
+    # (deviance and intercept were not subset, so that the intercepts of
+    # the models after a dropped one were shifted)
+    result$deviance = result$deviance[drop.models]
+    result$intercept = result$intercept[drop.models]
     result$rank = result$rank[drop.models]
     result$sampleprobs = result$sampleprobs[drop.models]
     result$postprobs = result$postprobs[subset = drop.models]
+    result$postprobs.RN = result$postprobs.RN[subset = drop.models]
     result$priorprobs = result$priorprobs[subset = drop.models]
     result$n.models = length(result$postprobs)
   }
 
   if (method == "MCMC" | method == "MCMC_OLD") {
-    result$postprobs.MCMC <- result$freq / sum(result$freq)
+    # MCMC.iterations = 0: the burnin is not counted, so there are no
+    # frequencies to estimate the probabilities from; they are from the
+    # marginal likelihoods of the models visited, as with renormalize = TRUE
+    if (sum(result$freq) == 0) {
+      renormalize = TRUE
+      result$probne0.MCMC <- rep(NA_real_, length(result$probne0.MCMC))
+      result$postprobs.MCMC <- rep(NA_real_, length(result$freq))
+    } else {
+      result$postprobs.MCMC <- result$freq / sum(result$freq)
+    }
     if (!renormalize) {
       result$probne0 <- result$probne0.MCMC
       result$postprobs <- result$postprobs.MCMC

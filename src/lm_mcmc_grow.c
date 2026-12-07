@@ -209,7 +209,10 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	int new_loc;
 	pmodel_old = pmodel;
 	
-	INTEGER(Rcounts)[0] = 1;
+	/* the initial model is counted when the chain is at it on an iteration
+	   that is kept (after burnin, every thin iterations) */
+	INTEGER(Rcounts)[0] = 0;
+	int burnin = INTEGER(BURNIN_Iterations)[0];
 	postold =  REAL(Rlogmarg)[m] + log(REAL(priorprobs)[m]);
 	memcpy(modelold, model, sizeof(int)*p);
 	m = 0;
@@ -297,8 +300,11 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		    ++nUnique;
 		    }
 		    else {
+		      /* thinned out: stored if the chain is still at it when it
+		         is counted (below) */
 		      model_cache_insert(cache, model, vars, logmarg_m);
 		      if (fitted) UNPROTECT(3);
+		      new_loc = -1;
 		    }
 		  }
 
@@ -314,8 +320,29 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		  }
 		}
 
-		if ( (m % thin) == 0) {
-
+		/* count the model the chain is at after burnin, every thin
+		   iterations; a model accepted on an iteration that was thinned
+		   out is stored now, so that its count is not lost */
+		if (m >= burnin && (m % thin) == 0) {
+		  if (old_loc < 0) {
+		    PROTECT(Rmodel_m = allocVector(INTSXP, pmodel_old));
+		    PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
+		    PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
+		    model_m = GetModel_m(Rmodel_m, modelold, p);
+		    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
+		                  &logmarg_m, &shrinkage_m);
+		    prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+		    model_cache_store(cache, modelold, vars, nUnique, logmarg_m);
+		    INTEGER(modeldim)[nUnique] = pmodel_old;
+		    INTEGER(rank)[nUnique] = rank_m;
+		    INTEGER(Rcounts)[nUnique] = 0;
+		    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+		                Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
+		    old_loc = nUnique;
+		    ++nUnique;
+		  }
 		  INTEGER(Rcounts)[old_loc] += 1;
 
 		  for (i = 0; i < n; i++) {
@@ -378,7 +405,7 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
 	// Compute MCMC inclusion probabilities
 	for (i = 0; i < n; i++) {
-		REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
+		if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
 	}
 
 	// Compute marginal probabilities

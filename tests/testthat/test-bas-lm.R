@@ -243,14 +243,18 @@ test_that("interactions & heredity", {
   data(Hald)
   bas_hald <- bas.lm(Y ~ .^2, data=Hald, method="MCMC",
                      force.heredity = TRUE)
-  expect_equal(sum(bas_hald$postprobs >0),
-               bas_hald$n.models)
+  # every model returned satisfies the constraints; the models visited only
+  # in the burnin, which is not counted, have frequency 0
+  expect_true(all(bas_hald$priorprobs > 0))
+  expect_equal(sum(bas_hald$postprobs > 0),
+               sum(bas_hald$freq > 0))
   bas_hald <- bas.lm(Y ~ .^2, data=Hald, method="MCMC",
                      MCMC.iterations = 10000,
                      force.heredity = FALSE)
   bas_hald <- force.heredity.bas(bas_hald)
-  expect_equal(sum(bas_hald$postprobs >0),
-               bas_hald$n.models)
+  expect_true(all(bas_hald$priorprobs > 0))
+  expect_equal(sum(bas_hald$postprobs > 0),
+               sum(bas_hald$freq > 0))
   
   set.seed(42)
   bas_hald <- bas.lm(Y ~ ., data=Hald, method="MCMC",

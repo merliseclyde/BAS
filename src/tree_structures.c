@@ -411,11 +411,15 @@ void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *m
   }
 }
 
+/* draw a model from the adaptive proposal q, the product of the
+   conditional Bernoulli probabilities in the order of vars, and return
+   log q (-Inf if the model violates the heredity constraints); on the log
+   scale, as q underflows for large p */
 double GetNextModel_AMC(struct Var *vars,
-                       int *model, int n, int m, SEXP modeldim,
-                       SEXP Rparents, double *real_model, double*marg_probs, 
-                       double *Cov, double delta) {
-  double prob_parents = 1.0, pigamma = 1.0, prob = 0;
+                        int *model, int n, int m, SEXP modeldim,
+                        SEXP Rparents, double *real_model, double*marg_probs, 
+                        double *Cov, double delta) {
+  double prob_parents = 1.0, logq = 0.0, prob = 0;
   int bit;
   
   for (int i = 0; i< n; i++) {
@@ -425,19 +429,14 @@ double GetNextModel_AMC(struct Var *vars,
     model[vars[i].index] = bit;
     real_model[i] = (double) model[vars[i].index];
     
-    if (bit == 1) {
-        pigamma *= prob;  // calculate log probabilty of model
-     }
-    else {
-      pigamma *= 1.0 - prob;
-    }
-   if (i < n-1) {
+    logq += (bit == 1) ? log(prob) : log1p(-prob);
+    if (i < n-1) {
         //  check if parents
         prob_parents *=  got_parents(model, Rparents, i+1, vars, n);
       }
   }
-  if (prob_parents <= 0) pigamma = 0;
-  return(pigamma);
+  if (prob_parents <= 0) logq = R_NegInf;
+  return(logq);
 }
 
 void GetNextModel_swop(NODEPTR branch, struct Var *vars,

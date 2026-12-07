@@ -223,10 +223,15 @@ model.}
 
 \item{burnin.iterations}{Number of iterations to discard as part of burnin
 when using any of the MCMC
-options; should be greater than 'n.models'. By default 10*p.}
+options; should be greater than 'n.models'. By default 10*p.  The burnin is
+not counted in the frequencies of the models; the models visited are kept,
+and are used with \code{renormalize = TRUE}.  For "MCMC+BAS" it is the
+number of iterations of the MCMC stage.}
 
 \item{MCMC.iterations}{Number of MCMC iterations for sampling using any of the MCMC
-options; should be greater than 'n.models'. By default 1000*p.}
+options; should be greater than 'n.models'. By default 1000*p.  With
+\code{MCMC.iterations = 0} the probabilities are from the marginal
+likelihoods of the models visited, as with \code{renormalize = TRUE}.}
 
 \item{thin}{For "MCMC", thin the MCMC chain every "thin" iterations; default 
 is no thinning.  For large p, thinning can be used to significantly reduce memory

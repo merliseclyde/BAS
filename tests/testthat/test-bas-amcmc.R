@@ -14,6 +14,8 @@ test_that("AMCMC VS MCMC with no adaptation", {
   expect_equal(hald.amcmc$n.models, hald.mcmc$n.models)
   expect_equal(hald.amcmc$logmarg, hald.mcmc$logmarg)
   expect_equal(hald.amcmc$freq, hald.mcmc$freq)
+  # the same models visited, so the same renormalized probabilities
+  expect_equal(hald.amcmc$postprobs, hald.mcmc$postprobs)
   
 })
 
@@ -32,5 +34,7 @@ test_that("AMCMC VS MCMC with no adaptation", {
   expect_equal(hald.amcmc$n.models, hald.mcmc$n.models)
   expect_equal(hald.amcmc$logmarg, hald.mcmc$logmarg)
   expect_equal(hald.amcmc$freq, hald.mcmc$freq)
+  # the same models visited, so the same renormalized probabilities
+  expect_equal(hald.amcmc$postprobs, hald.mcmc$postprobs)
   
 })

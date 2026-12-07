@@ -504,7 +504,8 @@ test_that("MCMC+BAS", {
                       betaprior = bic.prior(),
                       family = binomial(),
                       modelprior = uniform(), burnin.it = 5, MCMC.iterations = 5,  update =  50)
-  expect_equal(6, sum(pima_BAS$freq))
+  # the 5 iterations of the MCMC stage (the initial model was also counted)
+  expect_equal(5, sum(pima_BAS$freq))
 })
 
 # issue 38 (in progress)  check that it works with other prior

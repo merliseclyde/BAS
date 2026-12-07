@@ -180,7 +180,8 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	int new_loc;
 	pmodel_old = pmodel;
 	nUnique=1;
-	INTEGER(Rcounts)[0] = 1;
+	INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
+	int burnin = INTEGER(BURNIN_Iterations)[0], nsamples = 0;
 	postold =  REAL(logmarg)[m] + log(REAL(priorprobs)[m]);
 	memcpy(modelold, model, sizeof(int)*p);
 	m = 0;
@@ -258,8 +259,10 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 			  stored = 1;
 			  ++nUnique;
 			} else {
-			  /* accepted but not stored (thinning) */
+			  /* accepted but not stored (thinning): stored if the chain is
+			     still at it when it is counted (below) */
 			  model_cache_insert(cache, model, vars, logmarg_m);
+			  new_loc = -1;
 			}
 		 }
 			old_loc = new_loc;
@@ -273,11 +276,37 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 		}
 		/* SetModel_glm unprotects a stored fit; release any other */
 		if (fitted && !stored) UNPROTECT(2);
-		INTEGER(Rcounts)[old_loc] += 1;
-		for (i = 0; i < n; i++) {
-			// store in opposite order so nth variable is first
-			real_model[n-1-i] = (double) modelold[vars[i].index];
-			REAL(MCMCprobs)[vars[i].index] += (double) modelold[vars[i].index];
+		/* count the model the chain is at after burnin, every thin
+		   iterations (all iterations were counted, with the burnin) */
+		if (m >= burnin && (m % thin) == 0) {
+		  if (old_loc < 0) {
+		    /* the chain is at a model accepted on an iteration that was thinned
+		       out: store it now, so that its count is not lost */
+		    SEXP Rmodel_lazy = PROTECT(allocVector(INTSXP, pmodel_old));
+		    GetModel_m(Rmodel_lazy, modelold, p);
+		    SEXP fit_lazy = PROTECT(glm_FitModel(X, Y, Rmodel_lazy, Roffset, Rweights,
+		                                         glmfamily, Rcontrol, Rlaplace,
+		                                         betapriorfamily));
+		    double logmarg_lazy = REAL(getListElement(getListElement(fit_lazy, "lpy"), "lpY"))[0];
+		    double prior_lazy = compute_prior_probs(modelold, pmodel_old, p, modelprior,
+		                                            noInclusionIs1);
+		    model_cache_store(cache, modelold, vars, nUnique, logmarg_lazy);
+		    INTEGER(modeldim)[nUnique] = pmodel_old;
+		    INTEGER(Rcounts)[nUnique] = 0;
+		    SetModel_glm(fit_lazy, Rmodel_lazy, beta, se, modelspace, deviance, R2, Q,
+		                 Rintercept, prior_lazy, sampleprobs, logmarg, shrinkage,
+		                 priorprobs, nUnique);
+		    (void) logmarg_lazy;
+		    old_loc = nUnique;
+		    ++nUnique;
+		  }
+		  INTEGER(Rcounts)[old_loc] += 1;
+		  for (i = 0; i < n; i++) {
+		    // store in opposite order so nth variable is first
+		    real_model[n-1-i] = (double) modelold[vars[i].index];
+		    REAL(MCMCprobs)[vars[i].index] += (double) modelold[vars[i].index];
+		  }
+		  nsamples++;
 		}
 		if (nUnique >= nModels && m < (INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0])){
 		  // expand nModels and grow result vectors
@@ -334,7 +363,7 @@ SEXP glm_mcmc_grow(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 
 //	Rprintf("Compute MCMC Probabilities\n");
 	for (i = 0; i < n; i++) {
-		REAL(MCMCprobs)[vars[i].index] /= (double) m;
+		if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
 	}
 
 

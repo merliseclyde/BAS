@@ -35,5 +35,17 @@ known_changes <- list(
   list(cases = "^lm_jzs$",
        components = NULL,
        max = 1e-4,
-       reason = "JZS numerical integration rewritten (#114)")
+       reason = "JZS numerical integration rewritten (#114)"),
+  list(cases = "mcmc",
+       components = "freq",
+       max = Inf,
+       reason = paste("MCMC counts: the burnin is not counted, nor the",
+                      "initial model twice, and with thin the models",
+                      "accepted between the iterations kept are stored",
+                      "when counted (devel, AMCMC scope item 1)")),
+  list(cases = "mcmc",
+       components = c("probne0", "postprobs", "coef", "fitted"),
+       max = 0.06,
+       reason = paste("MCMC frequencies without the burnin (devel, AMCMC",
+                      "scope item 1)"))
 )

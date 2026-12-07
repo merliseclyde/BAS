@@ -44,8 +44,13 @@ void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_prob
   }
   // compute the cholesky of Cov = U^T U
   F77_NAME(dpotrf)("U", &n,  &Cov[0], &n, &info FCONE);
+  if (info != 0)
+    error("the estimated covariance of the variable indicators in AMCMC is not "
+          "positive definite (LAPACK dpotrf info = %d); try a larger lambda", info);
   // compute the inverse of Cholesky factor U.inv. 
   F77_NAME(dtrtri)("U","N", &n, &Cov[0], &n, &info FCONE FCONE);
+  if (info != 0)
+    error("the Cholesky factor in AMCMC is singular (LAPACK dtrtri info = %d)", info);
   // verified correct 3/15/2024
   if (print == 1) {
     Rprintf("inverse of Chol(Cov(SSgam)):\n");
@@ -73,8 +78,11 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
    // Rprintf("j %d model %f beta %f mean %f \n", j, model[i], -u_inv[j*n + i]/u_inv[j*n + j], mean[i]);
   }
   // Rprintf("\n%f ", prob);
-  if (prob <= 0.0) prob = delta;
-  if (prob >= 1.0) prob = 1.0 -  delta;
+  /* bounded away from 0 and 1 (delta < prob < 1 - delta), so that the
+     proposal does not degenerate and its importance weights stay bounded;
+     only values <= 0 or >= 1 were truncated before */
+  if (prob < delta) prob = delta;
+  if (prob > 1.0 - delta) prob = 1.0 -  delta;
   //    Rprintf("%f \n", prob);
   return(prob);
 }

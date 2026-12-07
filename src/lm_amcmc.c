@@ -251,7 +251,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	int new_loc;
 	pmodel_old = pmodel;
 	nUnique=1;
-	INTEGER(Rcounts)[0] = 1;
+	INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
 	postold =  REAL(Rlogmarg)[m] + log(REAL(priorprobs)[m]);
 	memcpy(modelold, model, sizeof(int)*p);
 	m = 0;
@@ -331,7 +331,12 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 
 		    ++nUnique;
 		    }
-		    else UNPROTECT(3);
+		    else {
+          /* thinned out: stored if the chain is still at it when it is
+             counted (below) */
+          UNPROTECT(3);
+          new_loc = -1;
+        }
 		  }
 
 		  old_loc = new_loc;
@@ -345,6 +350,27 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 
 		if ( (m % thin) == 0) {
 
+		  if (old_loc < 0) {
+		    /* the chain is at a model accepted on an iteration that was thinned
+		       out: store it now, so that its count is not lost */
+		    PROTECT(Rmodel_m = allocVector(INTSXP, pmodel_old));
+		    PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
+		    PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
+		    model_m = GetModel_m(Rmodel_m, modelold, p);
+		    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
+		                  &logmarg_m, &shrinkage_m);
+		    prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+		    insert_model_tree(tree, vars, n, modelold, nUnique);
+		    INTEGER(modeldim)[nUnique] = pmodel_old;
+		    INTEGER(rank)[nUnique] = rank_m;
+		    INTEGER(Rcounts)[nUnique] = 0;
+		    SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+		                Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
+		    old_loc = nUnique;
+		    ++nUnique;
+		  }
 		  INTEGER(Rcounts)[old_loc] += 1;
 
 		  for (i = 0; i < n; i++) {
@@ -371,6 +397,12 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	}	
 	print=0;
 	update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples, print);
+
+	/* the burnin (the local MCMC that estimates the proposal) is not
+	   counted in the frequencies of the models or of the variables */
+	for (i = 0; i < n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
+	for (i = 0; i < nUnique; i++) INTEGER(Rcounts)[i] = 0;
+	nsamples = 0;
 	
 	// Global-Proposal
 	// Initialize post old proposal
@@ -382,10 +414,10 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	  }
 	  else {
 	    real_model[i] = 0.0;
-	    pigammaold += log(1.0 - cond_prob(real_model,i, n, marg_probs,Cov, delta));
+	    pigammaold += log1p(-cond_prob(real_model,i, n, marg_probs,Cov, delta));
 	  }
 	}
-	pigammaold = exp(pigammaold);
+	/* pigammaold and pigammanew are log q, as q underflows for large p */
 	
 	/* update_tree_AMC(modelspace, tree, modeldim, vars, k,p,n,mcurrent, model, real_model, 
 	                marg_probs, Cov, delta);
@@ -421,7 +453,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     MH = 1.0;   // if using IS set MH to 1 to always accept
     if (newmodel == 1) {
       prior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-      if (prior_m == 0.0 || pigammanew == 0.0) {
+      if (prior_m == 0.0 || !R_FINITE(pigammanew)) {
         MH = 0.0;
       }
       else {
@@ -436,13 +468,13 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
         
         postnew = logmarg_m + log(prior_m);
-        if (!IS) MH = exp(postnew - postold + log(pigammaold) - log(pigammanew));
+        if (!IS) MH = exp(postnew - postold + pigammaold - pigammanew);
       }}
     else {
       new_loc = branch->where;
       postnew =  REAL(Rlogmarg)[new_loc] +
         log(REAL(priorprobs)[new_loc]);
-      if (!IS) MH =  exp(postnew - postold + log(pigammaold) - log(pigammanew));
+      if (!IS) MH =  exp(postnew - postold + pigammaold - pigammanew);
     }
     
     if (print == 1) Rprintf("MH new %lf old %lf\n", postnew, postold);
@@ -462,7 +494,12 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
           
           ++nUnique;
         }
-        else UNPROTECT(3);
+        else {
+          /* thinned out: stored if the chain is still at it when it is
+             counted (below) */
+          UNPROTECT(3);
+          new_loc = -1;
+        }
       }
       
       old_loc = new_loc;
@@ -472,11 +509,32 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       memcpy(modelold, model, sizeof(int)*p);
       
     } else  {
-      if (newmodel == 1 && prior_m > 0.0 && pigammanew > 0.0 ) UNPROTECT(3);
+      if (newmodel == 1 && prior_m > 0.0 && R_FINITE(pigammanew)) UNPROTECT(3);
     }
     
     if ( (m % thin) == 0) {
       
+      if (old_loc < 0) {
+        /* the chain is at a model accepted on an iteration that was thinned
+           out: store it now, so that its count is not lost */
+        PROTECT(Rmodel_m = allocVector(INTSXP, pmodel_old));
+        PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
+        PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
+        model_m = GetModel_m(Rmodel_m, modelold, p);
+        R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                        pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+        gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
+                      &logmarg_m, &shrinkage_m);
+        prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+        insert_model_tree(tree, vars, n, modelold, nUnique);
+        INTEGER(modeldim)[nUnique] = pmodel_old;
+        INTEGER(rank)[nUnique] = rank_m;
+        INTEGER(Rcounts)[nUnique] = 0;
+        SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+                    Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
+        old_loc = nUnique;
+        ++nUnique;
+      }
       INTEGER(Rcounts)[old_loc] += 1;
       REAL(sampleprobs)[old_loc] = pigammaold;
       for (i = 0; i < n; i++) {
@@ -491,9 +549,15 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 
 	// Compute MCMC inclusion probabilities
 	for (i = 0; i < n; i++) {
-		REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
+		if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
 	}
 
+	/* sampleprobs holds log q for the models counted after burnin (all of
+	   the models drawn with importance sampling); the others were not drawn
+	   from the proposal */
+	for (i = 0; i < nUnique; i++) {
+	  if (INTEGER(Rcounts)[i] == 0) REAL(sampleprobs)[i] = R_NegInf;
+	}
 	// Compute marginal probabilities
 	mcurrent = nUnique;
   if (IS && (INTEGER(MCMC_Iterations)[0] > 0)) {
@@ -502,6 +566,8 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                   }
 	else compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
 	compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
+	/* returned as probabilities (0 for models not drawn, or q < 1e-308) */
+	for (i = 0; i < nUnique; i++) REAL(sampleprobs)[i] = exp(REAL(sampleprobs)[i]);
 
 	INTEGER(NumUnique)[0] = nUnique;
 

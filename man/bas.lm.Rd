@@ -240,17 +240,25 @@ random-walk Metropolis proposal; otherwise use a random "flip" move
 to propose swap a variable that is excluded with a variable in the model.}
 
 \item{burnin.iterations}{Number of burnin iterations for the MCMC sampler; the
-default is p*25 if not set by the user.}
+default is p*25 if not set by the user.  The burnin is not counted in the
+frequencies of the models; the models visited are kept, and are used with
+\code{renormalize = TRUE}.  For "AMCMC" the burnin estimates the
+proposal, and for "MCMC+BAS" it is the number of iterations of the MCMC
+stage.}
 
 \item{MCMC.iterations}{Number of iterations for the MCMC sampler; the
-default is p*1000 if not set by the user.}
+default is p*1000 if not set by the user.  With
+\code{MCMC.iterations = 0} the probabilities are from the marginal
+likelihoods of the models visited, as with \code{renormalize = TRUE}.}
 
 \item{lambda}{Parameter in the AMCMC algorithm to insure positive definite 
 covariance of gammas for adaptive conditional probabilities prior based on prior degrees of freedom pseudo
 in Inverse-Wishart.  Default is set to p + 2.}
 
 \item{delta}{truncation parameter to prevent sampling probabilities to
-degenerate to 0 or 1 prior to enumeration for sampling without replacement.}
+degenerate to 0 or 1 prior to enumeration for sampling without replacement.
+With "AMCMC" the conditional inclusion probabilities of the proposal are
+kept between \code{delta} and \code{1 - delta}.}
 
 \item{thin}{For "MCMC" or "MCMC+BAS", thin the MCMC chain every "thin" iterations; default is no
 thinning.  For large p, thinning can be used to significantly reduce memory

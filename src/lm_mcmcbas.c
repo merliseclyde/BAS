@@ -196,7 +196,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     int new_loc;
     pmodel_old = pmodel;
   
-    INTEGER(counts)[0] = 1;
+    /* counted when the chain is at it on a kept iteration (every thin) */
+    INTEGER(counts)[0] = 0;
     postold =  REAL(Rlogmarg)[m] + log(REAL(priorprobs)[m]);
     
 
@@ -281,7 +282,12 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                       Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
           ++nUnique;
         }
-        else UNPROTECT(3);
+        else {
+          /* thinned out: stored if the chain is still at it when it is
+             counted (below) */
+          UNPROTECT(3);
+          new_loc = -1;
+        }
       }
       
       old_loc = new_loc;
@@ -295,7 +301,26 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     }
     
     if ( (m % thin) == 0) {
-      
+      if (old_loc < 0) {
+        /* the chain is at a model accepted on an iteration that was
+           thinned out: store it now, so that its count is not lost */
+        PROTECT(Rmodel_m = allocVector(INTSXP, pmodel_old));
+        PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
+        PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
+        model_m = GetModel_m(Rmodel_m, modelold, p);
+        R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                        pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+        gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
+                      &logmarg_m, &shrinkage_m);
+        prior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+        insert_model_tree(tree, vars, n, modelold, nUnique);
+        INTEGER(modeldim)[nUnique] = pmodel_old;
+        INTEGER(rank)[nUnique] = rank_m;
+        SetModel_lm(logmarg_m, shrinkage_m, prior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+                    Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
+        old_loc = nUnique;
+        ++nUnique;
+      }
       INTEGER(counts)[old_loc] += 1;
       
       for (i = 0; i < n; i++) {
@@ -313,14 +338,17 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   // Compute MCMC inclusion probabilities
 
   for (i = 0; i < n; i++) {
-     REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
+     if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
   }
   // Rprintf("\n Num Unique models %d  in %d MCMC iterations \n", nUnique, m);
 
 
 // Compute marginal probabilities
+  /* the probabilities of all nUnique models from the MCMC stage
+     (compute_modelprobs() was given nUnique - 1, which left out the last
+     one); update_tree() below takes the index of the last model */
+  compute_modelprobs(modelprobs, Rlogmarg, priorprobs, nUnique);
   mcurrent = nUnique - 1;
-  compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
   compute_margprobs(modelspace, modeldim, modelprobs, probs, nUnique, p);
 
 //  Now sample W/O Replacement

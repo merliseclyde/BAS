@@ -33,34 +33,50 @@ void compute_modelprobs(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs, int 
 	}
 }
 
+/* log of the probability that a model with sampling probability q = exp(logq)
+   is in a sample of T draws with replacement, log(1 - (1 - q)^T), without
+   the cancellation in 1 - (1 - q)^T when q is small, or the underflow of q
+   for large p */
+static double log_incl_prob_swr(double logq, double T)
+{
+  double logTq = logq + log(T);
+  if (!R_FINITE(logq)) return R_NegInf;
+  /* 1 - (1 - q)^T = Tq (1 - (T - 1) q / 2 + ...); relative error < 1e-14 */
+  if (logTq < -32.0) return logTq;
+  return log(-expm1(T * log1p(-exp(logq))));
+}
+
+/* posterior probabilities of the models sampled with replacement by
+   importance sampling, weighting each model's marginal likelihood times
+   prior by its inclusion probability (Horvitz-Thompson); logsampleprobs
+   holds log q for the models drawn and -Inf for the others, which get
+   probability 0 */
 void compute_modelprobs_HT(SEXP Rmodelprobs,  SEXP Rlogmarg, SEXP Rpriorprobs, 
-                           SEXP Rsampleprobs, int k, int MCsamples)
+                           SEXP Rlogsampleprobs, int k, int MCsamples)
 {
   int m;
-  double nc, bestmarg, *modelprobs, *logmarg, *priorprobs, *sampleprobs;
+  double nc = 0.0, best = R_NegInf, *modelprobs, *logmarg, *priorprobs,
+    *logq;
   
   logmarg = REAL(Rlogmarg);
   modelprobs = REAL(Rmodelprobs);
   priorprobs = REAL(Rpriorprobs);
-  sampleprobs = REAL(Rsampleprobs); 
-  bestmarg = logmarg[0];
-  nc = 0.0;
+  logq = REAL(Rlogsampleprobs); 
   
   for (m = 0; m < k; m++) {
-    if (logmarg[m] > bestmarg) bestmarg = logmarg[m];
-    if (sampleprobs[m] > 0.0) modelprobs[m]  =  -log(1.0 - (pow(1.0 - sampleprobs[m], (double) MCsamples)));
-  }
-  
-  for (m = 0; m < k; m++) {
-    if (sampleprobs[m] > 0.0) {
-      modelprobs[m] += logmarg[m] - bestmarg;
-      nc += exp(modelprobs[m])*priorprobs[m];
+    if (R_FINITE(logq[m]) && priorprobs[m] > 0.0) {
+      modelprobs[m] = logmarg[m] + log(priorprobs[m]) -
+        log_incl_prob_swr(logq[m], (double) MCsamples);
+      if (modelprobs[m] > best) best = modelprobs[m];
+    } else {
+      modelprobs[m] = R_NegInf;
     }
   }
-  
   for (m = 0; m < k; m++) {
-    if (sampleprobs[m] > 0.0) modelprobs[m] = exp(modelprobs[m] - log(nc))*priorprobs[m];
-    else {modelprobs[m] = 0.0;}
+    if (R_FINITE(modelprobs[m])) nc += exp(modelprobs[m] - best);
+  }
+  for (m = 0; m < k; m++) {
+    modelprobs[m] = R_FINITE(modelprobs[m]) ? exp(modelprobs[m] - best) / nc : 0.0;
   }
 }
 
