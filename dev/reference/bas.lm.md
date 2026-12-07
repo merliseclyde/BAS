@@ -233,7 +233,10 @@ bas.lm(
   A formula with terms that should always be included in the model with
   probability one. By default this is \`~ 1\` meaning that the intercept
   is always included. This will also override any of the values in
-  \`initprobs\` above by setting them to 1.
+  \`initprobs\` above by setting them to 1. With
+  `force.heredity = TRUE`, the terms that these terms require (the main
+  effects and lower order interactions in an interaction) are always
+  included too.
 
 - method:
 
@@ -372,20 +375,26 @@ bas.lm(
 
 - force.heredity:
 
-  Logical variable to force all levels of a factor to be included
-  together and to include higher order interactions only if lower order
-  terms are included. Currently supported with \`method='MCMC'\` and
-  experimentally with \`method='BAS'\` on non-Solaris platforms. This is
-  not compatible currently for enforcing hierachical constraints with
-  orthogonal polynomials, poly(x, degree = 3). Without hereditary
-  constraints the number of possible models with all possible
-  interactions is 2^2^k where k is the number of factors with more than
-  2 levels. With hereditary constraints the number of models is much
-  less, but computing this for k can be quite expensive for large k. For
-  the model y ~ x1\*x2\*x3\*x4\*x5\*x6) there are 7828353 models, which
-  is more than 2^22. With n.models given, this will limit the number of
-  models to the min(n.models, \# models under the heredity constraints)
-  Default is FALSE currently.
+  Logical variable to include higher order interactions only if the
+  lower order terms they contain are included, with the columns of a
+  term included together (all levels of a factor), and to include the
+  columns of `poly(x, degree)` by degree: degree 2 only with degree 1,
+  also in interactions such as `poly(x, 2):z` (a multivariate polynomial
+  `poly(x, z, degree = 2)` is included as a whole, and a term such as
+  `I(x^2)` is a separate term with no constraint). Terms in
+  `include.always` are included with the terms they require (with a
+  warning if these were not in `include.always`). Supported with
+  `method = "BAS"`, `"MCMC"` and `"MCMC+BAS"`, but not `"deterministic"`
+  (or `"AMCMC"` in `bas.lm`), where it is ignored with a warning. The
+  MCMC proposals add, drop or swap whole terms (a factor, or one degree
+  of [`poly()`](https://rdrr.io/r/stats/poly.html)). The number of
+  models allocated is the number that satisfy the constraints and
+  include the terms in `include.always`, at most `n.models`; it is
+  counted from the same constraints that the samplers use. Without the
+  constraints, `k` predictors with all their interactions have
+  `2^(2^k - 1)` models; with them there are far fewer (the Dedekind
+  numbers, 7,828,353 for `y ~ x1*x2*x3*x4*x5*x6`, rather than `2^63`).
+  Default is FALSE.
 
 - pivot:
 
@@ -848,30 +857,26 @@ TG.bas <- bas.lm(len ~ supp * dose,
   force.heredity = TRUE
 )
 summary(TG.bas)
-#>                   P(B != 0 | Y)  model 1    model 2     model 3      model 4
-#> Intercept             1.0000000  1.00000  1.0000000  1.00000000 1.000000e+00
-#> suppVC                0.9894804  1.00000  1.0000000  0.00000000 0.000000e+00
-#> doseMedium            1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00
-#> doseHigh              1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00
-#> suppVC:doseMedium     0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00
-#> suppVC:doseHigh       0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00
-#> BF                           NA  1.00000  0.7345766  0.01844104 1.823243e-15
-#> PostProbs                    NA  0.57040  0.4190000  0.01050000 0.000000e+00
-#> R2                           NA  0.76230  0.7937000  0.70290000 0.000000e+00
-#> dim                          NA  4.00000  6.0000000  3.00000000 1.000000e+00
-#> logmarg                      NA 33.93816 33.6296984 29.94498246 0.000000e+00
-#>                         model 5
-#> Intercept          1.000000e+00
-#> suppVC             1.000000e+00
-#> doseMedium         0.000000e+00
-#> doseHigh           0.000000e+00
-#> suppVC:doseMedium  0.000000e+00
-#> suppVC:doseHigh    0.000000e+00
-#> BF                 1.066859e-15
-#> PostProbs          0.000000e+00
-#> R2                 5.950000e-02
-#> dim                2.000000e+00
-#> logmarg           -5.358979e-01
+#>           P(B != 0 | Y)  model 1    model 2     model 3      model 4
+#> Intercept     1.0000000  1.00000  1.0000000  1.00000000 1.000000e+00
+#> suppVC        0.9894804  1.00000  1.0000000  0.00000000 0.000000e+00
+#> dose          1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00
+#> supp:dose     0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00
+#> BF                   NA  1.00000  0.7345766  0.01844104 1.823243e-15
+#> PostProbs            NA  0.57040  0.4190000  0.01050000 0.000000e+00
+#> R2                   NA  0.76230  0.7937000  0.70290000 0.000000e+00
+#> dim                  NA  4.00000  6.0000000  3.00000000 1.000000e+00
+#> logmarg              NA 33.93816 33.6296984 29.94498246 0.000000e+00
+#>                 model 5
+#> Intercept  1.000000e+00
+#> suppVC     1.000000e+00
+#> dose       0.000000e+00
+#> supp:dose  0.000000e+00
+#> BF         1.066859e-15
+#> PostProbs  0.000000e+00
+#> R2         5.950000e-02
+#> dim        2.000000e+00
+#> logmarg   -5.358979e-01
 image(TG.bas)
 
 # initial_model: start sampling at a given model, e.g. restart MCMC at the

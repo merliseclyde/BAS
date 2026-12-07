@@ -29,7 +29,8 @@ plot(
   add.smooth = getOption("add.smooth"),
   label.pos = c(4, 2),
   subset = NULL,
-  drop.always.included = FALSE
+  drop.always.included = FALSE,
+  by.term = TRUE
 )
 ```
 
@@ -121,6 +122,14 @@ plot(
 
   logical variable to drop marginal posterior inclusion probabilities
   for variables that are always forced into the model. FALSE by default.
+
+- by.term:
+
+  with `force.heredity = TRUE`, show the inclusion probability of a
+  factor (and its interactions) once rather than for each level; each
+  degree of [`poly()`](https://rdrr.io/r/stats/poly.html) is a term.
+  `subset` refers to the columns, and a term is shown when its first
+  column is.
 
 ## Details
 

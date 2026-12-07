@@ -205,7 +205,10 @@ bas.glm(
   A formula with terms that should always be included in the model with
   probability one. By default this is \`~ 1\` meaning that the intercept
   is always included. This will also override any of the values in
-  \`initprobs\` above by setting them to 1.
+  \`initprobs\` above by setting them to 1. With
+  `force.heredity = TRUE`, the terms that these terms require (the main
+  effects and lower order interactions in an interaction) are always
+  included too.
 
 - method:
 
@@ -306,10 +309,26 @@ bas.glm(
 
 - force.heredity:
 
-  Logical variable to force all levels of a factor to be included
-  together and to include higher order interactions only if lower order
-  terms are included. Currently only supported with \`method='MCMC'\`
-  and \`method='BAS'\` (experimental). Default is FALSE.
+  Logical variable to include higher order interactions only if the
+  lower order terms they contain are included, with the columns of a
+  term included together (all levels of a factor), and to include the
+  columns of `poly(x, degree)` by degree: degree 2 only with degree 1,
+  also in interactions such as `poly(x, 2):z` (a multivariate polynomial
+  `poly(x, z, degree = 2)` is included as a whole, and a term such as
+  `I(x^2)` is a separate term with no constraint). Terms in
+  `include.always` are included with the terms they require (with a
+  warning if these were not in `include.always`). Supported with
+  `method = "BAS"`, `"MCMC"` and `"MCMC+BAS"`, but not `"deterministic"`
+  (or `"AMCMC"` in `bas.lm`), where it is ignored with a warning. The
+  MCMC proposals add, drop or swap whole terms (a factor, or one degree
+  of [`poly()`](https://rdrr.io/r/stats/poly.html)). The number of
+  models allocated is the number that satisfy the constraints and
+  include the terms in `include.always`, at most `n.models`; it is
+  counted from the same constraints that the samplers use. Without the
+  constraints, `k` predictors with all their interactions have
+  `2^(2^k - 1)` models; with them there are far fewer (the Dedekind
+  numbers, 7,828,353 for `y ~ x1*x2*x3*x4*x5*x6`, rather than `2^63`).
+  Default is FALSE.
 
 - GROW:
 

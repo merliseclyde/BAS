@@ -229,9 +229,10 @@ to always be included in the model.</p></dd>
 <dt id="arg-include-always">include.always<a class="anchor" aria-label="anchor" href="#arg-include-always"></a></dt>
 <dd><p>A formula with terms that should always be included
 in the model with probability one.  By default this is `~ 1` meaning that the
-intercept is always included.
-This will also override any of the values in `initprobs`
-above by setting them to 1.</p></dd>
+intercept is always included.  This will also override any of the values in `initprobs`
+above by setting them to 1.  With <code>force.heredity = TRUE</code>, the terms that these
+terms require (the main effects and lower order interactions in an interaction)
+are always included too.</p></dd>
 
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
@@ -330,10 +331,24 @@ probabilities or use Monte Carlo frequencies. Applies only to MCMC sampling.</p>
 
 
 <dt id="arg-force-heredity">force.heredity<a class="anchor" aria-label="anchor" href="#arg-force-heredity"></a></dt>
-<dd><p>Logical variable to force all levels of a factor to be
-included together and to include higher order interactions only if lower
-order terms are included.  Currently only supported with `method='MCMC'`
-and `method='BAS'` (experimental).
+<dd><p>Logical variable to include higher order interactions only if
+the lower order terms they contain are included, with the columns of a term
+included together (all levels of a factor), and to include the columns of
+<code>poly(x, degree)</code> by degree: degree 2 only with degree 1, also in
+interactions such as <code>poly(x, 2):z</code> (a multivariate polynomial
+<code>poly(x, z, degree = 2)</code> is included as a whole, and a term such as
+<code>I(x^2)</code> is a separate term with no constraint).  Terms in
+<code>include.always</code> are included with the terms they require (with a warning
+if these were not in <code>include.always</code>).  Supported with <code>method = "BAS"</code>,
+<code>"MCMC"</code> and <code>"MCMC+BAS"</code>, but not <code>"deterministic"</code> (or
+<code>"AMCMC"</code> in <code>bas.lm</code>), where it is ignored with a warning.
+The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
+<code><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly()</a></code>).  The number of models allocated is the number that
+satisfy the constraints and include the terms in <code>include.always</code>, at most
+<code>n.models</code>; it is counted from the same constraints that the samplers use.
+Without the constraints, <code>k</code> predictors with all their interactions have
+<code>2^(2^k - 1)</code> models; with them there are far fewer (the Dedekind numbers,
+7,828,353 for <code>y ~ x1*x2*x3*x4*x5*x6</code>, rather than <code>2^63</code>).
 Default is FALSE.</p></dd>
 
 

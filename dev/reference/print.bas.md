@@ -7,7 +7,7 @@ created by `bas` Bayesian Adaptive Sampling
 
 ``` r
 # S3 method for class 'bas'
-print(x, digits = max(3L, getOption("digits") - 3L), ...)
+print(x, digits = max(3L, getOption("digits") - 3L), by.term = TRUE, ...)
 ```
 
 ## Arguments
@@ -19,6 +19,12 @@ print(x, digits = max(3L, getOption("digits") - 3L), ...)
 - digits:
 
   optional number specifying the number of digits to display
+
+- by.term:
+
+  with `force.heredity = TRUE`, show the inclusion probability of a
+  factor (and its interactions) once rather than for each level; each
+  degree of [`poly()`](https://rdrr.io/r/stats/poly.html) is a term
 
 - ...:
 

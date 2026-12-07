@@ -22,6 +22,7 @@ image(
   vlas = 2,
   plas = 0,
   rlas = 0,
+  by.term = TRUE,
   ...
 )
 ```
@@ -95,6 +96,14 @@ image(
 - rlas:
 
   las parameter for model ranks
+
+- by.term:
+
+  with `force.heredity = TRUE`, show a factor (and its interactions) as
+  one term rather than a column for each level; each degree of
+  [`poly()`](https://rdrr.io/r/stats/poly.html) is a term. `subset` and
+  `drop.always.included` refer to the columns, and a term is shown when
+  its first column is.
 
 - ...:
 

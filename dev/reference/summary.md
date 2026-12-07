@@ -7,7 +7,7 @@ created by `bas` Bayesian Adaptive Sampling
 
 ``` r
 # S3 method for class 'bas'
-summary(object, n.models = 5, ...)
+summary(object, n.models = 5, by.term = TRUE, ...)
 ```
 
 ## Arguments
@@ -20,6 +20,12 @@ summary(object, n.models = 5, ...)
 
   optional number specifying the number of best models to display in
   summary
+
+- by.term:
+
+  with `force.heredity = TRUE`, show a factor (and its interactions) as
+  one row rather than a row for each level; each degree of
+  [`poly()`](https://rdrr.io/r/stats/poly.html) is a row
 
 - ...:
 

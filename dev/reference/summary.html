@@ -42,7 +42,7 @@ created by <code>bas</code> Bayesian Adaptive Sampling</p>
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'bas'</span></span>
-<span><span class="fu">summary</span><span class="op">(</span><span class="va">object</span>, n.models <span class="op">=</span> <span class="fl">5</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">summary</span><span class="op">(</span><span class="va">object</span>, n.models <span class="op">=</span> <span class="fl">5</span>, by.term <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -56,6 +56,12 @@ created by <code>bas</code> Bayesian Adaptive Sampling</p>
 <dt id="arg-n-models">n.models<a class="anchor" aria-label="anchor" href="#arg-n-models"></a></dt>
 <dd><p>optional number specifying the number of best models to
 display in summary</p></dd>
+
+
+<dt id="arg-by-term">by.term<a class="anchor" aria-label="anchor" href="#arg-by-term"></a></dt>
+<dd><p>with <code>force.heredity = TRUE</code>, show a factor (and its
+interactions) as one row rather than a row for each level; each degree of
+<code><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly()</a></code> is a row</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>

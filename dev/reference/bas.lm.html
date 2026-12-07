@@ -228,7 +228,9 @@ to always be included in the model.</p></dd>
 <dd><p>A formula with terms that should always be included
 in the model with probability one.  By default this is `~ 1` meaning that the
 intercept is always included.  This will also override any of the values in `initprobs`
-above by setting them to 1.</p></dd>
+above by setting them to 1.  With <code>force.heredity = TRUE</code>, the terms that these
+terms require (the main effects and lower order interactions in an interaction)
+are always included too.</p></dd>
 
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
@@ -355,19 +357,25 @@ using sampling probabilities.</p></dd>
 
 
 <dt id="arg-force-heredity">force.heredity<a class="anchor" aria-label="anchor" href="#arg-force-heredity"></a></dt>
-<dd><p>Logical variable to force all levels of a factor to be
-included together and to include higher order interactions only if lower
-order terms are included.  Currently supported with `method='MCMC'`
-and experimentally with `method='BAS'` on non-Solaris platforms. This is not
-compatible currently for enforcing hierachical constraints with orthogonal
-polynomials, poly(x, degree = 3). Without hereditary constraints the number of
-possible models with all possible interactions is 2^2^k where k is the number
-of factors with more than 2 levels.  With hereditary constraints the number of
-models is much less, but computing this for k can be quite expensive
-for large k. For the model y ~ x1*x2*x3*x4*x5*x6) there are 7828353 models,
-which is more than 2^22.  With n.models given, this will limit the number of
-models to the min(n.models, # models under the heredity constraints)
-Default is FALSE currently.</p></dd>
+<dd><p>Logical variable to include higher order interactions only if
+the lower order terms they contain are included, with the columns of a term
+included together (all levels of a factor), and to include the columns of
+<code>poly(x, degree)</code> by degree: degree 2 only with degree 1, also in
+interactions such as <code>poly(x, 2):z</code> (a multivariate polynomial
+<code>poly(x, z, degree = 2)</code> is included as a whole, and a term such as
+<code>I(x^2)</code> is a separate term with no constraint).  Terms in
+<code>include.always</code> are included with the terms they require (with a warning
+if these were not in <code>include.always</code>).  Supported with <code>method = "BAS"</code>,
+<code>"MCMC"</code> and <code>"MCMC+BAS"</code>, but not <code>"deterministic"</code> (or
+<code>"AMCMC"</code> in <code>bas.lm</code>), where it is ignored with a warning.
+The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
+<code><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly()</a></code>).  The number of models allocated is the number that
+satisfy the constraints and include the terms in <code>include.always</code>, at most
+<code>n.models</code>; it is counted from the same constraints that the samplers use.
+Without the constraints, <code>k</code> predictors with all their interactions have
+<code>2^(2^k - 1)</code> models; with them there are far fewer (the Dedekind numbers,
+7,828,353 for <code>y ~ x1*x2*x3*x4*x5*x6</code>, rather than <code>2^63</code>).
+Default is FALSE.</p></dd>
 
 
 <dt id="arg-pivot">pivot<a class="anchor" aria-label="anchor" href="#arg-pivot"></a></dt>
@@ -769,30 +777,26 @@ Default Bayes Factors for ANOVA Designs. Journal of Mathematical Psychology.
 <span class="r-in"><span>  force.heredity <span class="op">=</span> <span class="cn">TRUE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="summary.html">summary</a></span><span class="op">(</span><span class="va">TG.bas</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                   P(B != 0 | Y)  model 1    model 2     model 3      model 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept             1.0000000  1.00000  1.0000000  1.00000000 1.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC                0.9894804  1.00000  1.0000000  0.00000000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> doseMedium            1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> doseHigh              1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC:doseMedium     0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC:doseHigh       0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> BF                           NA  1.00000  0.7345766  0.01844104 1.823243e-15</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> PostProbs                    NA  0.57040  0.4190000  0.01050000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R2                           NA  0.76230  0.7937000  0.70290000 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> dim                          NA  4.00000  6.0000000  3.00000000 1.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> logmarg                      NA 33.93816 33.6296984 29.94498246 0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                         model 5</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept          1.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC             1.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> doseMedium         0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> doseHigh           0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC:doseMedium  0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC:doseHigh    0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> BF                 1.066859e-15</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> PostProbs          0.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R2                 5.950000e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> dim                2.000000e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> logmarg           -5.358979e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           P(B != 0 | Y)  model 1    model 2     model 3      model 4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept     1.0000000  1.00000  1.0000000  1.00000000 1.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC        0.9894804  1.00000  1.0000000  0.00000000 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> dose          1.0000000  1.00000  1.0000000  1.00000000 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> supp:dose     0.4190355  0.00000  1.0000000  0.00000000 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> BF                   NA  1.00000  0.7345766  0.01844104 1.823243e-15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> PostProbs            NA  0.57040  0.4190000  0.01050000 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R2                   NA  0.76230  0.7937000  0.70290000 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> dim                  NA  4.00000  6.0000000  3.00000000 1.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> logmarg              NA 33.93816 33.6296984 29.94498246 0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 model 5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Intercept  1.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> suppVC     1.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> dose       0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> supp:dose  0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> BF         1.066859e-15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> PostProbs  0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R2         5.950000e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> dim        2.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> logmarg   -5.358979e-01</span>
 <span class="r-in"><span><span class="fu"><a href="image.bas.html">image</a></span><span class="op">(</span><span class="va">TG.bas</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="bas.lm-6.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span><span class="co"># initial_model: start sampling at a given model, e.g. restart MCMC at the</span></span></span>

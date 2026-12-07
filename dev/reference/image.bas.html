@@ -54,6 +54,7 @@
 <span>  vlas <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  plas <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  rlas <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  by.term <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -127,6 +128,13 @@ always forced into the model.  FALSE by default.</p></dd>
 
 <dt id="arg-rlas">rlas<a class="anchor" aria-label="anchor" href="#arg-rlas"></a></dt>
 <dd><p>las parameter for model ranks</p></dd>
+
+
+<dt id="arg-by-term">by.term<a class="anchor" aria-label="anchor" href="#arg-by-term"></a></dt>
+<dd><p>with <code>force.heredity = TRUE</code>, show a factor (and its
+interactions) as one term rather than a column for each level; each degree
+of <code><a href="https://rdrr.io/r/stats/poly.html" class="external-link">poly()</a></code> is a term.  <code>subset</code> and <code>drop.always.included</code>
+refer to the columns, and a term is shown when its first column is.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
