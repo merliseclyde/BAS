@@ -5,13 +5,17 @@
 \alias{summary}
 \title{Summaries of Bayesian Model Averaging objects from BAS}
 \usage{
-\method{summary}{bas}(object, n.models = 5, ...)
+\method{summary}{bas}(object, n.models = 5, by.term = TRUE, ...)
 }
 \arguments{
 \item{object}{object of class 'bas'}
 
 \item{n.models}{optional number specifying the number of best models to
 display in summary}
+
+\item{by.term}{with \code{force.heredity = TRUE}, show a factor (and its
+interactions) as one row rather than a row for each level; each degree of
+\code{poly()} is a row}
 
 \item{...}{other parameters to be passed to \code{summary.default}}
 }

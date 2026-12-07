@@ -2,6 +2,7 @@
 
 ## Changes
 
+* With `force.heredity = TRUE`, `print()`, `summary()`, `image()` and `plot(which = 4)` show a factor (and its interactions) as one term rather than a row for each level, and each degree of `poly()` as its own term; `by.term = FALSE` gives the columns as before.  The fitted objects keep the `parents` matrix and the `assign` attribute for this. [GitHub issue #20](https://github.com/merliseclyde/BAS/issues/20)
 * Fixed biased MCMC with `force.heredity = TRUE` (`method = "MCMC"`, and the MCMC phase of `"MCMC+BAS"`, in `bas.lm()`
 and `bas.glm()`).  The proposals flipped one column and then added its parents or dropped the terms that require it,
 which has no reverse move of the same kind (the null model to `x1 + x2 + x1:x2` in one step, but not back), with a

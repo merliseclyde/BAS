@@ -435,3 +435,47 @@ test_that("MCMC under heredity samples models in proportion to their probability
   W <- which.matrix(mg$which, mg$n.vars)
   expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
 })
+
+test_that("summaries by term with force.heredity (#20)", {
+  set.seed(10)
+  n <- 150
+  d <- data.frame(x1 = rnorm(n), x2 = rnorm(n),
+                  g = factor(sample(letters[1:4], n, TRUE)))
+  d$y <- 0.5 * d$x1 + 0.3 * d$x1^2 + c(0, 0.6, -0.4, 0.3)[d$g] + rnorm(n)
+  b <- bas.lm(y ~ poly(x1, 3) * g + x2, data = d, force.heredity = TRUE,
+              modelprior = uniform())
+  tg <- term.groups(b)
+  expect_equal(tg$names, c("Intercept", "poly(x1, 3)1", "poly(x1, 3)2",
+                           "poly(x1, 3)3", "g", "x2", "poly(x1, 3)1:g",
+                           "poly(x1, 3)2:g", "poly(x1, 3)3:g"))
+  # the levels of a block are included together
+  for (cols in tg$columns) {
+    expect_equal(b$probne0[cols], rep(b$probne0[cols[1]], length(cols)))
+  }
+  s <- summary(b)
+  expect_equal(rownames(s)[1:9], tg$names)
+  expect_equal(unname(s[1:9, 1]), b$probne0[tg$first])
+  s.col <- summary(b, by.term = FALSE)
+  expect_equal(rownames(s.col)[1:b$n.vars], b$namesx)
+  expect_output(print(b), "poly(x1, 3)2:g", fixed = TRUE)
+  expect_output(print(b, by.term = FALSE), "poly(x1, 3)2:gc", fixed = TRUE)
+  pdf(NULL)
+  expect_silent(image(b, rotate = FALSE))
+  expect_silent(image(b, by.term = FALSE, subset = 1:8))
+  expect_silent(image(b, drop.always.included = TRUE))
+  expect_silent(image(b, subset = -1))
+  expect_silent(plot(b, which = 4, ask = FALSE, subset = -(1:2)))
+  expect_silent(plot(b, which = 4, ask = FALSE))
+  expect_silent(plot(b, which = 4, ask = FALSE, by.term = FALSE))
+  dev.off()
+
+  # without the constraints the summaries are by column
+  b0 <- bas.lm(y ~ g + x2, data = d, modelprior = uniform())
+  expect_null(b0$parents)
+  expect_equal(term.groups(b0)$names, b0$namesx)
+
+  g <- bas.glm(I(y > 0) ~ g * x2 + x1, data = d, family = binomial(),
+               force.heredity = TRUE, method = "BAS")
+  expect_equal(term.groups(g)$names, c("Intercept", "g", "x2", "x1", "g:x2"))
+  expect_equal(rownames(summary(g))[1:5], term.groups(g)$names)
+})

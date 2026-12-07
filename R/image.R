@@ -37,6 +37,10 @@
 #' @param vlas las parameter for placing variable names; see par
 #' @param plas las parameter for posterior probability axis
 #' @param rlas las parameter for model ranks
+#' @param by.term with \code{force.heredity = TRUE}, show a factor (and its
+#' interactions) as one term rather than a column for each level; each degree
+#' of \code{poly()} is a term.  \code{subset} and \code{drop.always.included}
+#' refer to the columns, and a term is shown when its first column is.
 #' @param ... Other parameters to be passed to the \code{image} and \code{axis}
 #' functions.
 #' @note Suggestion to allow area of models be proportional to posterior
@@ -60,7 +64,8 @@
 #' @method image bas
 #' @export
 image.bas <- function(x, top.models = 20, intensity = TRUE, prob = TRUE, log = TRUE, rotate = TRUE, color = "rainbow", subset = NULL, drop.always.included = FALSE,
-                      offset = .75, digits = 3, vlas = 2, plas = 0, rlas = 0, ...) {
+                      offset = .75, digits = 3, vlas = 2, plas = 0, rlas = 0,
+                      by.term = TRUE, ...) {
   postprob <- x$postprobs
   top.models <- min(top.models, x$n.models)
   best <- order(-x$postprobs)[1:top.models]
@@ -70,6 +75,7 @@ image.bas <- function(x, top.models = 20, intensity = TRUE, prob = TRUE, log = T
 
 
   if (is.null(subset)) subset <- 1:nvar
+  subset <- seq_len(nvar)[subset]  # positive indices (subset = -1 too)
   if (drop.always.included) {
     keep <- x$include.always
     if (is.null(keep)) keep <- 1  # nocov
@@ -77,9 +83,13 @@ image.bas <- function(x, top.models = 20, intensity = TRUE, prob = TRUE, log = T
     if (length(subset) == 0) stop("no models in subset to show; modify subset or drop.always.included")
   }
 
-  which.mat <- which.mat[, subset, drop = FALSE]
+  # one column per term (a factor with force.heredity = TRUE), keeping the
+  # terms whose first column is in subset
+  tg <- term.groups(x, by.term)
+  keep.terms <- tg$first %in% subset
+  which.mat <- which.mat[, tg$first[keep.terms], drop = FALSE]
   nvar <- ncol(which.mat)
-  namesx <- x$namesx[subset]
+  namesx <- tg$names[keep.terms]
 
   scale <- postprob
   prob.lab <- "Posterior Probability"

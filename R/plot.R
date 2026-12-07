@@ -47,6 +47,10 @@
 #' @param drop.always.included logical variable to drop marginal posterior inclusion
 #' probabilities
 #' for variables that are always forced into the model.  FALSE by default.
+#' @param by.term with \code{force.heredity = TRUE}, show the inclusion
+#' probability of a factor (and its interactions) once rather than for each
+#' level; each degree of \code{poly()} is a term.  \code{subset} refers to the
+#' columns, and a term is shown when its first column is.
 #' @author Merlise Clyde, based on plot.lm by John Maindonald and Martin
 #' Maechler
 #' @seealso \code{\link{plot.coef.bas}} and \code{\link{image.bas}}.
@@ -90,7 +94,8 @@ plot.bas = function (x,
                      add.smooth = getOption("add.smooth"),
                      label.pos = c(4, 2),
                      subset = NULL,
-                     drop.always.included = FALSE)
+                     drop.always.included = FALSE,
+                     by.term = TRUE)
 {
   if (!inherits(x, "bas"))
     stop("use only with \"bas\" objects")  # nocov
@@ -227,6 +232,7 @@ plot.bas = function (x,
   if (show[4]) {
     if (is.null(subset))
       subset = 1:x$n.vars
+    subset = seq_len(x$n.vars)[subset]  # positive indices (subset = -1 too)
     if (drop.always.included) {
       keep = x$include.always
       if (is.null(keep))
@@ -235,8 +241,11 @@ plot.bas = function (x,
       if (length(subset) == 0)
         stop("no models in subset to show; modify subset or drop.always.included")  
     }
-    probne0 = x$probne0[subset]
-    nvars = length(subset)
+    # one value per term (a factor with force.heredity = TRUE)
+    tg = term.groups(x, by.term)
+    keep.terms = tg$first %in% subset
+    probne0 = x$probne0[tg$first[keep.terms]]
+    nvars = length(probne0)
     variables = 1:nvars
     ylim <- c(0, 1)
     colors = rep(0, nvars)
@@ -258,7 +267,7 @@ plot.bas = function (x,
     if (one.fig)
       title(sub = sub.caption, ...)
     mtext(
-      x$namesx[subset],
+      tg$names[keep.terms],
       side = 1,
       line = 0.25,
       at = variables,

@@ -909,6 +909,11 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
 
   result$n.models <- length(result$postprobs)
   result$include.always <- keep
+  # for summaries by term under force.heredity (term.groups(), summary.R)
+  if (force.heredity) {
+    result$parents <- parents
+    result$assign <- attr(Xorg, "assign")
+  }
 
 
   # the C code returns the dispersion in the R2 component (GitHub issue

@@ -24,7 +24,8 @@
   add.smooth = getOption("add.smooth"),
   label.pos = c(4, 2),
   subset = NULL,
-  drop.always.included = FALSE
+  drop.always.included = FALSE,
+  by.term = TRUE
 )
 }
 \arguments{
@@ -77,6 +78,11 @@ inclusion probabilities (NULL).}
 \item{drop.always.included}{logical variable to drop marginal posterior inclusion
 probabilities
 for variables that are always forced into the model.  FALSE by default.}
+
+\item{by.term}{with \code{force.heredity = TRUE}, show the inclusion
+probability of a factor (and its interactions) once rather than for each
+level; each degree of \code{poly()} is a term.  \code{subset} refers to the
+columns, and a term is shown when its first column is.}
 }
 \description{
 Four plots (selectable by 'which') are currently available: a plot of

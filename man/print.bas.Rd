@@ -5,12 +5,16 @@
 \alias{print}
 \title{Print a Summary of Bayesian Model Averaging objects from BAS}
 \usage{
-\method{print}{bas}(x, digits = max(3L, getOption("digits") - 3L), ...)
+\method{print}{bas}(x, digits = max(3L, getOption("digits") - 3L), by.term = TRUE, ...)
 }
 \arguments{
 \item{x}{object of class 'bas'}
 
 \item{digits}{optional number specifying the number of digits to display}
+
+\item{by.term}{with \code{force.heredity = TRUE}, show the inclusion
+probability of a factor (and its interactions) once rather than for each
+level; each degree of \code{poly()} is a term}
 
 \item{...}{other parameters to be passed to \code{print.default}}
 }

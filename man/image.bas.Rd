@@ -20,6 +20,7 @@
   vlas = 2,
   plas = 0,
   rlas = 0,
+  by.term = TRUE,
   ...
 )
 }
@@ -62,6 +63,11 @@ always forced into the model.  FALSE by default.}
 \item{plas}{las parameter for posterior probability axis}
 
 \item{rlas}{las parameter for model ranks}
+
+\item{by.term}{with \code{force.heredity = TRUE}, show a factor (and its
+interactions) as one term rather than a column for each level; each degree
+of \code{poly()} is a term.  \code{subset} and \code{drop.always.included}
+refer to the columns, and a term is shown when its first column is.}
 
 \item{...}{Other parameters to be passed to the \code{image} and \code{axis}
 functions.}

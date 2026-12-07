@@ -1245,6 +1245,11 @@ bas.lm <- function(formula,
   result$probne0.RN <- result$probne0
   result$postprobs.RN <- result$postprobs
   result$include.always <- keep
+  # for summaries by term under force.heredity (term.groups(), summary.R)
+  if (force.heredity) {
+    result$parents <- parents
+    result$assign <- attr(Xorg, "assign")
+  }
   # prior weights are needed for standard errors in predict (issue #52);
   # all observations, including any with zero weight (issue #111)
   result$weights <- weights.org

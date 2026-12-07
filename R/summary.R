@@ -18,6 +18,9 @@
 #' @aliases print.bas print
 #' @param x object of class 'bas'
 #' @param digits optional number specifying the number of digits to display
+#' @param by.term with \code{force.heredity = TRUE}, show the inclusion
+#' probability of a factor (and its interactions) once rather than for each
+#' level; each degree of \code{poly()} is a term
 #' @param ... other parameters to be passed to \code{print.default}
 #' @author Merlise Clyde \email{clyde@@stat.duke.edu}
 #' @seealso \code{\link{coef.bas}}
@@ -33,7 +36,8 @@
 #' @rdname print.bas
 #' @method print bas
 #' @export
-print.bas <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
+print.bas <- function(x, digits = max(3L, getOption("digits") - 3L),
+                      by.term = TRUE, ...) {
   cat("\nCall:\n", paste(deparse(x$call),
     sep = "\n",
     collapse = "\n"
@@ -42,8 +46,9 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   sep = ""
   )
   cat("\n Marginal Posterior Inclusion Probabilities: \n")
-  out <- x$probne0
-  names(out) <- x$namesx
+  tg <- term.groups(x, by.term)
+  out <- x$probne0[tg$first]
+  names(out) <- tg$names
   print.default(format(out, digits = digits),
     print.gap = 2L,
     quote = FALSE
@@ -70,6 +75,9 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 #' @param object object of class 'bas'
 #' @param n.models optional number specifying the number of best models to
 #' display in summary
+#' @param by.term with \code{force.heredity = TRUE}, show a factor (and its
+#' interactions) as one row rather than a row for each level; each degree of
+#' \code{poly()} is a row
 #' @param ... other parameters to be passed to \code{summary.default}
 #' @author Merlise Clyde \email{clyde@@duke.edu}
 #' @seealso \code{\link{coef.bas}}
@@ -85,12 +93,13 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 #' @method summary bas
 #' @export
 
-summary.bas <- function(object, n.models = 5, ...) {
+summary.bas <- function(object, n.models = 5, by.term = TRUE, ...) {
   best <- order(-object$postprobs)
   n.models <- min(n.models, length(best))
   best <- best[1:n.models]
+  tg <- term.groups(object, by.term)
   x <- cbind(
-    list2matrix.which(object, best),
+    list2matrix.which(object, best)[, tg$first, drop = FALSE],
     exp(object$logmarg[best] - max(object$logmarg[best])),
     round(object$postprobs[best], 4),
     round(object$R2[best], 4),
@@ -100,8 +109,45 @@ summary.bas <- function(object, n.models = 5, ...) {
   x <- t(x)
   x <- cbind(NA, x)
 
-  x[1:object$n.vars, 1] <- object$probne0
+  x[seq_along(tg$first), 1] <- object$probne0[tg$first]
   colnames(x) <- c("P(B != 0 | Y)", paste("model", 1:n.models))
-  rownames(x) <- c(object$namesx, "BF", "PostProbs", "R2", "dim", "logmarg")
+  rownames(x) <- c(tg$names, "BF", "PostProbs", "R2", "dim", "logmarg")
   return(x)
+}
+
+# The columns of the model matrix grouped into terms for summaries
+# (GitHub issue #20): with force.heredity = TRUE the levels of a factor (and
+# of its interactions) are included together, so they are one row, named
+# by the term; each degree of poly() is its own term, as "poly(x, 3)2" is in
+# a model when the polynomial has degree 2 or more.  Without the
+# constraints, or with by.term = FALSE, each column is a row.  Returns the
+# first column of each group, the columns of each group and the names.
+term.groups <- function(object, by.term = TRUE) {
+  p <- object$n.vars
+  if (!by.term || is.null(object$parents) || is.null(object$assign) ||
+      nrow(object$parents) != p) {
+    return(list(first = seq_len(p), columns = as.list(seq_len(p)),
+                names = object$namesx))
+  }
+  P <- object$parents != 0
+  same <- P & t(P)
+  group <- integer(p)
+  for (j in seq_len(p)) if (group[j] == 0L) group[same[j, ] | seq_len(p) == j] <- j
+  first <- unique(group)
+  columns <- lapply(first, function(j) which(group == j))
+  labels <- attr(object$terms, "term.labels")
+  names <- vapply(seq_along(first), function(k) {
+    cols <- columns[[k]]
+    if (length(cols) == 1 || is.null(labels)) return(object$namesx[cols[1]])
+    # the term, with the degree of any poly() in it from the column name:
+    # "poly(x, 3)2:gb" in the term "poly(x, 3):g" is "poly(x, 3)2:g"
+    term <- strsplit(labels[object$assign[cols[1]]], ":", fixed = TRUE)[[1]]
+    column <- strsplit(object$namesx[cols[1]], ":", fixed = TRUE)[[1]]
+    if (length(term) == length(column)) {
+      is.poly <- grepl("^(stats::)?poly\\(", term)
+      term[is.poly] <- column[is.poly]
+    }
+    paste(term, collapse = ":")
+  }, "")
+  list(first = first, columns = columns, names = names)
 }
