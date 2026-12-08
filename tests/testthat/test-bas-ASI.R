@@ -9,14 +9,16 @@ test_that("ASI agrees with the enumeration", {
     ex <- bas.lm(y ~ ., data = UScrime, prior = "g-prior", modelprior = mp)
     set.seed(1)
     f <- bas.lm(y ~ ., data = UScrime, prior = "g-prior", modelprior = mp,
-                method = "ASI", MCMC.iterations = 20000, burnin.iterations = 2000)
+                method = "ASI", MCMC.iterations = 20000, burnin.iterations = 2000,
+                asi.control = list(RB = TRUE))
     # the models stored have the marginal likelihoods and priors of BAS
     k <- match(key(f), key(ex))
     expect_false(any(is.na(k)))
     expect_false(any(duplicated(k)))
     expect_equal(f$logmarg, ex$logmarg[k], tolerance = 1e-10)
     expect_equal(f$logprior, ex$logprior[k], tolerance = 1e-10)
-    # Rao-Blackwellized and frequency PIPs
+    # the frequencies (the estimates of Griffin et al.) and the
+    # Rao-Blackwellized PIPs (asi.control$RB)
     expect_lt(max(abs(f$probne0.RB - ex$probne0)), 0.03)
     expect_lt(max(abs(f$probne0.MCMC - ex$probne0)), 0.04)
     expect_equal(f$probne0, f$probne0.MCMC)
@@ -40,14 +42,14 @@ test_that("ASI with the other priors on coefficients and renormalize", {
   expect_false(any(is.na(k)))
   expect_gt(sum(ex$postprobs[k]), 0.999)
   expect_equal(f$probne0, ex$probne0, tolerance = 1e-3)
-  expect_lt(max(abs(f$probne0.RB - ex$probne0)), 0.03)
+  expect_null(f$probne0.RB)
   # the methods for the object
   expect_silent(coef(f))
   expect_silent(predict(f))
   expect_output(print(summary(f)))
   # include.always
   g <- bas.lm(Y ~ ., data = Hald, method = "ASI", include.always = ~ X4,
-              MCMC.iterations = 500)
+              MCMC.iterations = 500, asi.control = list(RB = TRUE))
   expect_equal(g$probne0.RB[5], 1)
   expect_true(all(vapply(g$which, function(w) 4 %in% w, TRUE)))
 })
@@ -63,6 +65,12 @@ test_that("asi.control is checked, and ASI ignores force.heredity", {
   expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI",
                       asi.control = list(nu = -1)), "nu")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI", asi.control = 1), "list")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI",
+                      asi.control = list(adapt = "never")), "adapt")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI",
+                      asi.control = list(RB = NA)), "RB")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI",
+                      asi.control = list(start = "best")), "start")
   expect_warning(bas.lm(Y ~ ., data = Hald, asi.control = list(nchains = 2)),
                  "ignored")
   expect_warning(bas.lm(Y ~ .^2, data = Hald, method = "ASI", force.heredity = TRUE,
@@ -81,8 +89,65 @@ test_that("ASI with collinear and p > n designs", {
   d <- data.frame(y = y, X)
   f <- bas.lm(y ~ ., data = d, method = "ASI", prior = "hyper-g-n",
               modelprior = beta.binomial(1, 1), MCMC.iterations = 3000,
-              burnin.iterations = 500)
+              burnin.iterations = 500, asi.control = list(nchains = 5, RB = TRUE))
   expect_true(all(is.finite(f$probne0.RB)))
   expect_true(all(f$probne0.RB >= 0 & f$probne0.RB <= 1))
+  expect_true(all(is.finite(f$probne0)))
+  expect_true(all(f$probne0 >= 0 & f$probne0 <= 1))
   expect_true(all(f$rank <= n))
+})
+
+test_that("ASI adapts throughout or in the burnin only", {
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  ex <- bas.lm(y ~ ., data = UScrime, prior = "BIC", modelprior = uniform())
+  for (ad in c("always", "burnin")) {
+    set.seed(4)
+    f <- bas.lm(y ~ ., data = UScrime, prior = "BIC", modelprior = uniform(),
+                method = "ASI", MCMC.iterations = 20000, burnin.iterations = 5000,
+                asi.control = list(adapt = ad))
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+    expect_equal(sum(f$freq), 20000)
+  }
+  # the same seed gives the same chains
+  set.seed(4)
+  g <- bas.lm(y ~ ., data = UScrime, prior = "BIC", modelprior = uniform(),
+              method = "ASI", MCMC.iterations = 20000, burnin.iterations = 5000,
+              asi.control = list(adapt = "burnin"))
+  expect_equal(g$probne0, f$probne0)
+})
+
+test_that("train.iterations is checked", {
+  data(Hald)
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC", train.iterations = 0),
+               "positive")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", tree.prob = "dependent",
+                      train.iterations = 0), "positive")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", train.iterations = -1),
+               "non-negative")
+  expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", train.iterations = 10,
+                        MCMC.iterations = 100), "ignored")
+  # the default for MCMC+BAS: n.models training iterations, counted
+  set.seed(1)
+  f <- bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", n.models = 10,
+              burnin.iterations = 50)
+  expect_equal(sum(f$freq), 10)
+})
+
+test_that("ASI chains started at the initial model", {
+  # with chains started from the prior inclusion probability (0.5 under the
+  # default beta-binomial(1, 1)), a chain started at a large model can be
+  # trapped: the proposal drops most of its variables at once, and the
+  # correction for the reverse move rejects it.  start = "initial" starts
+  # every chain at initial_model (the null model by default)
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  ex <- bas.lm(y ~ ., data = UScrime, prior = "BIC")
+  set.seed(5)
+  f <- bas.lm(y ~ ., data = UScrime, prior = "BIC", method = "ASI",
+              MCMC.iterations = 20000, burnin.iterations = 4000,
+              asi.control = list(start = "initial", adapt = "burnin"))
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+  # the first model stored is the initial (null) model
+  expect_equal(f$which[[1]], 0)
 })

@@ -234,8 +234,13 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 
 
   m = 0;
-  
-  while ( m < INTEGER(BURNIN_Iterations)[0] && nUnique < nModels) {
+  /* the MCMC stage: a burnin, whose models are kept but not counted, then
+     the training iterations (MCMC_Iterations, from train.iterations), which
+     are counted for the estimates of the inclusion probabilities (and the
+     covariance of the indicators for the dependent tree) from which the BAS
+     stage samples */
+  int burn = INTEGER(BURNIN_Iterations)[0], ntrain = INTEGER(MCMC_Iterations)[0];
+  while ( m < burn + ntrain && nUnique < nModels) {
     
     memcpy(model, modelold, sizeof(int)*p);
     pmodel =  n_sure;
@@ -291,7 +296,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     //    Rprintf("MH new %lf old %lf\n", postnew, postold);
     if (unif_rand() < MH) {
       if (newmodel == 1) {
-        if ((m % thin) == 0 )  {
+        if (m < burn || ((m - burn) % thin) == 0)  {
           
           new_loc = nUnique;
           insert_model_tree(tree, vars, n, model, nUnique);
@@ -323,7 +328,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       if (newmodel == 1 && R_FINITE(logprior_m)) UNPROTECT(3);
     }
     
-    if ( (m % thin) == 0) {
+    if (m >= burn && ((m - burn) % thin) == 0) {
       if (old_loc < 0) {
         /* the chain is at a model accepted on an iteration that was
            thinned out: store it now, so that its count is not lost */

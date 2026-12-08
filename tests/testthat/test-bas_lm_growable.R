@@ -79,7 +79,7 @@ test_that("Test AMCMC with Growable Vectors when not needed", {
   crime.grow = bas.lm(y ~ ., data=UScrime, prior="BIC", 
                       n.models = crime.mcmc$n.models,
                       method="AMCMC",  GROW = TRUE, importance = FALSE,
-                      MCMC.it = 0, burnin = 100000)
+                      MCMC.it = 0, burnin = 0, train.iterations = 100000)
   
   expect_equal(crime.grow$n.models, crime.mcmc$n.models)
   expect_equal(crime.grow$logmarg, crime.mcmc$logmarg)
@@ -102,7 +102,7 @@ test_that("Test AMCMC with Growable Vectors when needed", {
   crime.grow <- bas.lm(y ~ ., data=UScrime, prior="BIC", 
                       n.models = crime.mcmc$n.models,
                       method="AMCMC",  GROW = TRUE, importance = FALSE,
-                      MCMC.it = 0, burnin = 100000)
+                      MCMC.it = 0, burnin = 0, train.iterations = 100000)
   expect_equal(crime.grow$n.models, crime.mcmc$n.models)
   expect_equal(crime.grow$logmarg, crime.mcmc$logmarg)
   expect_equal(crime.grow$freq, crime.mcmc$freq)
@@ -119,13 +119,13 @@ test_that("Test AMCMC with Growable Vectors when not needed", {
   crime.mcmc <-  bas.lm(y ~ ., data=UScrime, prior="BIC",
                         n.models=2^16, 
                         method="AMCMC", GROW = FALSE, importance = FALSE,
-                        MCMC.it = 0, burnin = 10000)
+                        MCMC.it = 0, burnin = 0, train.iterations = 10000)
   
   set.seed(42)
   crime.grow <- bas.lm(y ~ ., data=UScrime, prior="BIC", 
                       n.models = crime.mcmc$n.models,
                       method="AMCMC",  GROW = TRUE, importance = FALSE,
-                      MCMC.it = 0, burnin = 10000)
+                      MCMC.it = 0, burnin = 0, train.iterations = 10000)
   
   expect_equal(crime.grow$logmarg, crime.mcmc$logmarg)
   expect_equal(crime.grow$freq, crime.mcmc$freq)
@@ -140,13 +140,13 @@ test_that("Test AMCMC with Growable Vectors when needed", {
   
   set.seed(42)
   crime.mcmc <-  bas.lm(y ~ ., data=UScrime, n.models=2^16, prior="BIC",
-                        method="AMCMC", GROW = FALSE, MCMC.it = 0, burnin = 100000)
+                        method="AMCMC", GROW = FALSE, MCMC.it = 0, burnin = 0, train.iterations = 100000)
   
   set.seed(42)
   crime.grow <- bas.lm(y ~ ., data=UScrime, prior="BIC", 
                       n.models = crime.mcmc$n.models,
                       method="AMCMC",  GROW = TRUE, importance = FALSE,
-                      MCMC.it = 0, burnin = 100000)
+                      MCMC.it = 0, burnin = 0, train.iterations = 100000)
   expect_equal(crime.grow$n.models, crime.mcmc$n.models)
   expect_equal(crime.grow$logmarg, crime.mcmc$logmarg)
   expect_equal(crime.grow$freq, crime.mcmc$freq)

@@ -1,5 +1,5 @@
 # The length of the MCMC stage of method = "MCMC+BAS" with estimator = "BFPS":
-# burnin.iterations as a multiple of n.models (M), with the independent and
+# train.iterations as a multiple of n.models (M), with no burnin, with the independent and
 # dependent trees, with and without updating the dependent tree in the BAS
 # stage (update = M + 1 is no update; NULL is the default, every M / 10
 # models), on the tier 1 cases at the budgets 1 and 2 of run.R.
@@ -46,7 +46,8 @@ res <- mclapply(seq_len(nrow(grid)), function(i) {
   t0 <- proc.time()[["elapsed"]]
   f <- tryCatch(suppressWarnings(
     bas.lm(cs$formula, data = cs$data, method = "MCMC+BAS", n.models = M,
-           burnin.iterations = max(1, round(g$frac * M)), estimator = "BFPS",
+           burnin.iterations = 0, train.iterations = max(1, round(g$frac * M)),
+           estimator = "BFPS",
            tree.prob = g$tree, update = if (g$upd == "none") M + 1 else NULL)),
     error = function(e) NULL)
   if (is.null(f)) return(NULL)

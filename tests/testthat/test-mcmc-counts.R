@@ -41,10 +41,15 @@ test_that("bas.lm MCMC+BAS with thin keeps the counts", {
   UScrime[, -2] <- log(UScrime[, -2])
   set.seed(2)
   f <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", thin = 3,
-              burnin.iterations = 3000, n.models = 2000)
+              burnin.iterations = 0, train.iterations = 3000, n.models = 2000)
   # the MCMC stage: iterations 0, 3, 6, ... are counted
   expect_equal(sum(f$freq), kept_iterations(0, 3000, 3))
   expect_equal(f$n.models, 2000)
+  # the burnin is not counted: of the iterations 600, 603, ... of 3600
+  set.seed(2)
+  f <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", thin = 3,
+              burnin.iterations = 600, train.iterations = 3000, n.models = 2000)
+  expect_equal(sum(f$freq), 1000)
 })
 
 test_that("bas.glm MCMC frequencies agree with the chain", {
@@ -80,7 +85,8 @@ test_that("AMCMC importance sampling recovers the probabilities", {
   set.seed(5)
   is <- bas.lm(y ~ ., data = UScrime, method = "AMCMC",
                importance.sampling = TRUE, modelprior = uniform(),
-               burnin.iterations = 3000, MCMC.iterations = 10000)
+               burnin.iterations = 500, train.iterations = 3000,
+               MCMC.iterations = 10000)
   expect_lt(max(abs(is$probne0 - exact$probne0)), 0.03)
   expect_equal(sum(is$postprobs), 1)
   # sampling probabilities of the models drawn from the proposal, which
@@ -182,7 +188,7 @@ test_that("MCMC+BAS: the MCMC stage returns to its initial model", {
   set.seed(7)
   f <- bas.lm(Y ~ ., data = Hald, prior = "BIC", modelprior = uniform(),
               method = "MCMC+BAS", initial_model = init,
-              burnin.iterations = 5000, n.models = 16)
+              burnin.iterations = 0, train.iterations = 5000, n.models = 16)
   expect_equal(f$which[[1]], best)
   expect_equal(f$freq[1] / sum(f$freq), max(exact$postprobs),
                tolerance = 0.05)

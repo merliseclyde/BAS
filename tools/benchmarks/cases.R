@@ -3,7 +3,8 @@
 # formula, the data, the tier and a short description.
 #
 # Tier 1: p <= 20, where the posterior is computed exactly by enumeration.
-# (Tiers 2 and 3, with p of about 40 to 100 and p >= 1000, are to come.)
+# Tier 2: p from 41 to 100, against a reference from long MCMC and ASI runs.
+# (Tier 3, p >= 1000, is to come.)
 
 bench_data_dir <- function() {
   d <- file.path("tools", "benchmarks", "data")
@@ -94,5 +95,53 @@ tier1_cases <- function() {
   add("sim_weak", y ~ .,
       simulate_case(100, p, 0.3, c(rep(0.2, 10), rep(0, p - 10)), 104),
       "simulated: 10 weak signals (n = 100, p = 20)")
+  cases
+}
+
+tier2_cases <- function() {
+  cases <- list()
+  add <- function(name, formula, data, description) {
+    cases[[name]] <<- list(name = name, formula = formula, data = data,
+                           tier = 2, description = description)
+  }
+
+  fls <- load_rda("datafls.rda")$datafls
+  add("FLS", y ~ ., fls,
+      "growth regressions of Fernandez, Ley and Steel (2001), 41 determinants (n = 72)")
+
+  db <- load_rda("diabetes.RData")$diabetes
+  x2 <- unclass(db$x2)
+  colnames(x2) <- make.names(colnames(x2), unique = TRUE)
+  add("diabetes64", y ~ ., data.frame(y = db$y, x2),
+      "diabetes, 10 predictors, squares and interactions (64; n = 442)")
+
+  oz <- load_rda("Ozone.rda")$Ozone
+  oz <- oz[, c("V4", paste0("V", 5:13))]
+  oz <- oz[complete.cases(oz), ]
+  num <- paste0("V", 5:13)
+  oz[, num] <- scale(oz[, num])
+  oz3 <- oz
+  for (v in num) oz3[[paste0(v, "sq")]] <- oz[[v]]^2
+  for (a in 1:8) for (b in (a + 1):9) {
+    oz3[[paste0(num[a], "x", num[b])]] <- oz[[num[a]]] * oz[[num[b]]]
+  }
+  add("ozone54", V4 ~ ., oz3,
+      "ozone, 9 variables, squares and interactions (54; n = 203)")
+
+  tec <- scan(file.path(bench_data_dir(), "tecator_short.txt"), quiet = TRUE)
+  tec <- matrix(tec, ncol = 125, byrow = TRUE)
+  tec <- tec[1:172, ]
+  tt <- data.frame(fat = tec[, 124], tec[, 1:100])
+  names(tt)[-1] <- paste0("a", 1:100)
+  add("tecator100", fat ~ ., tt,
+      "tecator, the 100 absorbances (n = 172; Griffin et al., 2021)")
+
+  p <- 100
+  add("sim_indep100", y ~ .,
+      simulate_case(100, p, 0, c(2, -1.5, 1, 0.75, 0.5, rep(0, p - 5)), 201),
+      "simulated: independent predictors, 5 signals (n = 100, p = 100)")
+  add("sim_ar09_100", y ~ .,
+      simulate_case(200, p, 0.9, c(1, 0, 0, -1, 0, 0, 0.5, rep(0, p - 7)), 202),
+      "simulated: AR(1) predictors with correlation 0.9, 3 signals (n = 200, p = 100)")
   cases
 }

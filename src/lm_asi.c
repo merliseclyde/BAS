@@ -7,25 +7,30 @@
 // Latuszynski and Steel (2021, Biometrika 108, 53-69; "In search of lost
 // mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
 // variable selection with very large p"), following their Matlab code
-// (ASI_sampler.m, Version 3.0), with the priors, marginal likelihoods and
-// storage of models of bas.lm().
+// (ASI_sampler.m, Version 3.0, without tempering or the update of g) as
+// closely as possible, with the priors, marginal likelihoods and storage of
+// models of bas.lm().
 //
-// Each of K chains proposes, independently for each variable j, to add it
-// (if excluded) with probability A_j or to drop it (if included) with
+// K chains (numbofreps) start from models drawn with the prior inclusion
+// probability w.  Each proposes, independently for each variable j, to add
+// it (if excluded) with probability A_j or to drop it (if included) with
 // probability D_j, where
 //   A_j = zeta pi_j min(1/pi_j, 1/(1 - pi_j)),
 //   D_j = zeta (1 - pi_j) min(1/pi_j, 1/(1 - pi_j)),
-// pi_j are the current estimates of the posterior inclusion probabilities
-// and zeta is adapted (Robbins-Monro, step 2 / it^0.55) to the target
-// acceptance rate tau, so that the proposal changes about the right number
-// of variables.  The chains share pi and zeta.  pi is the running average
-// over the chains and iterations of the Rao-Blackwellized conditional
-// probabilities p(gamma_j = 1 | gamma_{-j}, Y), computed for all j from
-// the current model with rank-one updates of the inverse of X_g'X_g.
+// pi_j = 0.0001 + 0.9998 x (the current estimate of the inclusion
+// probability).  The chains share the estimates and zeta, which is adapted by
+// Robbins-Monro (step 2 / it^0.55) to the target acceptance rate tau.  In the
+// burnin the estimates are the averages of the Rao-Blackwellized conditional
+// probabilities p(gamma_j = 1 | gamma_{-j}, Y) of the current models
+// (computed for all j with rank-one updates of the inverse of X_g'X_g), and
+// after it of the indicators.  With adapt = 1 (adap_type = 1 of their code,
+// as in their examples) the adaptation continues after the burnin; with 0 it
+// stops at the end of the burnin.  The estimates of the inclusion
+// probabilities are the frequencies after the burnin.
 //
-// Returns the components of mcmc_grow() with, in addition, probne0.RB (the
-// average of the conditional probabilities over the iterations after the
-// burnin) and the final acceptance rate and zeta.
+// Returns the components of mcmc_grow() with, in addition, the acceptance
+// rate and final zeta and, with RB = 1 (an extension, not in their code),
+// probne0.RB: the averages after the burnin of the conditional probabilities.
 
 #include "bas.h"
 
@@ -125,7 +130,8 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
             SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior,
             SEXP Rbestmodel, SEXP BURNIN_Iterations, SEXP MCMC_Iterations,
             SEXP Rthin, SEXP Rpivot, SEXP Rtol, SEXP Rexpand, SEXP RnModelsMax,
-            SEXP RcacheMB, SEXP Rnchains, SEXP Rtau, SEXP Rnu)
+            SEXP RcacheMB, SEXP Rnchains, SEXP Rtau, SEXP Rnu, SEXP Radapt,
+            SEXP RRB, SEXP Rstart)
 {
   int nModels = initial_nModels(INTEGER(RnModels)[0]);
   int nModelsMax = INTEGER(RnModelsMax)[0];
@@ -215,6 +221,13 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   int thin = INTEGER(Rthin)[0];
   int K = INTEGER(Rnchains)[0];
   double tau = REAL(Rtau)[0], nu = REAL(Rnu)[0];
+  /* adapt: 1 throughout (adap_type = 1 of Griffin et al.), 0 in the burnin
+     only (adap_type = 0); RB: also average the conditionals after the burnin
+     (probne0.RB; not in Griffin et al.) */
+  int adapt_always = INTEGER(Radapt)[0], doRB = INTEGER(RRB)[0];
+  /* start: 0 the chains start from models drawn with the prior inclusion
+     probability (as in ASI_sampler.m), 1 all at the initial model */
+  int start_initial = INTEGER(Rstart)[0];
   int imethod = INTEGER(method)[0];
   int i, j, c;
 
@@ -255,17 +268,23 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   int *cstatus = (int *) R_alloc(K, sizeof(int));
   for (c = 0; c < K; c++) cstatus[c] = 0;
 
-  /* shared adaptation: the running sums of the estimated PIPs (initial:
-     the sampling probabilities given, one pseudo-observation) and logit zeta */
+  /* shared adaptation, as in ASI_sampler.m: the running sums of the
+     estimated PIPs (none at the start, so that the first iteration makes no
+     proposal) and logit zeta, starting from nu / (w p) with w the prior
+     probability of inclusion */
   double *sumpi = (double *) R_alloc(n + 1, sizeof(double));
-  double countpi = 1.0, meanpi = 0.0;
-  for (i = 0; i < n; i++) {
-    sumpi[i] = fmin(fmax(vars[i].prob, 0.0001), 0.9999);
-    meanpi += sumpi[i];
+  double countpi = 0.0;
+  for (i = 0; i < n; i++) sumpi[i] = 0.0;
+  double wstar = 0.5;
+  if (bernoulli) {
+    wstar = 0.0;
+    for (i = 0; i < n; i++) wstar += hyper[vars[i].index];
+    wstar = (n > 0) ? wstar / n : 0.5;
+  } else if (strcmp(family, "Beta-Binomial") == 0) {
+    wstar = hyper[0] / (hyper[0] + hyper[1]);
   }
-  meanpi = (n > 0) ? meanpi / n : 0.5;
   double loga = 0.1 / (double) (n > 0 ? n : 1), logb = 1.0 - loga;
-  double zetahat = nu / (meanpi * (double) (n > 0 ? n : 1));
+  double zetahat = nu / (wstar * (double) (n > 0 ? n : 1));
   if (zetahat > 1.0) zetahat = 0.1;
   if (zetahat <= loga) zetahat = 2.0 * loga;
   double logitzeta = log(zetahat - loga) - log(logb - zetahat);
@@ -286,12 +305,20 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   for (c = 0; c < K; c++) {
     cmodel[c] = (int *) R_alloc(p, sizeof(int));
     for (i = n; i < p; i++) cmodel[c][vars[i].index] = (int) vars[i].prob;
-    for (i = 0; i < n; i++) {
-      j = vars[i].index;
-      cmodel[c][j] = (c == 0) ? bestmodel[j] : (unif_rand() < sumpi[i]);
-    }
-    int pm = 0;
-    for (j = 0; j < p; j++) pm += cmodel[c][j];
+    /* a model from the prior inclusion probability w (redrawn if it has
+       prior probability 0, eventually the initial model) */
+    int pm = 0, tries = 0;
+    do {
+      for (i = 0; i < n; i++) {
+        j = vars[i].index;
+        cmodel[c][j] = (tries < 100 && !start_initial) ? (unif_rand() < wstar)
+                                                        : bestmodel[j];
+      }
+      pm = 0;
+      for (j = 0; j < p; j++) pm += cmodel[c][j];
+      tries++;
+    } while (tries <= 100 &&
+             compute_prior_probs(cmodel[c], pm, p, modelprior, noInclusionIs1) == R_NegInf);
     cpm[c] = pm;
     int cw, found = model_cache_lookup(cache, cmodel[c], vars, &logmarg_m, &cw);
     if (found && cw >= 0) {
@@ -300,12 +327,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       continue;
     }
     logprior_m = compute_prior_probs(cmodel[c], pm, p, modelprior, noInclusionIs1);
-    if (c == 0 && logprior_m == R_NegInf) error("initial model has 0 prior probabilty\n");
-    if (logprior_m == R_NegInf) {   /* start the chain at the first chain's model */
-      memcpy(cmodel[c], cmodel[0], p * sizeof(int));
-      cpm[c] = cpm[0]; cloc[c] = cloc[0]; cpost[c] = cpost[0];
-      continue;
-    }
+    if (logprior_m == R_NegInf) error("initial model has 0 prior probabilty\n");
     PROTECT(Rmodel_m = allocVector(INTSXP, pm));
     PROTECT(Rcoef_m = NEW_NUMERIC(pm));
     PROTECT(Rse_m = NEW_NUMERIC(pm));
@@ -343,7 +365,8 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       memcpy(newmodel, cmodel[c], p * sizeof(int));
       int change = 0, pm = cpm[c];
       double logprob = 0.0;
-      for (i = 0; i < n; i++) {
+      int adapting = adapt_always || (it < Bc);
+      for (i = 0; i < n && countpi > 0.0; i++) {
         j = vars[i].index;
         if (cmodel[c][j] == 0) {
           if (unif_rand() < Aprob[i]) {
@@ -421,47 +444,44 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         totalaccept += accept;
         totalchange += 1.0;
         /* Robbins-Monro for zeta: acceptance rate tau */
-        logitzeta += 2.0 / pow((double) it, 0.55) * (accept - tau);
+        if (adapting) logitzeta += 2.0 / pow((double) it, 0.55) * (accept - tau);
       }
 
-      /* the conditional probabilities of the current model: the estimates
-         of the PIPs for the proposal, and after the burnin for probne0.RB */
+      /* the adaptation of ASI_sampler.m: in the burnin the estimates of the
+         PIPs average the Rao-Blackwellized conditionals of the current
+         model, after it the indicators; at least one expected change, and
+         logit zeta in [-3, 3] */
       int counted = (it > Bc) && ((it - Bc) % thin == 0);
       double *cond = condc + (size_t) c * (n + 1);
-      if (cstatus[c] == 0)
+      int needRB = (adapting && it <= Bc) || (doRB && counted);
+      if (needRB && cstatus[c] == 0)
         cstatus[c] = asi_conditionals(cmodel[c], cpm[c], vars, n, p, nobs, XtX,
                                       XtY, yty, SSY, alpha, imethod, RSquareFull,
                                       modelprior, noInclusionIs1, bernoulli, hyper,
                                       S, posS, Awork, bwork, betawork, wwork,
                                       cond) ? 1 : -1;
-      if (cstatus[c] == 1) {
-        for (i = 0; i < n; i++) sumpi[i] += cond[i];
-        if (counted) {
-          for (i = 0; i < n; i++) REAL(RBprobs)[vars[i].index] += cond[i];
-          ++nRB;
-        }
-      } else {
-        /* X_g'X_g singular: the indicators themselves */
-        for (i = 0; i < n; i++) sumpi[i] += (double) cmodel[c][vars[i].index];
-        if (counted) {
-          for (i = 0; i < n; i++)
-            REAL(RBprobs)[vars[i].index] += (double) cmodel[c][vars[i].index];
-          ++nRB;
-        }
+      if (doRB && counted) {
+        for (i = 0; i < n; i++)
+          REAL(RBprobs)[vars[i].index] += (cstatus[c] == 1) ? cond[i]
+            : (double) cmodel[c][vars[i].index];
+        ++nRB;
       }
-      countpi += 1.0;
-
-      /* at least one expected change, and logit zeta in [-3, 3] */
-      zeta = inv_logit(logitzeta) * (logb - loga) + loga;
-      double expec = 0.0;
-      for (i = 0; i < n; i++) {
-        double pr = 0.0001 + 0.9998 * sumpi[i] / countpi;
-        double sc = zeta * fmin(1.0 / pr, 1.0 / (1.0 - pr));
-        expec += pr * sc * (1.0 - pr) + (1.0 - pr) * sc * pr;
+      if (adapting) {
+        for (i = 0; i < n; i++)
+          sumpi[i] += (it <= Bc && cstatus[c] == 1) ? cond[i]
+            : (double) cmodel[c][vars[i].index];
+        countpi += 1.0;
+        zeta = inv_logit(logitzeta) * (logb - loga) + loga;
+        double expec = 0.0;
+        for (i = 0; i < n; i++) {
+          double pr = sumpi[i] / countpi;
+          double sc = zeta * fmin(1.0 / pr, 1.0 / (1.0 - pr));
+          expec += pr * sc * (1.0 - pr) + (1.0 - pr) * sc * pr;
+        }
+        if (expec < 1.0 && expec > 0.0) logitzeta -= log(expec);
+        if (logitzeta < -3.0) logitzeta = -3.0;
+        if (logitzeta > 3.0) logitzeta = 3.0;
       }
-      if (expec < 1.0 && expec > 0.0) logitzeta -= log(expec);
-      if (logitzeta < -3.0) logitzeta = -3.0;
-      if (logitzeta > 3.0) logitzeta = 3.0;
 
       if (counted) {
         INTEGER(Rcounts)[cloc[c]] += 1;
@@ -495,6 +515,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
     if (nRB > 0) REAL(RBprobs)[vars[i].index] /= (double) nRB;
   }
+  if (!doRB) SET_VECTOR_ELT(ANS, 16, R_NilValue);
   compute_modelprobs(modelprobs, Rlogmarg, priorprobs, nUnique);
   compute_margprobs(modelspace, modeldim, modelprobs, probs, nUnique, p);
   INTEGER(NumUnique)[0] = nUnique;

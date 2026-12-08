@@ -16,10 +16,26 @@ quarto render tools/benchmarks/report.qmd -P out:../../bench1   # or knit it
 `--cases=` and `--methods=` (comma separated) run a subset.  Each run is
 cached in `<out>/tasks`, and the exact posteriors in `<out>/truth`, so an
 interrupted run resumes where it stopped.  The full tier 1 (11 cases, 8
-samplers, 3 budgets, 10 replicates: 2640 runs) takes about 2 hours on 2
-cores, most of it ASI with the JZS prior (each iteration evaluates the
-marginal likelihoods of the p neighbouring models for the Rao-Blackwellized
-conditionals, by numerical integration for JZS).
+samplers, 3 budgets, 10 replicates: 2640 runs) takes about 1 to 2 hours on 2
+cores.
+
+## Tier 2: p from 41 to 100, against a reference from long runs
+
+```sh
+Rscript tools/benchmarks/run.R --tier=2 --lib=<library with BAS> --out=bench2 --reps=5 --cores=2
+Rscript tools/benchmarks/summarize.R --out=bench2
+```
+
+FLS (41), diabetes with squares and interactions (64), ozone with squares
+and interactions (54), the 100 absorbances of tecator, and two simulations
+with p = 100.  The reference (`<out>/truth/<case>.rds`) averages the PIPs
+and BMA fitted values (frequency weighted) of four MCMC runs of
+`--ref.iterations` (default 2e6) iterations each; `pips` holds the four
+runs, whose spread shows how well the reference is determined (on
+tecator100 a mean of 0.013 per PIP, at most 0.07; elsewhere at most 0.02).  Only the errors of the PIPs and fitted values
+are computed (`tv`, the missing mass and log C have no reference;
+`logC_est` and `missing_est` are kept).  The budgets are 2^12, 2^14 and 2^16
+models.
 
 * `cases.R`: the data sets and simulated designs.
 * `run.R`: the samplers, the estimators that apply to each, and the
@@ -37,17 +53,21 @@ conditionals, by numerical integration for JZS).
 
 * `data/BostonHousing.rda`, `data/Ozone.rda` from mlbench; `data/diabetes.RData`
   from lars (from the CRAN mirror on GitHub, github.com/cran).
+* `data/datafls.rda` from BMS (github.com/cran/BMS).
 * `data/tecator_short.txt` from the Matlab code of Griffin, Łatuszyński and
   Steel (2021), Version3.0.zip at github.com/jimegriffin/website.
 * bodyfat and protein from the package's `data/`, UScrime from MASS.
 
 ## Budgets
 
-The budgets are 1/128, 1/32 and 1/8 of the 2^p models (M models, at least
-16): BAS and MCMC+BAS sample M models; MCMC runs 2M iterations after a
-burnin of M/4; AMCMC and ASI 2M after M/2 (ASI: totals over its 5 chains);
-the MCMC stage of MCMC+BAS is max(2M, 2p^2) (MCMC+BAS-dep-short: M/2, the
-previous setting).
+The budgets are 1/128, 1/32 and 1/8 of the 2^p models in tier 1 (at
+least 16), and 2^12, 2^14 and 2^16 in tier 2 (M models).  BAS and MCMC+BAS
+sample M models; MCMC runs 2M iterations after a burnin of M/4; AMCMC
+trains its proposal for M/4 iterations after a burnin of M/4 and runs 2M;
+the MCMC stage of MCMC+BAS has a burnin of M/4 and M training iterations
+(MCMC+BAS-dep-2M: 2M); ASI runs 2M iterations after a burnin of M/2 (totals
+over its 25 chains, the settings of Griffin et al.; ASI-init starts them
+all at the null model).
 
 ## Metrics
 

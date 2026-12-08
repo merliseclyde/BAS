@@ -1,15 +1,24 @@
 # Benchmarks of the samplers and estimators of BAS against the exact
-# posterior (tier 1: p <= 20, by enumeration).
+# posterior (tier 1: p <= 20, by enumeration) or a reference from long runs
+# (tier 2: p from 41 to 100).
 #
-#   Rscript tools/benchmarks/run.R [--lib=PATH] [--out=DIR] [--reps=10]
+#   Rscript tools/benchmarks/run.R [--tier=1] [--lib=PATH] [--out=DIR] [--reps=10]
 #                                  [--cores=2] [--cases=a,b] [--methods=a,b]
+#                                  [--ref.iterations=2000000]
 #
 # Each sampler is run once per case, budget and seed, and every estimator
 # that applies to its output is evaluated (one row of results.csv per
 # case, method, estimator, budget and seed).  The budgets are fractions
-# 1/128, 1/32 and 1/8 of the 2^p models (M models); the MCMC samplers run
-# 2M iterations after a burnin of M/4 (MCMC) or M/2 (AMCMC, the MCMC stage
-# of MCMC+BAS).  Metrics, against the exact posterior:
+# 1/128, 1/32 and 1/8 of the 2^p models in tier 1, and 2^12, 2^14 and 2^16
+# models in tier 2 (M models).  BAS and MCMC+BAS sample M models; MCMC runs
+# 2M iterations after a burnin of M/4; AMCMC trains its proposal for M/4
+# iterations after a burnin of M/4, then runs 2M; the MCMC stage of
+# MCMC+BAS has a burnin of M/4 and M training iterations (2M for
+# MCMC+BAS-dep-2M); ASI runs 2M iterations after a burnin of M/2, with the
+# settings of Griffin et al. (25 chains; ASI-init starts them at the null
+# model).  Metrics, against the exact
+# posterior (tier 2: against the reference, for the PIPs and fitted values
+# only):
 #   pip_rmse, pip_max   marginal inclusion probabilities (not the intercept)
 #   tv                  total variation distance of the model probabilities,
 #                       with probability 0 for the models not sampled
@@ -33,6 +42,8 @@ reps <- as.integer(opt("reps", "10"))
 cores <- as.integer(opt("cores", "2"))
 only_cases <- opt("cases", NA)
 only_methods <- opt("methods", NA)
+tier <- as.integer(opt("tier", "1"))
+ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
 
 if (!is.na(lib)) {
   suppressMessages(library(BAS, lib.loc = lib))
@@ -83,6 +94,7 @@ log_sum_exp <- function(x) {
 truth_for <- function(case) {
   file <- file.path(out, "truth", paste0(case$name, ".rds"))
   if (file.exists(file)) return(readRDS(file))
+  if (case$tier == 2) return(reference_for(case, file))
   X <- centered_X(case)
   p <- ncol(X)
   ex <- bas.lm(case$formula, data = case$data, method = "BAS", n.models = 2^p)
@@ -98,20 +110,46 @@ truth_for <- function(case) {
   tr
 }
 
+# the reference for tier 2: the average of four long MCMC runs, of the PIPs
+# (frequencies) and the BMA fitted values (weighted by the frequencies); pips
+# holds the four runs, to show how well they agree.  (ASI is not used: from
+# models drawn with the prior inclusion probability 0.5 a chain can be
+# trapped at a large model, and from the null model, on tecator, at the null
+# model.)
+reference_for <- function(case, file) {
+  X <- centered_X(case)
+  p <- ncol(X)
+  L <- ref_iterations
+  runs <- parallel::mclapply(1:4, function(r) {
+    set.seed(1000 + r)
+    t0 <- proc.time()[["elapsed"]]
+    f <- bas.lm(case$formula, data = case$data, method = "MCMC",
+                MCMC.iterations = L, burnin.iterations = L / 10)
+    w <- f$freq / sum(f$freq)
+    list(pip = f$probne0.MCMC, fitted = drop(X %*% bma_slopes(f, w)),
+         sampler = "MCMC", cpu = proc.time()[["elapsed"]] - t0,
+         namesx = f$namesx)
+  }, mc.cores = cores)
+  pips <- sapply(runs, `[[`, "pip")
+  colnames(pips) <- sapply(runs, `[[`, "sampler")
+  y <- model.response(model.frame(case$formula, case$data))
+  tr <- list(lw = NULL, logC = NA, pip = rowMeans(pips),
+             fitted = rowMeans(sapply(runs, `[[`, "fitted")),
+             sdy = sd(y), p = p, namesx = runs[[1]]$namesx, pips = pips,
+             ref_iterations = L, ref_cpu = sapply(runs, `[[`, "cpu"))
+  saveRDS(tr, file)
+  tr
+}
+
 budget_models <- function(p, level) {
+  if (tier == 2) return(c(2^12, 2^14, 2^16)[level])
   max(16, round(2^p * c(1 / 128, 1 / 32, 1 / 8)[level]))
 }
 
 # ---- the samplers ----------------------------------------------------------
 
-methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-short",
-             "AMCMC", "AMCMC-IS", "ASI")
-
-# the length of the MCMC stage of MCMC+BAS: the recommendation from the
-# experiments in tools/benchmarks/mcmcbas-length.R, at least twice the
-# number of models and 2 p^2 (to estimate the covariance of the indicators
-# for the dependent tree); "-short" is the previous setting, M / 2
-mcmcbas_burnin <- function(M, p) as.integer(max(2 * M, 2 * p^2))
+methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
+             "AMCMC", "AMCMC-IS", "ASI", "ASI-init")
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
@@ -121,19 +159,26 @@ run_sampler <- function(case, method, M, p) {
     "MCMC" = bas.lm(f, data = d, method = "MCMC", MCMC.iterations = 2 * M,
                     burnin.iterations = max(1, M %/% 4)),
     "MCMC+BAS" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
-                        burnin.iterations = mcmcbas_burnin(M, p), estimator = "BFPS"),
+                        burnin.iterations = max(1, M %/% 4), train.iterations = M,
+                        estimator = "BFPS"),
     "MCMC+BAS-dep" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
-                            burnin.iterations = mcmcbas_burnin(M, p),
+                            burnin.iterations = max(1, M %/% 4), train.iterations = M,
                             estimator = "BFPS", tree.prob = "dependent"),
-    "MCMC+BAS-dep-short" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
-                                  burnin.iterations = max(1, M %/% 2),
-                                  estimator = "BFPS", tree.prob = "dependent"),
+    "MCMC+BAS-dep-2M" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
+                               burnin.iterations = max(1, M %/% 4),
+                               train.iterations = 2 * M,
+                               estimator = "BFPS", tree.prob = "dependent"),
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
-                     burnin.iterations = max(1, M %/% 2)),
+                     burnin.iterations = max(1, M %/% 4),
+                     train.iterations = max(1, M %/% 4)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", importance.sampling = TRUE,
-                        MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 2)),
+                        MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                        train.iterations = max(1, M %/% 4)),
     "ASI" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
-                   burnin.iterations = max(1, M %/% 2))
+                   burnin.iterations = max(1, M %/% 2)),
+    "ASI-init" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
+                        burnin.iterations = max(1, M %/% 2),
+                        asi.control = list(start = "initial"))
   )
 }
 
@@ -149,10 +194,8 @@ estimators_for <- function(f, method, M) {
     "BAS" = list(renorm = list(post = f$postprobs, bma = f$postprobs, pip = f$probne0,
                                missing = 0, logC = log_sum_exp(lw))),
     "MCMC" = , "AMCMC" = list(freq = freq, renorm = renorm),
-    # Rao-Blackwellized PIPs; the model probabilities are the frequencies
-    "ASI" = list(freq = freq, renorm = renorm,
-                 RB = modifyList(freq, list(pip = f$probne0.RB))),
-    "MCMC+BAS" = , "MCMC+BAS-dep" = , "MCMC+BAS-dep-short" = list(
+    "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
+    "MCMC+BAS" = , "MCMC+BAS-dep" = , "MCMC+BAS-dep-2M" = list(
       renorm = renorm,
       BFPS = list(post = f$postprobs, bma = f$postprobs.bma, pip = f$probne0,
                   missing = f$missing.mass, logC = f$logC)),
@@ -188,20 +231,25 @@ run_task <- function(task, cases) {
     saveRDS(res, file)
     return(res)
   }
-  masks <- model_masks(f$which)
-  p_true <- exp(tr$lw[masks + 1] - tr$logC)
-  sampled_true <- sum(p_true)
+  exact <- !is.null(tr$lw)
+  if (exact) {
+    masks <- model_masks(f$which)
+    p_true <- exp(tr$lw[masks + 1] - tr$logC)
+    sampled_true <- sum(p_true)
+  }
   rows <- lapply(names(ests <- estimators_for(f, task$method, M)), function(e) {
     v <- ests[[e]]
     beta <- bma_slopes(f, v$bma / sum(v$bma))
-    l1 <- sum(abs(v$post - p_true))
+    l1 <- if (exact) sum(abs(v$post - p_true)) else NA
     data.frame(base, estimator = e, error = NA,
                n_models = f$n.models,
                pip_rmse = sqrt(mean((v$pip - tr$pip)[-1]^2)),
                pip_max = max(abs(v$pip - tr$pip)[-1]),
-               tv = 0.5 * (l1 + 1 - sampled_true),
+               tv = if (exact) 0.5 * (l1 + 1 - sampled_true) else NA,
                l1_sampled = l1,
-               missing_est = v$missing, missing_true = 1 - sampled_true,
+               missing_est = v$missing,
+               missing_true = if (exact) 1 - sampled_true else NA,
+               logC_est = v$logC,
                logC_err = v$logC - tr$logC,
                fit_rmse = sqrt(mean((drop(X %*% beta) - tr$fitted)^2)) / tr$sdy)
   })
@@ -212,11 +260,11 @@ run_task <- function(task, cases) {
 
 # ---- run -------------------------------------------------------------------
 
-cases <- tier1_cases()
+cases <- if (tier == 2) tier2_cases() else tier1_cases()
 if (!is.na(only_cases)) cases <- cases[strsplit(only_cases, ",")[[1]]]
 if (!is.na(only_methods)) methods <- strsplit(only_methods, ",")[[1]]
 
-# the exact posteriors first (each enumeration is large for p = 20)
+# the exact posteriors (tier 1) or references (tier 2) first
 for (k in names(cases)) {
   t0 <- proc.time()[["elapsed"]]
   invisible(truth_for(cases[[k]]))
@@ -235,7 +283,7 @@ if (any(bad)) message(sum(bad), " runs failed in mclapply")
 results <- do.call(rbind, lapply(results[!bad], function(r) {
   cols <- c("case", "method", "budget", "M", "seed", "cpu", "estimator", "error",
             "n_models", "pip_rmse", "pip_max", "tv", "l1_sampled", "missing_est",
-            "missing_true", "logC_err", "fit_rmse")
+            "missing_true", "logC_est", "logC_err", "fit_rmse")
   for (cc in setdiff(cols, names(r))) r[[cc]] <- NA
   r[, cols]
 }))

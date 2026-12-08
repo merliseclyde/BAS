@@ -296,17 +296,20 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' combined with Horwitz-Thompson estimates of posterior model and inclusion
 #' probabilities.
 #' \item "ASI" the adaptively scaled individual adaptation sampler of Griffin,
-#' Latuszynski and Steel (2021): each of several chains proposes to add or drop
-#' each variable independently, with probabilities from the current estimates
-#' of the marginal inclusion probabilities, scaled by a factor that is adapted
-#' to a target acceptance rate; the chains share the estimates and the scale
-#' (see \code{asi.control}).  The estimates of the inclusion probabilities are
-#' averages of the Rao-Blackwellized conditional probabilities of each
-#' variable given the others in the current model, computed for all variables
-#' at each iteration with rank-one updates; their averages after the burnin
-#' are returned as \code{probne0.RB}.  \code{burnin.iterations} and
-#' \code{MCMC.iterations} are totals over the chains.  \code{force.heredity}
-#' is not implemented and is ignored with a warning.
+#' Latuszynski and Steel (2021), following their Matlab code: each of several
+#' chains, which start from models drawn with the prior inclusion
+#' probability, proposes to add or drop each variable independently, with
+#' probabilities from the current estimates of the marginal inclusion
+#' probabilities, scaled by a factor that is adapted to a target acceptance
+#' rate; the chains share the estimates and the scale (see
+#' \code{asi.control}).  In the burnin the estimates are the averages of the
+#' Rao-Blackwellized conditional probabilities of each variable given the
+#' others in the current models (computed for all variables with rank-one
+#' updates), and after it of the indicators.  The estimates of the inclusion
+#' probabilities are the frequencies after the burnin (or renormalized, with
+#' \code{renormalize = TRUE}).  \code{burnin.iterations} and
+#' \code{MCMC.iterations} are totals over the chains.
+#' \code{force.heredity} is not implemented and is ignored with a warning.
 #' }
 #' @param update number of iterations between potential updates of the sampling
 #' probabilities for method "BAS" or "MCMC+BAS". If NULL do not update, otherwise the
@@ -341,16 +344,23 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' @param burnin.iterations Number of burnin iterations for the MCMC sampler; the
 #' default is p*25 if not set by the user.  The burnin is not counted in the
 #' frequencies of the models; the models visited are kept, and are used with
-#' \code{renormalize = TRUE}.  For "AMCMC" the burnin estimates the
-#' proposal, and for "MCMC+BAS" it is the number of iterations of the MCMC
-#' stage.  With \code{method = "MCMC+BAS"} and \code{estimator = "BFPS"}
-#' (in particular with \code{tree.prob = "dependent"}) we recommend at least
-#' \code{max(2 * n.models, 2 * p^2)}: in benchmarks with p from 10 to 20 the
-#' error of the marginal inclusion probabilities fell by a factor of 3 to 10
-#' from \code{n.models / 2} to \code{2 * n.models}, and little beyond, as
-#' the MCMC stage estimates the inclusion probabilities, and for the dependent
-#' tree the covariance of the indicators, from which the BAS stage samples.
-#' ASI uses the total over its chains.
+#' \code{renormalize = TRUE}.  For "AMCMC" and "MCMC+BAS" the burnin comes
+#' before the \code{train.iterations} and is not used to estimate the
+#' proposal.  For "ASI" it is the burnin of Griffin et al. (2021), in which
+#' the proposal is adapted with the Rao-Blackwellized conditional
+#' probabilities; it is the total over the chains.
+#' @param train.iterations For "MCMC+BAS", the number of iterations of the
+#' MCMC stage after the burnin, which estimate the inclusion probabilities
+#' (and for \code{tree.prob = "dependent"} the covariance of the indicators)
+#' from which the BAS stage samples; the default is \code{n.models}, and 0
+#' (with the independent tree) skips the MCMC stage.  For "AMCMC", the number
+#' of iterations of the local MCMC after the burnin that estimate the
+#' proposal; the default is p*25.  Ignored with the other methods.  With
+#' \code{estimator = "BFPS"} in benchmarks with p from 10 to 20 the error of
+#' the inclusion probabilities fell by a factor of 3 to 10 from
+#' \code{n.models / 2} to \code{2 * n.models} training iterations, with
+#' little gain beyond; for small \code{n.models} the dependent tree needs of
+#' the order of \code{2 * p^2} to estimate the covariance.
 #' @param MCMC.iterations Number of iterations for the MCMC sampler; the
 #' default is p*1000 if not set by the user.  With
 #' \code{MCMC.iterations = 0} the probabilities are from the marginal
@@ -429,11 +439,25 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' a variable whose parent is missing has probability 0, so that \eqn{q} is
 #' a distribution over the models that satisfy the constraints).  Ignored
 #' with the other methods.
-#' @param asi.control a list of settings for \code{method = "ASI"}:
-#' \code{nchains}, the number of chains (default 5); \code{tau}, the target
-#' acceptance rate of the adaptation of the scale (default 0.25); and
-#' \code{nu}, the initial expected number of variables changed by a proposal
-#' (default 1).  Ignored with the other methods.
+#' @param asi.control a list of settings for \code{method = "ASI"}, with the
+#' defaults of the examples of Griffin et al. (2021): \code{nchains}, the
+#' number of chains, which share the adaptation (default 25);
+#' \code{tau}, the target acceptance rate of the adaptation of the scale
+#' (default 0.25); \code{nu}, the initial expected number of variables
+#' changed by a proposal (default 1); \code{adapt}, "always" (default) to
+#' adapt throughout, or "burnin" to adapt in the burnin only, after which the
+#' proposal is fixed; \code{start}, "prior" (default, as Griffin et al.) for
+#' chains that start from models drawn with the prior inclusion probability,
+#' or "initial" for chains that all start at \code{initial_model} (the null
+#' model by default); and \code{RB}, TRUE to also average the
+#' Rao-Blackwellized conditional probabilities after the burnin
+#' (\code{probne0.RB}; an extension, not in Griffin et al., that costs the
+#' marginal likelihoods of the p neighbouring models whenever a chain moves;
+#' default FALSE).  With a prior inclusion probability of 0.5 (the default
+#' beta-binomial(1, 1) or uniform priors) and many chains, a chain that
+#' starts at a large model can be trapped there: the proposal drops most of
+#' its variables at once, and the correction for the reverse move rejects
+#' it; "initial" avoids this.  Ignored with the other methods.
 #' @param FPS deprecated; use \code{estimator} ("none" is
 #' \code{estimator = "renormalized"} and "Bayes_HT" is
 #' \code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).
@@ -517,9 +541,10 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' which include the prediction for the models not sampled; \code{postprobs}
 #' are then the posterior probabilities of the sampled models, which sum to
 #' one less \code{missing.mass}}
-#' \item{probne0.RB}{with \code{method = "ASI"}, the Rao-Blackwellized
-#' estimates of the marginal inclusion probabilities, the averages after the
-#' burnin of the conditional probabilities of each variable given the others}
+#' \item{probne0.RB}{with \code{method = "ASI"} and \code{asi.control =
+#' list(RB = TRUE)}, the Rao-Blackwellized estimates of the marginal inclusion
+#' probabilities, the averages after the burnin of the conditional
+#' probabilities of each variable given the others}
 #' \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 #' proposals that changed the model, and the final scale of the proposal}
 #' \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
@@ -770,6 +795,7 @@ bas.lm <- function(formula,
                    prob.local = 0.0,
                    prob.rw = 0.5,
                    burnin.iterations = NULL,
+                   train.iterations = NULL,
                    MCMC.iterations = NULL,
                    lambda = NULL,
                    delta = 0.025,
@@ -1070,10 +1096,34 @@ bas.lm <- function(formula,
   if (is.null(burnin.iterations)){
     burnin.iterations <- as.integer(p * 25)
     }
+  # the iterations of the MCMC stage of MCMC+BAS, or of the local MCMC of
+  # AMCMC, after the burnin that estimate the importance sampling or
+  # proposal distribution
+  if (method %in% c("MCMC+BAS", "AMCMC", "AMCMC_OLD")) {
+    if (is.null(train.iterations)) {
+      train.iterations <- if (method == "MCMC+BAS") n.models else p * 25
+    }
+    # MCMC+BAS with the independent tree may skip the MCMC stage (BAS)
+    min.train <- if (method == "MCMC+BAS" && tree.prob == "independent") 0 else 1
+    if (!(is.numeric(train.iterations) && length(train.iterations) == 1 &&
+          !is.na(train.iterations) && train.iterations >= min.train)) {
+      stop(if (min.train == 0) "train.iterations must be a non-negative integer" else
+        paste0("train.iterations must be a positive integer with method = \"", method,
+               "\"", if (method == "MCMC+BAS") " and tree.prob = \"dependent\"" else ""))
+    }
+    train.iterations <- as.integer(min(train.iterations, .Machine$integer.max))
+  } else {
+    if (!is.null(train.iterations)) {
+      warning("train.iterations is only used with method = \"MCMC+BAS\" or \"AMCMC\"; it is ignored",
+              call. = FALSE)
+    }
+    train.iterations <- 0L
+  }
   # maximum size of the output for the MCMC samplers: each iteration adds
   # at most one new model to bestmodel, and there are at most 2^p models
   n.models.max <- if (single.model) 1L else
-    as.integer(min(2^p, as.numeric(burnin.iterations) + as.numeric(MCMC.iterations) + 1,
+    as.integer(min(2^p, as.numeric(burnin.iterations) + as.numeric(train.iterations) +
+                     as.numeric(MCMC.iterations) + 1,
                    .Machine$integer.max))
 
 
@@ -1265,7 +1315,7 @@ bas.lm <- function(formula,
       Rbestmodel = as.integer(bestmodel),
       plocal = as.numeric(1.0 - prob.rw),
       as.integer(burnin.iterations),
-      as.integer(MCMC.iterations),
+      as.integer(train.iterations),   # the training iterations of the MCMC stage
       as.numeric(lambda),
       as.numeric(delta),
       Rthin = as.integer(thin),
@@ -1325,7 +1375,8 @@ bas.lm <- function(formula,
       Rtol = tol,
       RIS = as.integer(estimator.code),
       Rexpand = expand,
-      RnModelsMax = as.integer(n.models.max)
+      RnModelsMax = as.integer(n.models.max),
+      as.integer(train.iterations)
     ),
     "ASI" = .Call(
       C_asi_lm,
@@ -1349,7 +1400,10 @@ bas.lm <- function(formula,
       RcacheMB = as.numeric(MCMC.cache),
       Rnchains = as.integer(asi$nchains),
       Rtau = as.numeric(asi$tau),
-      Rnu = as.numeric(asi$nu)
+      Rnu = as.numeric(asi$nu),
+      Radapt = as.integer(asi$adapt == "always"),
+      RRB = as.integer(asi$RB),
+      Rstart = as.integer(asi$start == "initial")
     ),
     "AMCMC_OLD" = .Call(
       C_amcmc,
@@ -1365,7 +1419,7 @@ bas.lm <- function(formula,
       update = as.integer(update),
       Rbestmodel = as.integer(bestmodel),
       plocal = as.numeric(1.0 - prob.rw),
-      as.integer(burnin.iterations),
+      as.integer(burnin.iterations + train.iterations),  # all training
       as.integer(MCMC.iterations),
       as.numeric(lambda),
       as.numeric(delta),
@@ -1528,7 +1582,8 @@ bas.lm <- function(formula,
 # settings of the ASI sampler (method = "ASI")
 .asi.control <- function(control) {
   if (!is.list(control)) stop("asi.control must be a list")
-  defaults <- list(nchains = 5L, tau = 0.25, nu = 1)
+  defaults <- list(nchains = 25L, tau = 0.25, nu = 1, adapt = "always", RB = FALSE,
+                   start = "prior")
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of asi.control: ", paste(unknown, collapse = ", "))
@@ -1542,6 +1597,17 @@ bas.lm <- function(formula,
   }
   if (!(is.numeric(out$nu) && length(out$nu) == 1 && out$nu > 0)) {
     stop("asi.control$nu must be positive")
+  }
+  if (!(is.character(out$adapt) && length(out$adapt) == 1 &&
+        out$adapt %in% c("always", "burnin"))) {
+    stop("asi.control$adapt must be \"always\" or \"burnin\"")
+  }
+  if (!(is.character(out$start) && length(out$start) == 1 &&
+        out$start %in% c("prior", "initial"))) {
+    stop("asi.control$start must be \"prior\" or \"initial\"")
+  }
+  if (!(is.logical(out$RB) && length(out$RB) == 1 && !is.na(out$RB))) {
+    stop("asi.control$RB must be TRUE or FALSE")
   }
   out$nchains <- as.integer(out$nchains)
   out

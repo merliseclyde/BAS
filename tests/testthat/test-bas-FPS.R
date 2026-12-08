@@ -17,7 +17,7 @@ test_that("AMCMC importance sampling estimators agree with the R reference", {
     set.seed(1)
     f <- bas.lm(y ~ ., data = UScrime, method = "AMCMC",
                 importance.sampling = TRUE, estimator = est,
-                modelprior = uniform(), burnin.iterations = 1000,
+                modelprior = uniform(), burnin.iterations = 0, train.iterations = 1000,
                 MCMC.iterations = 1500)
     r <- ref(f, est, 1500)
     expect_equal(f$estimator, est)
@@ -62,7 +62,7 @@ test_that("estimators are close to the enumeration", {
     set.seed(2)
     f <- bas.lm(y ~ ., data = UScrime, method = "AMCMC",
                 importance.sampling = TRUE, estimator = est,
-                modelprior = uniform(), burnin.iterations = 2000,
+                modelprior = uniform(), burnin.iterations = 0, train.iterations = 2000,
                 MCMC.iterations = 4000)
     missing <- -expm1(BAS:::.log.sum.exp(f$logmarg + f$logprior) - logC)
     expect_lt(sqrt(mean((f$probne0 - ex$probne0)^2)), 0.03)
@@ -79,7 +79,7 @@ test_that("Bayes_Basu is exact, and HT close, when every model is sampled", {
     # delta = 0.2: every model has q > 0.2^4, and is drawn in 20000 draws
     f <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", importance.sampling = TRUE,
                 estimator = est, delta = 0.2, modelprior = uniform(),
-                burnin.iterations = 500, MCMC.iterations = 20000)
+                burnin.iterations = 0, train.iterations = 500, MCMC.iterations = 20000)
     expect_equal(f$n.models, 16)
     # Basu is exact (sum_S q = 1); HT only as pi_i -> 1 for every model
     tol <- if (est == "Bayes_Basu") 1e-10 else 1e-3
@@ -96,7 +96,7 @@ test_that("MCMC+BAS with BFPS", {
   # PIPs are exact (the FPS test that was skipped)
   set.seed(42)
   f <- bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", estimator = "BFPS",
-              burnin.iterations = 100, n.models = 16, modelprior = uniform())
+              burnin.iterations = 0, train.iterations = 100, n.models = 16, modelprior = uniform())
   expect_equal(f$estimator, "BFPS")
   expect_equal(f$missing.mass, 0, tolerance = 1e-12)
   k <- match(key(exact), key(f))
@@ -108,7 +108,7 @@ test_that("MCMC+BAS with BFPS", {
   UScrime[, -2] <- log(UScrime[, -2])
   set.seed(4)
   b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
-              burnin.iterations = 300, n.models = 500, modelprior = uniform())
+              burnin.iterations = 0, train.iterations = 300, n.models = 500, modelprior = uniform())
   r <- ref(b, "Bayes_Basu", 1, b$n.Unique)
   expect_equal(b$postprobs, r$postprobs, tolerance = 1e-10)
   expect_equal(b$probne0, r$probne0, tolerance = 1e-10)
@@ -117,7 +117,7 @@ test_that("MCMC+BAS with BFPS", {
   # the default
   set.seed(4)
   d <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS",
-              burnin.iterations = 300, n.models = 500, modelprior = uniform())
+              burnin.iterations = 0, train.iterations = 300, n.models = 500, modelprior = uniform())
   expect_equal(d$estimator, "renormalized")
   expect_null(d$missing.mass)
   expect_equal(sum(d$postprobs), 1)
@@ -128,7 +128,7 @@ test_that("FPS is deprecated, and estimator is checked", {
   set.seed(5)
   expect_warning(
     f <- bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", FPS = "Bayes_HT",
-                burnin.iterations = 100, n.models = 16),
+                burnin.iterations = 0, train.iterations = 100, n.models = 16),
     "deprecated")
   expect_equal(f$estimator, "BFPS")
   expect_warning(bas.lm(Y ~ ., data = Hald, estimator = "HT"), "ignored")
@@ -161,7 +161,7 @@ test_that("MCMC+BAS with the dependent tree (tree.prob = \"dependent\")", {
   for (est in c("renormalized", "BFPS")) {
     set.seed(7)
     f <- bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", tree.prob = "dependent",
-                estimator = est, burnin.iterations = 100, n.models = 16,
+                estimator = est, burnin.iterations = 0, train.iterations = 100, n.models = 16,
                 modelprior = uniform())
     expect_equal(f$tree.prob, "dependent")
     expect_false(any(duplicated(key(f))))
@@ -173,7 +173,7 @@ test_that("MCMC+BAS with the dependent tree (tree.prob = \"dependent\")", {
   UScrime[, -2] <- log(UScrime[, -2])
   set.seed(8)
   b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
-              tree.prob = "dependent", burnin.iterations = 1000, n.models = 500,
+              tree.prob = "dependent", burnin.iterations = 0, train.iterations = 1000, n.models = 500,
               modelprior = uniform())
   expect_false(any(duplicated(key(b))))
   r <- ref(b, "Bayes_Basu", 1, b$n.Unique)
@@ -195,7 +195,7 @@ test_that("the dependent tree improves BFPS", {
   rmse <- function(tp, est) {
     set.seed(9)
     f <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = est,
-                tree.prob = tp, burnin.iterations = 2000, n.models = 1000,
+                tree.prob = tp, burnin.iterations = 0, train.iterations = 2000, n.models = 1000,
                 modelprior = uniform())
     sqrt(mean((f$probne0 - ex$probne0)^2))
   }
@@ -214,7 +214,7 @@ test_that("the dependent tree with force.heredity", {
     set.seed(10)
     f <- bas.lm(Y ~ .^2, data = Hald, method = "MCMC+BAS", force.heredity = TRUE,
                 tree.prob = "dependent", estimator = "BFPS",
-                burnin.iterations = 200, n.models = nm, modelprior = uniform())
+                burnin.iterations = 0, train.iterations = 200, n.models = nm, modelprior = uniform())
     expect_true(all(key(f) %in% key(exact)))
     expect_false(any(duplicated(key(f))))
     # q is a distribution over the models that satisfy the constraints
@@ -232,7 +232,7 @@ test_that("BFPS does not use the models of the MCMC stage in the ratio", {
   UScrime[, -2] <- log(UScrime[, -2])
   set.seed(11)
   b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
-              tree.prob = "dependent", burnin.iterations = 1000, n.models = 500,
+              tree.prob = "dependent", burnin.iterations = 0, train.iterations = 1000, n.models = 500,
               modelprior = uniform())
   expect_gt(b$n.Unique, 0)
   expect_lt(b$n.Unique, b$n.models)

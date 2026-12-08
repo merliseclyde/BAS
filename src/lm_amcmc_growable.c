@@ -11,8 +11,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior, SEXP Rupdate,
               SEXP Rbestmodel, SEXP plocal, SEXP BURNIN_Iterations,
               SEXP MCMC_Iterations, SEXP LAMBDA, SEXP DELTA,
-              SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RIS, SEXP Rexpand, SEXP RnModelsMax)
+              SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RIS, SEXP Rexpand, SEXP RnModelsMax,
+              SEXP TRAIN_Iterations)
 {
+  /* the local MCMC: a burnin, whose models are kept but not counted, then
+     the training iterations, which estimate the proposal; then the
+     MCMC_Iterations of AMCMC */
+  int burn = INTEGER(BURNIN_Iterations)[0], ntrain = INTEGER(TRAIN_Iterations)[0];
+  int Bt = burn + ntrain;
 
   int nModels0 = INTEGER(RnModels)[0];  // initial guess on number of models to return
   int nModels = initial_nModels(nModels0);
@@ -258,7 +264,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	
 //	Rprintf("using MCMC sampling - initialize\n");
 	
-	while (m < INTEGER(BURNIN_Iterations)[0]) {
+	while (m < Bt) {
 
 	  memcpy(model, modelold, sizeof(int)*p);
 		pmodel =  n_sure;
@@ -313,7 +319,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		//    Rprintf("MH new %lf old %lf\n", postnew, postold);
 		if (unif_rand() < MH) {
 		  if (newmodel == 1) {
-		    if ((m % thin) == 0 )  {
+		    if (m < burn || ((m - burn) % thin) == 0 )  {
 
 		    new_loc = nUnique;
 		    insert_model_tree(tree, vars, n, model, nUnique);
@@ -345,7 +351,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		  if (newmodel == 1 && R_FINITE(logprior_m)) UNPROTECT(3);
 		}
 
-		if ( (m % thin) == 0) {
+		if ( m >= burn && ((m - burn) % thin) == 0) {
 
 		  if (old_loc < 0) {
 		    /* the chain is at a model accepted on an iteration that was thinned
@@ -381,10 +387,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		  F77_NAME(dsyr)("U", &n,  &one, &real_model[0], &inc,  &SSgam[0], &n FCONE);
 		  nsamples++;
 		}
-		if (nUnique >= nModels && m < INTEGER(BURNIN_Iterations)[0] + 1){
+		if (nUnique >= nModels && m < Bt + 1){
 		  // expand nModels and grow result vectors
 		  nModels = grow_nModels(nModels, expand, nModelsMax, nUnique,
-		                        INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0] - m - 1);
+		                        INTEGER(MCMC_Iterations)[0] + Bt - m - 1);
 		  
 		  // Rprintf("Grow vectors:  Number of unique models %d; nModels is now %d\n", nUnique, nModels); // Need to use growable vector here
 		  
@@ -442,8 +448,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	print=0;
 	update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples, print);
 
-	/* the burnin (the local MCMC that estimates the proposal) is not
-	   counted in the frequencies of the models or of the variables */
+	/* the local MCMC (burnin and training) is not counted in the frequencies of the models or of the variables */
 	for (i = 0; i < n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
 	for (i = 0; i < nUnique; i++) INTEGER(Rcounts)[i] = 0;
 	nsamples = 0;
@@ -473,7 +478,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   memset(Pq, 0, p * sizeof(double));
   if (IS) thin = 1; // no need to thin
   
-  while (m < (INTEGER(BURNIN_Iterations)[0] + INTEGER(MCMC_Iterations)[0])) {
+  while (m < (Bt + INTEGER(MCMC_Iterations)[0])) {
     
     memcpy(model, modelold, sizeof(int)*p);
     pmodel =  n_sure;
@@ -589,10 +594,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       nsamples++;
     }
     
-    if (nUnique >= nModels && m < (INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0] + 1)){
+    if (nUnique >= nModels && m < (INTEGER(MCMC_Iterations)[0] + Bt + 1)){
       // expand nModels and grow result vectors
       nModels = grow_nModels(nModels, expand, nModelsMax, nUnique,
-                             INTEGER(MCMC_Iterations)[0] + INTEGER(BURNIN_Iterations)[0] - m - 1);
+                             INTEGER(MCMC_Iterations)[0] + Bt - m - 1);
       
       // Rprintf("Grow vectors:  Number of unique models %d; nModels is now %d\n", nUnique, nModels); // Need to use growable vector here
       

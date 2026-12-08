@@ -382,7 +382,7 @@ test_that("MCMC+BAS equiv to BAS w/ MCMC.it = 0 and burnin.it = 0", {
   set.seed(42)
   hald.mcmcbas    = bas.lm(Y ~ .,
                            prior = "BIC", method = "MCMC+BAS", burnin.iterations = 0,
-                           MCMC.iterations = 0, n.models=2^4,
+                           train.iterations = 0, MCMC.iterations = 0, n.models=2^4,
                            initial_model=best, update=8,
                            modelprior = uniform(), data = Hald)
   
