@@ -119,7 +119,7 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
                            SEXP Rlogmarg, SEXP Rlogprior, double *logq,
                            int *counts, int k, int p, double T, double *Pq,
                            double *modelprobs, double *bmaw, double *probne0,
-                           double *logC, double *missing);
+                           double *logC, double *missing, int kfixed);
 void set_bits(char *bits, int subset, int *pattern, int *position, int n);
 int compare(struct Var *i, struct Var *j);
 	/* For sim. */

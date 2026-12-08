@@ -1,0 +1,80 @@
+---
+title: "BAS benchmarks: samplers and estimators against the exact posterior"
+format: html
+params:
+  out: "bench1"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, fig.width = 12, fig.height = 9)
+out <- params$out
+s <- read.csv(file.path(out, "summary.csv"))
+r <- read.csv(file.path(out, "results.csv"))
+```
+
+Tier 1: `r length(unique(s$case))` cases with p <= 20, `r length(unique(r$method))`
+samplers, `r length(unique(r$seed))` replicates, budgets of 1/128, 1/32 and 1/8
+of the models.  See `tools/benchmarks/README.md` for the metrics.
+
+## Errors relative to the best variant (budget 1/32)
+
+```{r rel}
+rel <- function(metric, b = 2) {
+  d <- s[s$budget == b, ]
+  m <- tapply(abs(d[[metric]]), list(d$variant, d$case), mean)
+  r <- sweep(m, 2, apply(m, 2, min), "/")
+  r <- cbind(round(r, 1), median = round(apply(r, 1, median), 1))
+  r[order(r[, "median"]), ]
+}
+knitr::kable(rel("pip_rmse"), caption = "PIP RMSE / best")
+knitr::kable(rel("tv"), caption = "Total variation of model probabilities / best")
+knitr::kable(rel("fit_rmse"), caption = "BMA fitted values RMSE / best")
+```
+
+## CPU time (budget 1/32)
+
+```{r cpu}
+d <- s[s$budget == 2, ]
+cpu <- tapply(d$cpu, list(d$method, d$case), mean)
+knitr::kable(signif(cpu, 2), caption = "Mean elapsed seconds of bas.lm()")
+```
+
+## Estimated missing mass and log C (budget 1/32)
+
+```{r missing}
+d <- s[s$budget == 2 & !is.na(s$logC_err) & s$estimator != "renorm", ]
+knitr::kable(round(tapply(d$missing_bias, list(d$variant, d$case), mean), 3),
+             caption = "Missing-mass bias (estimate - truth)")
+knitr::kable(round(tapply(d$logC_err, list(d$variant, d$case), mean), 2),
+             caption = "Error in log C")
+```
+
+## Error against distinct models and CPU time
+
+![](`r file.path(out, "pip_rmse_vs_models.png")`)
+
+![](`r file.path(out, "pip_rmse_vs_cpu.png")`)
+
+![](`r file.path(out, "tv_vs_models.png")`)
+
+![](`r file.path(out, "fit_rmse_vs_cpu.png")`)
+
+## Breakdowns
+
+```{r breakdowns}
+bd <- read.csv(file.path(out, "breakdowns.csv"))
+knitr::kable(bd, digits = 3)
+```
+
+## Length of the MCMC stage of MCMC+BAS
+
+```{r length, eval = file.exists(file.path(out, "mcmcbas-length.csv"))}
+ml <- read.csv(file.path(out, "mcmcbas-length.csv"))
+ml$setting <- paste(ml$tree, ml$upd)
+for (b in unique(ml$budget)) {
+  x <- ml[ml$budget == b, ]
+  print(knitr::kable(round(tapply(x$pip_rmse, list(x$setting, x$frac), median), 4),
+                     caption = paste("Median over cases of the PIP RMSE, budget", b,
+                                     "(columns: burnin.iterations / n.models)")))
+}
+```

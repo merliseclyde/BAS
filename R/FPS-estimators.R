@@ -25,14 +25,22 @@ compute_sample_probs_Bayes_HT = function(object) {
 # the proposal.  Returns the model probabilities (postprobs), the BMA
 # weights (postprobs.bma, for the Bayes estimators), the marginal
 # inclusion probabilities (probne0), log C and the missing mass.
+# kfixed: the first kfixed models are a certainty stratum (the models
+# visited in the MCMC stage of MCMC+BAS), which were not drawn from q: they
+# are in the sums over the sample but not in the means of m / q of
+# Bayes_Basu.
 .fps.estimates <- function(estimator, logmarg, logprior, logq, freq,
-                           which, p, n.draws, Pq) {
+                           which, p, n.draws, Pq, kfixed = 0) {
   G <- which.matrix(which, p)
   lw <- logmarg + logprior
   S <- is.finite(logq) & is.finite(lw)
   n <- sum(S)
   lw.S <- lw[S]
   lq <- logq[S]
+  # the models drawn from q (all, if none are)
+  D <- (seq_along(lw) > kfixed)[S]
+  if (!any(D)) D[] <- TRUE
+  nb <- sum(D)
   logSm <- .log.sum.exp(lw.S)
   log.pi <- ifelse(lq + log(n.draws) < -32, lq + log(n.draws),
                    log(-expm1(n.draws * log1p(-exp(lq)))))
@@ -47,11 +55,11 @@ compute_sample_probs_Bayes_HT = function(object) {
     logC <- logW - log(n.draws)
     w <- exp(lwt - logW)
   } else {
-    logB <- .log.sum.exp(lw.S - lq) - log(n)
+    logB <- .log.sum.exp((lw.S - lq)[D]) - log(nb)
     rem <- max(0, 1 - sum(exp(lq)))
     logC <- if (rem > 0) .log.sum.exp(c(logSm, logB + log(rem))) else logSm
     w <- exp(lw.S - logC) +
-      if (rem > 0) exp(lw.S - lq - log(n) + log(rem) - logC) else 0
+      if (rem > 0) D * exp(lw.S - lq - log(nb) + log(rem) - logC) else 0
   }
   if (estimator %in% c("HT", "HH")) {
     postprobs[S] <- w
@@ -65,11 +73,11 @@ compute_sample_probs_Bayes_HT = function(object) {
       # stratified by gamma_j
       GS <- G[S, , drop = FALSE] == 1
       q <- exp(lq)
-      logB.all <- .log.sum.exp(lw.S - lq) - log(n)
+      logB.all <- logB
       probne0 <- vapply(seq_len(p), function(j) {
         g <- GS[, j]
-        b1 <- if (any(g)) .log.sum.exp((lw.S - lq)[g]) - log(sum(g)) else logB.all
-        b0 <- if (any(!g)) .log.sum.exp((lw.S - lq)[!g]) - log(sum(!g)) else logB.all
+        b1 <- if (any(g & D)) .log.sum.exp((lw.S - lq)[g & D]) - log(sum(g & D)) else logB.all
+        b0 <- if (any(!g & D)) .log.sum.exp((lw.S - lq)[!g & D]) - log(sum(!g & D)) else logB.all
         rem <- max(0, 1 - sum(q))
         R1 <- min(max(0, Pq[j] - sum(q[g])), rem)
         R0 <- rem - R1

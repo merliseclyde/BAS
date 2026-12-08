@@ -34,6 +34,7 @@ bas.lm(
   importance.sampling = FALSE,
   estimator = NULL,
   tree.prob = c("independent", "dependent"),
+  asi.control = list(),
   FPS = NULL,
   force.heredity = FALSE,
   pivot = TRUE,
@@ -204,6 +205,18 @@ estimated from the past draws. If
 algorithm, with if `importance.sampling = TRUE`  uses importance sampling 
 combined with Horwitz-Thompson estimates of posterior model and inclusion
 probabilities.
+\item "ASI" the adaptively scaled individual adaptation sampler of Griffin,
+Latuszynski and Steel (2021): each of several chains proposes to add or drop
+each variable independently, with probabilities from the current estimates
+of the marginal inclusion probabilities, scaled by a factor that is adapted
+to a target acceptance rate; the chains share the estimates and the scale
+(see \code{asi.control}).  The estimates of the inclusion probabilities are
+averages of the Rao-Blackwellized conditional probabilities of each
+variable given the others in the current model, computed for all variables
+at each iteration with rank-one updates; their averages after the burnin
+are returned as \code{probne0.RB}.  \code{burnin.iterations} and
+\code{MCMC.iterations} are totals over the chains.  \code{force.heredity}
+is not implemented and is ignored with a warning.
 }}
 
 \item{update}{number of iterations between potential updates of the sampling
@@ -246,7 +259,14 @@ default is p*25 if not set by the user.  The burnin is not counted in the
 frequencies of the models; the models visited are kept, and are used with
 \code{renormalize = TRUE}.  For "AMCMC" the burnin estimates the
 proposal, and for "MCMC+BAS" it is the number of iterations of the MCMC
-stage.}
+stage.  With \code{method = "MCMC+BAS"} and \code{estimator = "BFPS"}
+(in particular with \code{tree.prob = "dependent"}) we recommend at least
+\code{max(2 * n.models, 2 * p^2)}: in benchmarks with p from 10 to 20 the
+error of the marginal inclusion probabilities fell by a factor of 3 to 10
+from \code{n.models / 2} to \code{2 * n.models}, and little beyond, as
+the MCMC stage estimates the inclusion probabilities, and for the dependent
+tree the covariance of the indicators, from which the BAS stage samples.
+ASI uses the total over its chains.}
 
 \item{MCMC.iterations}{Number of iterations for the MCMC sampler; the
 default is p*1000 if not set by the user.  With
@@ -307,7 +327,12 @@ the model stratified by \eqn{\gamma_j}, and BMA weights
 }
 With \code{method = "MCMC+BAS"}: "renormalized" (default), the sampled
 models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
-independent Bernoulli sampling probabilities at the end of the BAS stage.
+independent Bernoulli sampling probabilities at the end of the BAS stage
+(or of the dependent tree, see \code{tree.prob}).  The models visited in
+the MCMC stage are a certainty stratum: they are not draws from \eqn{q}
+(MCMC visits them for their large marginal likelihoods), so that their
+marginal likelihoods enter the sum over the sample but not the mean of
+\eqn{m / q} that estimates the probability of the models not sampled.
 Ignored with the other methods.}
 
 \item{tree.prob}{the sampling probabilities of the tree of models in the
@@ -317,13 +342,23 @@ probabilities estimated in the MCMC stage; or "dependent", the
 conditional probability of each variable given those before it in the
 tree, from the regressions of each indicator on the indicators before it
 estimated from the MCMC stage (the proposal of "AMCMC", with
-\code{lambda} and \code{delta}).  With "dependent" the tree is not updated
-in the BAS stage, and the sampling probabilities \eqn{q} for
-\code{estimator = "BFPS"} are those of the dependent proposal, with its
+\code{lambda} and \code{delta}).  With "dependent", every \code{update}
+models of the BAS stage the means and covariance of the indicators are
+re-estimated, pooling with equal weight those of the MCMC stage and those
+under the renormalized posterior probabilities of the models sampled (the
+default \code{update} is every n.models / 10 models; use \code{update =
+n.models + 1} for no updates).  The sampling probabilities \eqn{q} for
+\code{estimator = "BFPS"} are those of the final dependent proposal, with its
 marginals estimated by simulating from it (with \code{force.heredity},
 a variable whose parent is missing has probability 0, so that \eqn{q} is
 a distribution over the models that satisfy the constraints).  Ignored
 with the other methods.}
+
+\item{asi.control}{a list of settings for \code{method = "ASI"}:
+\code{nchains}, the number of chains (default 5); \code{tau}, the target
+acceptance rate of the adaptation of the scale (default 0.25); and
+\code{nu}, the initial expected number of variables changed by a proposal
+(default 1).  Ignored with the other methods.}
 
 \item{FPS}{deprecated; use \code{estimator} ("none" is
 \code{estimator = "renormalized"} and "Bayes_HT" is
@@ -418,6 +453,13 @@ estimators, the weights of the models for BMA (\code{coef}, \code{predict}),
 which include the prediction for the models not sampled; \code{postprobs}
 are then the posterior probabilities of the sampled models, which sum to
 one less \code{missing.mass}}
+\item{probne0.RB}{with \code{method = "ASI"}, the Rao-Blackwellized
+estimates of the marginal inclusion probabilities, the averages after the
+burnin of the conditional probabilities of each variable given the others}
+\item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
+proposals that changed the model, and the final scale of the proposal}
+\item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
+the MCMC stage (the first \code{n.Unique} models)}
 \item{tree.prob}{with \code{method = "MCMC+BAS"}, the sampling probabilities
 of the tree (see the argument)}
 \item{logC}{the log of the estimate of the normalizing constant, the sum
@@ -675,6 +717,11 @@ Computational Graphics and Statistics.  20:80-101 \cr
 
 Clyde, M. and Ghosh. J. (2012) Finite population estimators in stochastic search variable selection.
 Biometrika, 99 (4), 981-988. \doi{10.1093/biomet/ass040}
+
+Griffin, J. E., Latuszynski, K. G. and Steel, M. F. J. (2021) In search of
+lost mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
+variable selection with very large p.  Biometrika, 108 (1), 53-69.
+\doi{10.1093/biomet/asaa055}
 
 Clyde, M. and George, E. I. (2004) Model Uncertainty. Statist. Sci., 19,
 81-94. \cr \doi{10.1214/088342304000000035}

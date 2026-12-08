@@ -593,7 +593,7 @@ SEXP amcmc(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     compute_FPS_estimates(estimator, modelspace, modeldim, Rlogmarg, priorprobs,
                           REAL(sampleprobs), INTEGER(Rcounts), mcurrent, p, T,
                           REAL(RPq), REAL(modelprobs), bmaw, probs,
-                          REAL(RlogC), REAL(Rmissing));
+                          REAL(RlogC), REAL(Rmissing), 0);
   } else {
     compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
     compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);

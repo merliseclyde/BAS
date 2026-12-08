@@ -276,9 +276,14 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
                            SEXP Rlogmarg, SEXP Rlogprior, double *logq,
                            int *counts, int k, int p, double T, double *Pq,
                            double *modelprobs, double *bmaw, double *probne0,
-                           double *logC, double *missing)
+                           double *logC, double *missing, int kfixed)
 {
-  int i, j, n = 0, *model;
+  /* the first kfixed models are a certainty stratum (the models visited by
+     the MCMC stage of MCMC+BAS), which were not drawn from q: their m enter
+     the sums over the sample, but not the means of m / q of Bayes_Basu, as
+     MCMC selects them for large m (informative selection), which would
+     inflate the estimate of the unsampled mass */
+  int i, j, n = 0, nb = 0, *model;
   double *logmarg = REAL(Rlogmarg), *logprior = REAL(Rlogprior);
   double lw, lwt, logW = R_NegInf, logSm = R_NegInf, Sq = 0.0,
     logBsum = R_NegInf, logB, rem;
@@ -291,7 +296,10 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     n++;
     logSm = log_add(logSm, lw);
     Sq += exp(logq[i]);
-    logBsum = log_add(logBsum, lw - logq[i]);
+    if (i >= kfixed) {
+      logBsum = log_add(logBsum, lw - logq[i]);
+      nb++;
+    }
     switch (estimator) {
     case 2:   /* HH */
       lwt = log((double) counts[i]) + lw - logq[i];
@@ -315,7 +323,17 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     *missing = 1.0;
     return;
   }
-  logB = logBsum - log((double) n);
+  if (nb == 0) {
+    /* no models drawn from q: the mean of m / q of all of them */
+    kfixed = 0;
+    for (i = 0; i < k; i++) {
+      lw = logmarg[i] + logprior[i];
+      if (!R_FINITE(logq[i]) || !R_FINITE(lw)) continue;
+      logBsum = log_add(logBsum, lw - logq[i]);
+      nb++;
+    }
+  }
+  logB = logBsum - log((double) nb);
   rem = 1.0 - Sq;
   if (rem < 0.0) rem = 0.0;
 
@@ -341,7 +359,8 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     default:
       modelprobs[i] = in_S ? exp(lw - *logC) : 0.0;
       bmaw[i] = in_S ? modelprobs[i] +
-        ((rem > 0.0) ? exp(lw - logq[i] - log((double) n) + log(rem) - *logC) : 0.0)
+        ((rem > 0.0 && i >= kfixed) ?
+         exp(lw - logq[i] - log((double) nb) + log(rem) - *logC) : 0.0)
         : 0.0;
     }
   }
@@ -368,11 +387,11 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
   double *lS1 = (double *) R_alloc(p, sizeof(double)),
     *lB1 = (double *) R_alloc(p, sizeof(double)),
     *Q1 = (double *) R_alloc(p, sizeof(double));
-  int *n1 = (int *) R_alloc(p, sizeof(int));
+  int *n1 = (int *) R_alloc(p, sizeof(int)), *nb1 = (int *) R_alloc(p, sizeof(int));
   double lS0, lB0, Q0, R1, R0, lnum, lden;
-  int n0;
+  int n0, nb0;
   for (j = 0; j < p; j++) {
-    lS1[j] = R_NegInf; lB1[j] = R_NegInf; Q1[j] = 0.0; n1[j] = 0;
+    lS1[j] = R_NegInf; lB1[j] = R_NegInf; Q1[j] = 0.0; n1[j] = 0; nb1[j] = 0;
   }
   for (i = 0; i < k; i++) {
     lw = logmarg[i] + logprior[i];
@@ -381,7 +400,10 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     for (j = 0; j < INTEGER(modeldim)[i]; j++) {
       int jj = model[j];
       lS1[jj] = log_add(lS1[jj], lw);
-      lB1[jj] = log_add(lB1[jj], lw - logq[i]);
+      if (i >= kfixed) {
+        lB1[jj] = log_add(lB1[jj], lw - logq[i]);
+        nb1[jj]++;
+      }
       Q1[jj] += exp(logq[i]);
       n1[jj]++;
     }
@@ -389,7 +411,7 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
   for (j = 0; j < p; j++) {
     /* the models without variable j: totals minus those with it, from a
        second pass to avoid cancellation on the log scale */
-    lS0 = R_NegInf; lB0 = R_NegInf; Q0 = 0.0; n0 = 0;
+    lS0 = R_NegInf; lB0 = R_NegInf; Q0 = 0.0; n0 = 0; nb0 = 0;
     if (n1[j] < n) {
       for (i = 0; i < k; i++) {
         lw = logmarg[i] + logprior[i];
@@ -399,13 +421,16 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
         for (int l = 0; l < INTEGER(modeldim)[i]; l++) if (model[l] == j) { has = 1; break; }
         if (has) continue;
         lS0 = log_add(lS0, lw);
-        lB0 = log_add(lB0, lw - logq[i]);
+        if (i >= kfixed) {
+          lB0 = log_add(lB0, lw - logq[i]);
+          nb0++;
+        }
         Q0 += exp(logq[i]);
         n0++;
       }
     }
-    double b1 = (n1[j] > 0) ? lB1[j] - log((double) n1[j]) : logB;
-    double b0 = (n0 > 0) ? lB0 - log((double) n0) : logB;
+    double b1 = (nb1[j] > 0) ? lB1[j] - log((double) nb1[j]) : logB;
+    double b0 = (nb0 > 0) ? lB0 - log((double) nb0) : logB;
     /* the unsampled mass of q, rem = 1 - sum_S q, split by gamma_j; with
        Pq estimated, R1 is kept in [0, rem] so that R1 + R0 = rem (and both
        are 0 when every model is sampled) */

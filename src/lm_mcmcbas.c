@@ -131,11 +131,12 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   int dependent = INTEGER(Rtreeprob)[0];
   double lambda = REAL(LAMBDA)[0], delta = REAL(DELTA)[0], one = 1.0;
   int inc = 1;
-  double *SSgam = NULL, *Cov = NULL, *priorCov = NULL, *marg_probs = NULL,
+  double *SSgam = NULL, *SSpool = NULL, *Cov = NULL, *priorCov = NULL, *marg_probs = NULL,
     *real_model = NULL;
   if (dependent) {
     if (lambda == 0.0) lambda = (double) n + 2.0;
     SSgam = (double *) R_alloc(n * n + 1, sizeof(double));
+    SSpool = (double *) R_alloc(n * n + 1, sizeof(double));
     Cov = (double *) R_alloc(n * n + 1, sizeof(double));
     priorCov = (double *) R_alloc(n * n + 1, sizeof(double));
     marg_probs = (double *) R_alloc(n + 1, sizeof(double));
@@ -455,7 +456,39 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       Rbestmarg = REAL(Rlogmarg)[m];
     }
 
-    /* the dependent tree is not updated in the BAS stage (for now) */
+    /* the dependent tree: every 'update' models, the means and covariance
+       of the indicators are those of the MCMC stage pooled, with equal
+       weight, with those under the renormalized posterior probabilities of
+       the models sampled so far, and the tree is recomputed (removing the
+       probability of all of the models sampled) */
+    if (dependent && m > 1 && update < nModels) {
+      rem = modf((double) m/(double) update, &mod);
+      if (rem == 0.0) {
+        mcurrent = m;
+        compute_modelprobs(modelprobs, Rlogmarg, priorprobs, mcurrent + 1);
+        double nw = (nsamples > 0) ? (double) nsamples : (double) (mcurrent + 1);
+        double ntot = (double) nsamples + nw, wi;
+        memcpy(SSpool, SSgam, n * n * sizeof(double));
+        for (i = 0; i < n; i++)
+          marg_probs[i] = (double) nsamples * REAL(MCMCprobs)[vars[i].index];
+        for (int k = 0; k <= mcurrent; k++) {
+          wi = nw * REAL(modelprobs)[k];
+          if (wi <= 0.0) continue;
+          SEXP model_k = VECTOR_ELT(modelspace, k);
+          memset(modelwork, 0, p * sizeof(int));
+          for (i = 0; i < INTEGER(modeldim)[k]; i++) modelwork[INTEGER(model_k)[i]] = 1;
+          for (i = 0; i < n; i++) {
+            real_model[i] = (double) modelwork[vars[i].index];
+            marg_probs[i] += wi * real_model[i];
+          }
+          F77_NAME(dsyr)("U", &n, &wi, &real_model[0], &inc, &SSpool[0], &n FCONE);
+        }
+        for (i = 0; i < n; i++) marg_probs[i] /= ntot;
+        update_Cov(Cov, priorCov, SSpool, marg_probs, lambda, n, (int) ntot, 0);
+        update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent,
+                        modelwork, real_model, marg_probs, Cov, delta, Rparents);
+      }
+    }
     if (m > 1 && !dependent) {
       rem = modf((double) m/(double) update, &mod);
       if (rem  == 0.0) {
@@ -527,7 +560,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     compute_FPS_estimates(4, modelspace, modeldim, Rlogmarg, priorprobs,
                           REAL(sampleprobs), INTEGER(counts), kfilled, p, 1.0,
                           REAL(RPq), REAL(modelprobs), REAL(Rbma), probs,
-                          REAL(RlogC), REAL(Rmissing));
+                          REAL(RlogC), REAL(Rmissing), nUnique);
   } else {
     compute_modelprobs(modelprobs, Rlogmarg, priorprobs, kfilled);
     compute_margprobs(modelspace, modeldim, modelprobs, probs, kfilled, p);

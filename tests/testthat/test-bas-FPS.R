@@ -2,9 +2,11 @@
 # (estimator in bas.lm()): checked against the R reference implementation
 # (R/FPS-estimators.R) and against enumeration.
 
-ref <- function(f, est, n.draws) {
+# kfixed: with MCMC+BAS, the models from the MCMC stage (n.Unique), which
+# are not draws from q
+ref <- function(f, est, n.draws, kfixed = 0) {
   BAS:::.fps.estimates(est, f$logmarg, f$logprior, log(f$sampleprobs),
-                       f$freq, f$which, f$n.vars, n.draws, f$Pq)
+                       f$freq, f$which, f$n.vars, n.draws, f$Pq, kfixed)
 }
 
 test_that("AMCMC importance sampling estimators agree with the R reference", {
@@ -107,7 +109,7 @@ test_that("MCMC+BAS with BFPS", {
   set.seed(4)
   b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
               burnin.iterations = 300, n.models = 500, modelprior = uniform())
-  r <- ref(b, "Bayes_Basu", 1)
+  r <- ref(b, "Bayes_Basu", 1, b$n.Unique)
   expect_equal(b$postprobs, r$postprobs, tolerance = 1e-10)
   expect_equal(b$probne0, r$probne0, tolerance = 1e-10)
   expect_equal(b$postprobs.bma, r$postprobs.bma, tolerance = 1e-10)
@@ -174,7 +176,7 @@ test_that("MCMC+BAS with the dependent tree (tree.prob = \"dependent\")", {
               tree.prob = "dependent", burnin.iterations = 1000, n.models = 500,
               modelprior = uniform())
   expect_false(any(duplicated(key(b))))
-  r <- ref(b, "Bayes_Basu", 1)
+  r <- ref(b, "Bayes_Basu", 1, b$n.Unique)
   expect_equal(b$probne0, r$probne0, tolerance = 1e-10)
   expect_equal(b$postprobs, r$postprobs, tolerance = 1e-10)
   expect_equal(b$missing.mass, r$missing.mass, tolerance = 1e-10)
@@ -220,4 +222,25 @@ test_that("the dependent tree with force.heredity", {
   }
   expect_equal(f$probne0, exact$probne0, tolerance = 1e-6)
   expect_equal(f$missing.mass, 0, tolerance = 1e-6)
+})
+
+test_that("BFPS does not use the models of the MCMC stage in the ratio", {
+  # the models visited in the MCMC stage are selected for their large
+  # marginal likelihoods, not drawn from q; with them in the mean of m / q,
+  # BFPS overestimated the unsampled mass (log C +2 on tecator)
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  set.seed(11)
+  b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
+              tree.prob = "dependent", burnin.iterations = 1000, n.models = 500,
+              modelprior = uniform())
+  expect_gt(b$n.Unique, 0)
+  expect_lt(b$n.Unique, b$n.models)
+  r0 <- ref(b, "Bayes_Basu", 1, 0)
+  r <- ref(b, "Bayes_Basu", 1, b$n.Unique)
+  expect_equal(b$logC, r$logC, tolerance = 1e-10)
+  expect_false(isTRUE(all.equal(b$logC, r0$logC)))
+  # all of the models in the certainty stratum: the mean of all of them
+  rall <- ref(b, "Bayes_Basu", 1, b$n.models)
+  expect_equal(rall$logC, r0$logC)
 })

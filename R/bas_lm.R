@@ -295,6 +295,18 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' algorithm, with if `importance.sampling = TRUE`  uses importance sampling 
 #' combined with Horwitz-Thompson estimates of posterior model and inclusion
 #' probabilities.
+#' \item "ASI" the adaptively scaled individual adaptation sampler of Griffin,
+#' Latuszynski and Steel (2021): each of several chains proposes to add or drop
+#' each variable independently, with probabilities from the current estimates
+#' of the marginal inclusion probabilities, scaled by a factor that is adapted
+#' to a target acceptance rate; the chains share the estimates and the scale
+#' (see \code{asi.control}).  The estimates of the inclusion probabilities are
+#' averages of the Rao-Blackwellized conditional probabilities of each
+#' variable given the others in the current model, computed for all variables
+#' at each iteration with rank-one updates; their averages after the burnin
+#' are returned as \code{probne0.RB}.  \code{burnin.iterations} and
+#' \code{MCMC.iterations} are totals over the chains.  \code{force.heredity}
+#' is not implemented and is ignored with a warning.
 #' }
 #' @param update number of iterations between potential updates of the sampling
 #' probabilities for method "BAS" or "MCMC+BAS". If NULL do not update, otherwise the
@@ -331,7 +343,14 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' frequencies of the models; the models visited are kept, and are used with
 #' \code{renormalize = TRUE}.  For "AMCMC" the burnin estimates the
 #' proposal, and for "MCMC+BAS" it is the number of iterations of the MCMC
-#' stage.
+#' stage.  With \code{method = "MCMC+BAS"} and \code{estimator = "BFPS"}
+#' (in particular with \code{tree.prob = "dependent"}) we recommend at least
+#' \code{max(2 * n.models, 2 * p^2)}: in benchmarks with p from 10 to 20 the
+#' error of the marginal inclusion probabilities fell by a factor of 3 to 10
+#' from \code{n.models / 2} to \code{2 * n.models}, and little beyond, as
+#' the MCMC stage estimates the inclusion probabilities, and for the dependent
+#' tree the covariance of the indicators, from which the BAS stage samples.
+#' ASI uses the total over its chains.
 #' @param MCMC.iterations Number of iterations for the MCMC sampler; the
 #' default is p*1000 if not set by the user.  With
 #' \code{MCMC.iterations = 0} the probabilities are from the marginal
@@ -385,7 +404,12 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' }
 #' With \code{method = "MCMC+BAS"}: "renormalized" (default), the sampled
 #' models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
-#' independent Bernoulli sampling probabilities at the end of the BAS stage.
+#' independent Bernoulli sampling probabilities at the end of the BAS stage
+#' (or of the dependent tree, see \code{tree.prob}).  The models visited in
+#' the MCMC stage are a certainty stratum: they are not draws from \eqn{q}
+#' (MCMC visits them for their large marginal likelihoods), so that their
+#' marginal likelihoods enter the sum over the sample but not the mean of
+#' \eqn{m / q} that estimates the probability of the models not sampled.
 #' Ignored with the other methods.
 #' @param tree.prob the sampling probabilities of the tree of models in the
 #' BAS stage of \code{method = "MCMC+BAS"}: "independent" (default), the
@@ -394,13 +418,22 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' conditional probability of each variable given those before it in the
 #' tree, from the regressions of each indicator on the indicators before it
 #' estimated from the MCMC stage (the proposal of "AMCMC", with
-#' \code{lambda} and \code{delta}).  With "dependent" the tree is not updated
-#' in the BAS stage, and the sampling probabilities \eqn{q} for
-#' \code{estimator = "BFPS"} are those of the dependent proposal, with its
+#' \code{lambda} and \code{delta}).  With "dependent", every \code{update}
+#' models of the BAS stage the means and covariance of the indicators are
+#' re-estimated, pooling with equal weight those of the MCMC stage and those
+#' under the renormalized posterior probabilities of the models sampled (the
+#' default \code{update} is every n.models / 10 models; use \code{update =
+#' n.models + 1} for no updates).  The sampling probabilities \eqn{q} for
+#' \code{estimator = "BFPS"} are those of the final dependent proposal, with its
 #' marginals estimated by simulating from it (with \code{force.heredity},
 #' a variable whose parent is missing has probability 0, so that \eqn{q} is
 #' a distribution over the models that satisfy the constraints).  Ignored
 #' with the other methods.
+#' @param asi.control a list of settings for \code{method = "ASI"}:
+#' \code{nchains}, the number of chains (default 5); \code{tau}, the target
+#' acceptance rate of the adaptation of the scale (default 0.25); and
+#' \code{nu}, the initial expected number of variables changed by a proposal
+#' (default 1).  Ignored with the other methods.
 #' @param FPS deprecated; use \code{estimator} ("none" is
 #' \code{estimator = "renormalized"} and "Bayes_HT" is
 #' \code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).
@@ -484,6 +517,13 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' which include the prediction for the models not sampled; \code{postprobs}
 #' are then the posterior probabilities of the sampled models, which sum to
 #' one less \code{missing.mass}}
+#' \item{probne0.RB}{with \code{method = "ASI"}, the Rao-Blackwellized
+#' estimates of the marginal inclusion probabilities, the averages after the
+#' burnin of the conditional probabilities of each variable given the others}
+#' \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
+#' proposals that changed the model, and the final scale of the proposal}
+#' \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
+#' the MCMC stage (the first \code{n.Unique} models)}
 #' \item{tree.prob}{with \code{method = "MCMC+BAS"}, the sampling probabilities
 #' of the tree (see the argument)}
 #' \item{logC}{the log of the estimate of the normalizing constant, the sum
@@ -553,6 +593,11 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #'
 #' Clyde, M. and Ghosh. J. (2012) Finite population estimators in stochastic search variable selection.
 #' Biometrika, 99 (4), 981-988. \doi{10.1093/biomet/ass040}
+#'
+#' Griffin, J. E., Latuszynski, K. G. and Steel, M. F. J. (2021) In search of
+#' lost mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
+#' variable selection with very large p.  Biometrika, 108 (1), 53-69.
+#' \doi{10.1093/biomet/asaa055}
 #'
 #' Clyde, M. and George, E. I. (2004) Model Uncertainty. Statist. Sci., 19,
 #' 81-94. \cr \doi{10.1214/088342304000000035}
@@ -733,6 +778,7 @@ bas.lm <- function(formula,
                    importance.sampling = FALSE,
                    estimator = NULL,
                    tree.prob = c("independent", "dependent"),
+                   asi.control = list(),
                    FPS = NULL,
                    force.heredity = FALSE,
                    pivot = TRUE,
@@ -797,7 +843,7 @@ bas.lm <- function(formula,
     )
   }
 
-  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC"))) {
+  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC", "ASI"))) {
     stop(paste("No available sampling method:", method))
   }
 
@@ -819,7 +865,7 @@ bas.lm <- function(formula,
   # hyperparameters) given the model, handle the single-model case here
   # instead of switching methods.
   single.model <- !is.null(n.models) && n.models == 1
-  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC")) {
+  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC", "ASI")) {
     method <- "BAS"
     call$method <- "BAS"   # so that methods for the object use the BAS output
     importance.sampling <- FALSE  # only used with method = "AMCMC"
@@ -845,6 +891,11 @@ bas.lm <- function(formula,
     }
   }
   tree.prob <- match.arg(tree.prob)
+  asi <- .asi.control(asi.control)
+  if (length(asi.control) > 0 && method != "ASI") {
+    warning("asi.control is only used with method = \"ASI\"; it is ignored",
+            call. = FALSE)
+  }
   if (tree.prob == "dependent" && method != "MCMC+BAS") {
     warning("tree.prob is only used with method = \"MCMC+BAS\"; it is ignored",
             call. = FALSE)
@@ -1009,7 +1060,7 @@ bas.lm <- function(formula,
 
   if (is.null(n.models)) {
     n.models <- min(2^p, 2^16)
-    if (method == "MCMC")   n.models = min(n.models, n.models.init) 
+    if (method == "MCMC" || method == "ASI")   n.models = min(n.models, n.models.init) 
     if (method == "AMCMC" & !importance.sampling)  n.models = min(n.models, n.models.init) 
 
   }
@@ -1073,7 +1124,8 @@ bas.lm <- function(formula,
   parents <- matrix(1, 1, 1)
   # not implemented for the deterministic (top k) search or AMCMC (GitHub
   # issue #20); MCMC+BAS keeps the constraint in the updates of the tree
-  if (force.heredity && (method == "deterministic" | method == "AMCMC")) {
+  if (force.heredity && (method == "deterministic" | method == "AMCMC" |
+                         method == "ASI")) {
     warning("force.heredity is not implemented for method = '", method,
             "' and is ignored")
     force.heredity <- FALSE
@@ -1275,6 +1327,30 @@ bas.lm <- function(formula,
       Rexpand = expand,
       RnModelsMax = as.integer(n.models.max)
     ),
+    "ASI" = .Call(
+      C_asi_lm,
+      Yvec,
+      X,
+      sqrt(weights),
+      prob,
+      RnModels = as.integer(n.models),
+      incint = as.integer(int),
+      alpha = as.numeric(alpha),
+      method = as.integer(method.num),
+      modelprior = modelprior,
+      Rbestmodel = as.integer(bestmodel),
+      as.integer(burnin.iterations),
+      as.integer(MCMC.iterations),
+      Rthin = as.integer(thin),
+      Rpivot = pivot,
+      Rtol = tol,
+      Rexpand = as.numeric(expand),
+      RnModelsMax = as.integer(n.models.max),
+      RcacheMB = as.numeric(MCMC.cache),
+      Rnchains = as.integer(asi$nchains),
+      Rtau = as.numeric(asi$tau),
+      Rnu = as.numeric(asi$nu)
+    ),
     "AMCMC_OLD" = .Call(
       C_amcmc,
       Yvec,
@@ -1401,7 +1477,7 @@ bas.lm <- function(formula,
   }
   
   if (importance.sampling) renormalize = TRUE # do not use MCMC probs and use HT
-  if (method == "MCMC" || method == "AMCMC" || method == "AMCMC_OLD") {
+  if (method %in% c("MCMC", "AMCMC", "AMCMC_OLD", "ASI")) {
     # number of unique models kept above (n.Unique counts any models that
     # were dropped, so that df below had the wrong length; issue #110)
     result$n.models <- length(result$postprobs)
@@ -1447,4 +1523,26 @@ bas.lm <- function(formula,
   }
   .warn.perfect.fit(result)
   return(result)
+}
+
+# settings of the ASI sampler (method = "ASI")
+.asi.control <- function(control) {
+  if (!is.list(control)) stop("asi.control must be a list")
+  defaults <- list(nchains = 5L, tau = 0.25, nu = 1)
+  unknown <- setdiff(names(control), names(defaults))
+  if (length(unknown) > 0) {
+    stop("unknown components of asi.control: ", paste(unknown, collapse = ", "))
+  }
+  out <- utils::modifyList(defaults, control)
+  if (!(is.numeric(out$nchains) && length(out$nchains) == 1 && out$nchains >= 1)) {
+    stop("asi.control$nchains must be a positive integer")
+  }
+  if (!(is.numeric(out$tau) && length(out$tau) == 1 && out$tau > 0 && out$tau < 1)) {
+    stop("asi.control$tau must be in (0, 1)")
+  }
+  if (!(is.numeric(out$nu) && length(out$nu) == 1 && out$nu > 0)) {
+    stop("asi.control$nu must be positive")
+  }
+  out$nchains <- as.integer(out$nchains)
+  out
 }

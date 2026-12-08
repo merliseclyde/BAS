@@ -1,0 +1,522 @@
+// Copyright (c) 2026 Merlise Clyde and contributors to BAS. All rights reserved.
+// This work is licensed under a GNU GENERAL PUBLIC LICENSE Version 3.0
+// License text is available at https://www.gnu.org/licenses/gpl-3.0.html
+// SPDX-License-Identifier: GPL-3.0
+//
+// The Adaptively Scaled Individual adaptation (ASI) sampler of Griffin,
+// Latuszynski and Steel (2021, Biometrika 108, 53-69; "In search of lost
+// mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
+// variable selection with very large p"), following their Matlab code
+// (ASI_sampler.m, Version 3.0), with the priors, marginal likelihoods and
+// storage of models of bas.lm().
+//
+// Each of K chains proposes, independently for each variable j, to add it
+// (if excluded) with probability A_j or to drop it (if included) with
+// probability D_j, where
+//   A_j = zeta pi_j min(1/pi_j, 1/(1 - pi_j)),
+//   D_j = zeta (1 - pi_j) min(1/pi_j, 1/(1 - pi_j)),
+// pi_j are the current estimates of the posterior inclusion probabilities
+// and zeta is adapted (Robbins-Monro, step 2 / it^0.55) to the target
+// acceptance rate tau, so that the proposal changes about the right number
+// of variables.  The chains share pi and zeta.  pi is the running average
+// over the chains and iterations of the Rao-Blackwellized conditional
+// probabilities p(gamma_j = 1 | gamma_{-j}, Y), computed for all j from
+// the current model with rank-one updates of the inverse of X_g'X_g.
+//
+// Returns the components of mcmc_grow() with, in addition, probne0.RB (the
+// average of the conditional probabilities over the iterations after the
+// burnin) and the final acceptance rate and zeta.
+
+#include "bas.h"
+
+/* the (a, b) element of the symmetric X'X, of which only the upper
+   triangle is filled (dsyrk "U" in PrecomputeData()) */
+static inline double xtx_elt(double *XtX, int p, int a, int b) {
+  return (a <= b) ? XtX[b * p + a] : XtX[a * p + b];
+}
+
+/* the logistic function, without overflow */
+static inline double inv_logit(double x) {
+  return (x >= 0) ? 1.0 / (1.0 + exp(-x)) : exp(x) / (1.0 + exp(x));
+}
+
+/* the conditional probabilities p(gamma_j = 1 | gamma_{-j}, Y) of the
+   sampled variables (vars[0], ..., vars[n-1]), from the model, with RSS of
+   the models with variable j added or dropped from rank-one updates of
+   A^{-1}, A = X_g'X_g.  Returns 0 (and leaves cond) if A is not positive
+   definite. */
+static int asi_conditionals(int *model, int pm, struct Var *vars, int n,
+                            int p, int nobs, double *XtX, double *XtY,
+                            double yty, double SSY, double alpha, int method,
+                            double RSquareFull, SEXP modelprior,
+                            int noInclusionIs1, int bernoulli, double *hyper,
+                            int *S, int *posS, double *A, double *b,
+                            double *beta, double *w, double *cond)
+{
+  int k = 0, i, j, l, info = 0, inc = 1;
+  double one = 1.0, zero = 0.0;
+  for (j = 0; j < p; j++) {
+    posS[j] = -1;
+    if (model[j] == 1) { posS[j] = k; S[k++] = j; }
+  }
+  for (i = 0; i < k; i++) {
+    b[i] = XtY[S[i]];
+    for (l = 0; l < k; l++) A[l * k + i] = xtx_elt(XtX, p, S[i], S[l]);
+  }
+  F77_NAME(dpotrf)("U", &k, A, &k, &info FCONE);
+  if (info != 0) return 0;
+  F77_NAME(dpotri)("U", &k, A, &k, &info FCONE);
+  if (info != 0) return 0;
+  for (i = 0; i < k; i++)            /* symmetrize the inverse */
+    for (l = 0; l < i; l++) A[l * k + i] = A[i * k + l];
+  F77_NAME(dgemv)("N", &k, &k, &one, A, &k, b, &inc, &zero, beta, &inc FCONE);
+  double RSS = yty, lm0, lmj, shr, R2;
+  for (i = 0; i < k; i++) RSS -= b[i] * beta[i];
+  R2 = (k <= 1) ? 0.0 : 1.0 - RSS / SSY;
+  if (R2 < 0.0) R2 = 0.0;
+  gexpectations(p, k, nobs, R2, alpha, method, RSquareFull, SSY, &lm0, &shr);
+  double lp0 = compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
+  double lp_plus = 0.0, lp_minus = 0.0;
+  if (!bernoulli) {
+    lp_plus = compute_prior_probs(model, pm + 1, p, modelprior, noInclusionIs1);
+    lp_minus = compute_prior_probs(model, pm - 1, p, modelprior, noInclusionIs1);
+  }
+  for (i = 0; i < n; i++) {
+    j = vars[i].index;
+    double diff, lpj;
+    if (model[j] == 1) {
+      /* dropped: RSS + beta_j^2 / (A^{-1})_jj */
+      int pos = posS[j];
+      double RSSm = RSS + beta[pos] * beta[pos] / A[pos * k + pos];
+      R2 = (k - 1 <= 1) ? 0.0 : 1.0 - RSSm / SSY;
+      if (R2 < 0.0) R2 = 0.0;
+      gexpectations(p, k - 1, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+      lpj = bernoulli ? lp0 - log(hyper[j]) + log1p(-hyper[j]) : lp_minus;
+      diff = (lm0 + lp0) - (lmj + lpj);
+    } else {
+      /* added: d = x_j'x_j - u'A^{-1}u, e = x_j'y - u'beta, RSS - e^2/d */
+      double d = xtx_elt(XtX, p, j, j), e = XtY[j];
+      for (l = 0; l < k; l++) {
+        w[l] = xtx_elt(XtX, p, S[l], j);
+        e -= w[l] * beta[l];
+      }
+      for (l = 0; l < k; l++) {
+        double Aw = 0.0;
+        for (int m = 0; m < k; m++) Aw += A[m * k + l] * w[m];
+        d -= w[l] * Aw;
+      }
+      int rankj = k + 1;
+      double RSSp = RSS;
+      if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
+      else rankj = k;      /* collinear with the model: the fit is unchanged */
+      R2 = 1.0 - RSSp / SSY;
+      if (R2 < 0.0) R2 = 0.0;
+      gexpectations(p, rankj, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+      lpj = bernoulli ? lp0 + log(hyper[j]) - log1p(-hyper[j]) : lp_plus;
+      diff = (lmj + lpj) - (lm0 + lp0);
+    }
+    cond[i] = R_FINITE(diff) ? inv_logit(diff) : ((diff > 0) ? 1.0 : 0.0);
+  }
+  return 1;
+}
+
+// [[register]]
+SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
+            SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior,
+            SEXP Rbestmodel, SEXP BURNIN_Iterations, SEXP MCMC_Iterations,
+            SEXP Rthin, SEXP Rpivot, SEXP Rtol, SEXP Rexpand, SEXP RnModelsMax,
+            SEXP RcacheMB, SEXP Rnchains, SEXP Rtau, SEXP Rnu)
+{
+  int nModels = initial_nModels(INTEGER(RnModels)[0]);
+  int nModelsMax = INTEGER(RnModelsMax)[0];
+  double expand = REAL(Rexpand)[0];
+  int nProtected = 0;
+
+  SEXP ANS = PROTECT(allocVector(VECSXP, 19)); ++nProtected;
+  SEXP ANS_names = PROTECT(allocVector(STRSXP, 19)); ++nProtected;
+
+  SEXP Rprobs = duplicate(Rprobinit);
+  SET_VECTOR_ELT(ANS, 0, Rprobs);
+  SET_STRING_ELT(ANS_names, 0, mkChar("probne0"));
+  SEXP modelspace = allocVector(VECSXP, nModels);
+  SET_VECTOR_ELT(ANS, 1, modelspace);
+  SET_STRING_ELT(ANS_names, 1, mkChar("which"));
+  SEXP Rlogmarg = allocVector(REALSXP, nModels);
+  memset(REAL(Rlogmarg), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 2, Rlogmarg);
+  SET_STRING_ELT(ANS_names, 2, mkChar("logmarg"));
+  SEXP modelprobs = allocVector(REALSXP, nModels);
+  memset(REAL(modelprobs), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 3, modelprobs);
+  SET_STRING_ELT(ANS_names, 3, mkChar("postprobs"));
+  SEXP priorprobs = allocVector(REALSXP, nModels);
+  for (int i_ = 0; i_ < nModels; i_++) REAL(priorprobs)[i_] = R_NegInf;
+  SET_VECTOR_ELT(ANS, 4, priorprobs);
+  SET_STRING_ELT(ANS_names, 4, mkChar("priorprobs"));
+  SEXP sampleprobs = allocVector(REALSXP, nModels);
+  memset(REAL(sampleprobs), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 5, sampleprobs);
+  SET_STRING_ELT(ANS_names, 5, mkChar("sampleprobs"));
+  SEXP mse = allocVector(REALSXP, nModels);
+  memset(REAL(mse), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 6, mse);
+  SET_STRING_ELT(ANS_names, 6, mkChar("mse"));
+  SEXP beta = allocVector(VECSXP, nModels);
+  SET_VECTOR_ELT(ANS, 7, beta);
+  SET_STRING_ELT(ANS_names, 7, mkChar("mle"));
+  SEXP se = allocVector(VECSXP, nModels);
+  SET_VECTOR_ELT(ANS, 8, se);
+  SET_STRING_ELT(ANS_names, 8, mkChar("mle.se"));
+  SEXP shrinkage = allocVector(REALSXP, nModels);
+  memset(REAL(shrinkage), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 9, shrinkage);
+  SET_STRING_ELT(ANS_names, 9, mkChar("shrinkage"));
+  SEXP modeldim = allocVector(INTSXP, nModels);
+  memset(INTEGER(modeldim), 0, nModels * sizeof(int));
+  SET_VECTOR_ELT(ANS, 10, modeldim);
+  SET_STRING_ELT(ANS_names, 10, mkChar("size"));
+  SEXP R2 = allocVector(REALSXP, nModels);
+  memset(REAL(R2), 0, nModels * sizeof(double));
+  SET_VECTOR_ELT(ANS, 11, R2);
+  SET_STRING_ELT(ANS_names, 11, mkChar("R2"));
+  SEXP rank = allocVector(INTSXP, nModels);
+  memset(INTEGER(rank), 0, nModels * sizeof(int));
+  SET_VECTOR_ELT(ANS, 12, rank);
+  SET_STRING_ELT(ANS_names, 12, mkChar("rank"));
+  SEXP Rcounts = allocVector(INTSXP, nModels);
+  memset(INTEGER(Rcounts), 0, nModels * sizeof(int));
+  SET_VECTOR_ELT(ANS, 13, Rcounts);
+  SET_STRING_ELT(ANS_names, 13, mkChar("freq"));
+  SEXP MCMCprobs = duplicate(Rprobinit);
+  memset(REAL(MCMCprobs), 0, LENGTH(MCMCprobs) * sizeof(double));
+  SET_VECTOR_ELT(ANS, 14, MCMCprobs);
+  SET_STRING_ELT(ANS_names, 14, mkChar("probne0.MCMC"));
+  SEXP NumUnique = allocVector(INTSXP, 1);
+  SET_VECTOR_ELT(ANS, 15, NumUnique);
+  SET_STRING_ELT(ANS_names, 15, mkChar("n.Unique"));
+  SEXP RBprobs = duplicate(Rprobinit);
+  SET_VECTOR_ELT(ANS, 16, RBprobs);
+  SET_STRING_ELT(ANS_names, 16, mkChar("probne0.RB"));
+  SEXP Raccept = allocVector(REALSXP, 1);
+  SET_VECTOR_ELT(ANS, 17, Raccept);
+  SET_STRING_ELT(ANS_names, 17, mkChar("accept"));
+  SEXP Rzeta = allocVector(REALSXP, 1);
+  SET_VECTOR_ELT(ANS, 18, Rzeta);
+  SET_STRING_ELT(ANS_names, 18, mkChar("zeta"));
+  setAttrib(ANS, R_NamesSymbol, ANS_names);
+
+  SEXP RXwork = PROTECT(duplicate(X)); nProtected++;
+  SEXP RYwork = PROTECT(duplicate(Y)); nProtected++;
+  int pivot = LOGICAL(Rpivot)[0];
+  double tol = REAL(Rtol)[0];
+  int nobs = LENGTH(Y);
+  int p = INTEGER(getAttrib(X, R_DimSymbol))[1];
+  double alpha = REAL(Ralpha)[0];
+  int thin = INTEGER(Rthin)[0];
+  int K = INTEGER(Rnchains)[0];
+  double tau = REAL(Rtau)[0], nu = REAL(Rnu)[0];
+  int imethod = INTEGER(method)[0];
+  int i, j, c;
+
+  double *XtXwork, *XtYwork, *XtX, *XtY, yty = 0.0, SSY;
+  PrecomputeData(REAL(RXwork), REAL(RYwork), REAL(Rweights), &XtXwork, &XtYwork,
+                 &XtX, &XtY, &yty, &SSY, p, nobs);
+
+  struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var));
+  double *probs = REAL(Rprobs);
+  int n = sortvars(vars, probs, p);
+  int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
+  for (i = n; i < p; i++) REAL(MCMCprobs)[vars[i].index] = probs[vars[i].index];
+  for (i = n; i < p; i++) REAL(RBprobs)[vars[i].index] = probs[vars[i].index];
+  for (i = 0; i < n; i++) {
+    REAL(MCMCprobs)[vars[i].index] = 0.0;
+    REAL(RBprobs)[vars[i].index] = 0.0;
+  }
+
+  const char *family = CHAR(STRING_ELT(getListElement(modelprior, "family"), 0));
+  int bernoulli = (strcmp(family, "Bernoulli") == 0);
+  double *hyper = REAL(getListElement(modelprior, "hyper.parameters"));
+
+  SEXP Rse_m = NULL, Rcoef_m = NULL, Rmodel_m = NULL;
+  double RSquareFull = CalculateRSquareFull(XtY, XtX, XtXwork, XtYwork, Rcoef_m,
+                                            Rse_m, p, nobs, yty, SSY);
+  GetRNGstate();
+
+  /* work space for the conditionals */
+  int *S = (int *) R_alloc(p, sizeof(int)), *posS = (int *) R_alloc(p, sizeof(int));
+  double *Awork = (double *) R_alloc((size_t) p * p, sizeof(double));
+  double *bwork = (double *) R_alloc(p, sizeof(double));
+  double *betawork = (double *) R_alloc(p, sizeof(double));
+  double *wwork = (double *) R_alloc(p, sizeof(double));
+  /* the conditionals of each chain's current model, which are reused while
+     the chain stays there (status: 1 computed, -1 X_g'X_g singular, 0 to
+     compute) */
+  double *condc = (double *) R_alloc((size_t) K * (n + 1), sizeof(double));
+  int *cstatus = (int *) R_alloc(K, sizeof(int));
+  for (c = 0; c < K; c++) cstatus[c] = 0;
+
+  /* shared adaptation: the running sums of the estimated PIPs (initial:
+     the sampling probabilities given, one pseudo-observation) and logit zeta */
+  double *sumpi = (double *) R_alloc(n + 1, sizeof(double));
+  double countpi = 1.0, meanpi = 0.0;
+  for (i = 0; i < n; i++) {
+    sumpi[i] = fmin(fmax(vars[i].prob, 0.0001), 0.9999);
+    meanpi += sumpi[i];
+  }
+  meanpi = (n > 0) ? meanpi / n : 0.5;
+  double loga = 0.1 / (double) (n > 0 ? n : 1), logb = 1.0 - loga;
+  double zetahat = nu / (meanpi * (double) (n > 0 ? n : 1));
+  if (zetahat > 1.0) zetahat = 0.1;
+  if (zetahat <= loga) zetahat = 2.0 * loga;
+  double logitzeta = log(zetahat - loga) - log(logb - zetahat);
+  double *Aprob = (double *) R_alloc(n + 1, sizeof(double));
+  double *Dprob = (double *) R_alloc(n + 1, sizeof(double));
+
+  /* the chains: models, their log posteriors and where they are stored */
+  int **cmodel = (int **) R_alloc(K, sizeof(int *));
+  int *cpm = (int *) R_alloc(K, sizeof(int)), *cloc = (int *) R_alloc(K, sizeof(int));
+  double *cpost = (double *) R_alloc(K, sizeof(double));
+  int *bestmodel = INTEGER(Rbestmodel);
+  int *newmodel = ivecalloc(p);
+  int nUnique = 0, nsamples = 0, nRB = 0;
+  double logmarg_m, shrinkage_m, mse_m, R2_m, logprior_m;
+  int rank_m, *model_m;
+  model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
+
+  for (c = 0; c < K; c++) {
+    cmodel[c] = (int *) R_alloc(p, sizeof(int));
+    for (i = n; i < p; i++) cmodel[c][vars[i].index] = (int) vars[i].prob;
+    for (i = 0; i < n; i++) {
+      j = vars[i].index;
+      cmodel[c][j] = (c == 0) ? bestmodel[j] : (unif_rand() < sumpi[i]);
+    }
+    int pm = 0;
+    for (j = 0; j < p; j++) pm += cmodel[c][j];
+    cpm[c] = pm;
+    int cw, found = model_cache_lookup(cache, cmodel[c], vars, &logmarg_m, &cw);
+    if (found && cw >= 0) {
+      cloc[c] = cw;
+      cpost[c] = REAL(Rlogmarg)[cw] + REAL(priorprobs)[cw];
+      continue;
+    }
+    logprior_m = compute_prior_probs(cmodel[c], pm, p, modelprior, noInclusionIs1);
+    if (c == 0 && logprior_m == R_NegInf) error("initial model has 0 prior probabilty\n");
+    if (logprior_m == R_NegInf) {   /* start the chain at the first chain's model */
+      memcpy(cmodel[c], cmodel[0], p * sizeof(int));
+      cpm[c] = cpm[0]; cloc[c] = cloc[0]; cpost[c] = cpost[0];
+      continue;
+    }
+    PROTECT(Rmodel_m = allocVector(INTSXP, pm));
+    PROTECT(Rcoef_m = NEW_NUMERIC(pm));
+    PROTECT(Rse_m = NEW_NUMERIC(pm));
+    model_m = GetModel_m(Rmodel_m, cmodel[c], p);
+    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                    pm, p, nobs, 0, &mse_m, &rank_m, pivot, tol);
+    gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
+                  &logmarg_m, &shrinkage_m);
+    model_cache_store(cache, cmodel[c], vars, nUnique, logmarg_m);
+    INTEGER(modeldim)[nUnique] = pm;
+    INTEGER(rank)[nUnique] = rank_m;
+    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage,
+                priorprobs, Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se,
+                modelspace, mse, R2, nUnique);
+    cloc[c] = nUnique;
+    cpost[c] = logmarg_m + logprior_m;
+    ++nUnique;
+  }
+
+  int Bc = (INTEGER(BURNIN_Iterations)[0] + K - 1) / K;
+  int Mc = (INTEGER(MCMC_Iterations)[0] + K - 1) / K;
+  int total = Bc + Mc;
+  double totalaccept = 0.0, totalchange = 0.0;
+
+  for (int it = 1; it <= total; it++) {
+    for (c = 0; c < K; c++) {
+      /* the proposal probabilities */
+      double zeta = inv_logit(logitzeta) * (logb - loga) + loga;
+      for (i = 0; i < n; i++) {
+        double pr = 0.0001 + 0.9998 * sumpi[i] / countpi;
+        double sc = zeta * fmin(1.0 / pr, 1.0 / (1.0 - pr));
+        Aprob[i] = pr * sc;
+        Dprob[i] = (1.0 - pr) * sc;
+      }
+      memcpy(newmodel, cmodel[c], p * sizeof(int));
+      int change = 0, pm = cpm[c];
+      double logprob = 0.0;
+      for (i = 0; i < n; i++) {
+        j = vars[i].index;
+        if (cmodel[c][j] == 0) {
+          if (unif_rand() < Aprob[i]) {
+            newmodel[j] = 1; ++pm; ++change;
+            logprob += log(Dprob[i]) - log(Aprob[i]);
+          }
+        } else {
+          if (unif_rand() < Dprob[i]) {
+            newmodel[j] = 0; --pm; ++change;
+            logprob += log(Aprob[i]) - log(Dprob[i]);
+          }
+        }
+      }
+      double accept = 0.0;
+      if (change > 0) {
+        int cw, found = model_cache_lookup(cache, newmodel, vars, &logmarg_m, &cw);
+        int fitted = 0, stored = (found && cw >= 0);
+        double postnew;
+        if (stored) {
+          postnew = REAL(Rlogmarg)[cw] + REAL(priorprobs)[cw];
+        } else {
+          logprior_m = compute_prior_probs(newmodel, pm, p, modelprior, noInclusionIs1);
+          if (logprior_m == R_NegInf) {
+            postnew = R_NegInf;
+          } else {
+            if (!found) {
+              PROTECT(Rmodel_m = allocVector(INTSXP, pm));
+              PROTECT(Rcoef_m = NEW_NUMERIC(pm));
+              PROTECT(Rse_m = NEW_NUMERIC(pm));
+              model_m = GetModel_m(Rmodel_m, newmodel, p);
+              R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
+                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol);
+              gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
+                            &logmarg_m, &shrinkage_m);
+              fitted = 1;
+            }
+            postnew = logmarg_m + logprior_m;
+          }
+        }
+        double logaccept = postnew - cpost[c] + logprob;
+        accept = (!R_FINITE(logaccept)) ? ((logaccept > 0) ? 1.0 : 0.0)
+                                        : fmin(1.0, exp(logaccept));
+        if (unif_rand() < accept) {
+          if (!stored) {
+            if (!fitted) {
+              PROTECT(Rmodel_m = allocVector(INTSXP, pm));
+              PROTECT(Rcoef_m = NEW_NUMERIC(pm));
+              PROTECT(Rse_m = NEW_NUMERIC(pm));
+              model_m = GetModel_m(Rmodel_m, newmodel, p);
+              R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
+                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol);
+              gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
+                            &logmarg_m, &shrinkage_m);
+            }
+            model_cache_store(cache, newmodel, vars, nUnique, logmarg_m);
+            INTEGER(modeldim)[nUnique] = pm;
+            INTEGER(rank)[nUnique] = rank_m;
+            INTEGER(Rcounts)[nUnique] = 0;
+            SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg,
+                        shrinkage, priorprobs, Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,
+                        beta, se, modelspace, mse, R2, nUnique);
+            cw = nUnique;
+            ++nUnique;
+          }
+          memcpy(cmodel[c], newmodel, p * sizeof(int));
+          cstatus[c] = 0;
+          cpm[c] = pm;
+          cloc[c] = cw;
+          cpost[c] = postnew;
+        } else if (fitted) {
+          /* rejected, but remember its marginal likelihood */
+          model_cache_insert(cache, newmodel, vars, logmarg_m);
+          UNPROTECT(3);
+        }
+        totalaccept += accept;
+        totalchange += 1.0;
+        /* Robbins-Monro for zeta: acceptance rate tau */
+        logitzeta += 2.0 / pow((double) it, 0.55) * (accept - tau);
+      }
+
+      /* the conditional probabilities of the current model: the estimates
+         of the PIPs for the proposal, and after the burnin for probne0.RB */
+      int counted = (it > Bc) && ((it - Bc) % thin == 0);
+      double *cond = condc + (size_t) c * (n + 1);
+      if (cstatus[c] == 0)
+        cstatus[c] = asi_conditionals(cmodel[c], cpm[c], vars, n, p, nobs, XtX,
+                                      XtY, yty, SSY, alpha, imethod, RSquareFull,
+                                      modelprior, noInclusionIs1, bernoulli, hyper,
+                                      S, posS, Awork, bwork, betawork, wwork,
+                                      cond) ? 1 : -1;
+      if (cstatus[c] == 1) {
+        for (i = 0; i < n; i++) sumpi[i] += cond[i];
+        if (counted) {
+          for (i = 0; i < n; i++) REAL(RBprobs)[vars[i].index] += cond[i];
+          ++nRB;
+        }
+      } else {
+        /* X_g'X_g singular: the indicators themselves */
+        for (i = 0; i < n; i++) sumpi[i] += (double) cmodel[c][vars[i].index];
+        if (counted) {
+          for (i = 0; i < n; i++)
+            REAL(RBprobs)[vars[i].index] += (double) cmodel[c][vars[i].index];
+          ++nRB;
+        }
+      }
+      countpi += 1.0;
+
+      /* at least one expected change, and logit zeta in [-3, 3] */
+      zeta = inv_logit(logitzeta) * (logb - loga) + loga;
+      double expec = 0.0;
+      for (i = 0; i < n; i++) {
+        double pr = 0.0001 + 0.9998 * sumpi[i] / countpi;
+        double sc = zeta * fmin(1.0 / pr, 1.0 / (1.0 - pr));
+        expec += pr * sc * (1.0 - pr) + (1.0 - pr) * sc * pr;
+      }
+      if (expec < 1.0 && expec > 0.0) logitzeta -= log(expec);
+      if (logitzeta < -3.0) logitzeta = -3.0;
+      if (logitzeta > 3.0) logitzeta = 3.0;
+
+      if (counted) {
+        INTEGER(Rcounts)[cloc[c]] += 1;
+        for (i = 0; i < n; i++)
+          REAL(MCMCprobs)[vars[i].index] += (double) cmodel[c][vars[i].index];
+        nsamples++;
+      }
+
+      /* each step stores at most one model */
+      if (nUnique >= nModels) {
+        nModels = grow_nModels(nModels, expand, nModelsMax, nUnique,
+                               (total - it + 1) * K);
+        modelspace = resizeVector(modelspace, nModels); SET_VECTOR_ELT(ANS, 1, modelspace);
+        Rlogmarg = resizeVector(Rlogmarg, nModels); SET_VECTOR_ELT(ANS, 2, Rlogmarg);
+        modelprobs = resizeVector(modelprobs, nModels); SET_VECTOR_ELT(ANS, 3, modelprobs);
+        priorprobs = resizeVector(priorprobs, nModels); SET_VECTOR_ELT(ANS, 4, priorprobs);
+        sampleprobs = resizeVector(sampleprobs, nModels); SET_VECTOR_ELT(ANS, 5, sampleprobs);
+        mse = resizeVector(mse, nModels); SET_VECTOR_ELT(ANS, 6, mse);
+        beta = resizeVector(beta, nModels); SET_VECTOR_ELT(ANS, 7, beta);
+        se = resizeVector(se, nModels); SET_VECTOR_ELT(ANS, 8, se);
+        shrinkage = resizeVector(shrinkage, nModels); SET_VECTOR_ELT(ANS, 9, shrinkage);
+        modeldim = resizeVector(modeldim, nModels); SET_VECTOR_ELT(ANS, 10, modeldim);
+        R2 = resizeVector(R2, nModels); SET_VECTOR_ELT(ANS, 11, R2);
+        rank = resizeVector(rank, nModels); SET_VECTOR_ELT(ANS, 12, rank);
+        Rcounts = resizeVector(Rcounts, nModels); SET_VECTOR_ELT(ANS, 13, Rcounts);
+      }
+    }
+  }
+
+  for (i = 0; i < n; i++) {
+    if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
+    if (nRB > 0) REAL(RBprobs)[vars[i].index] /= (double) nRB;
+  }
+  compute_modelprobs(modelprobs, Rlogmarg, priorprobs, nUnique);
+  compute_margprobs(modelspace, modeldim, modelprobs, probs, nUnique, p);
+  INTEGER(NumUnique)[0] = nUnique;
+  REAL(Raccept)[0] = (totalchange > 0) ? totalaccept / totalchange : NA_REAL;
+  REAL(Rzeta)[0] = inv_logit(logitzeta) * (logb - loga) + loga;
+  SET_VECTOR_ELT(ANS, 0, Rprobs);
+  if (nUnique < nModels) {
+    SET_VECTOR_ELT(ANS, 1, resizeVector(modelspace, nUnique));
+    SET_VECTOR_ELT(ANS, 2, resizeVector(Rlogmarg, nUnique));
+    SET_VECTOR_ELT(ANS, 3, resizeVector(modelprobs, nUnique));
+    SET_VECTOR_ELT(ANS, 4, resizeVector(priorprobs, nUnique));
+    SET_VECTOR_ELT(ANS, 5, resizeVector(sampleprobs, nUnique));
+    SET_VECTOR_ELT(ANS, 6, resizeVector(mse, nUnique));
+    SET_VECTOR_ELT(ANS, 7, resizeVector(beta, nUnique));
+    SET_VECTOR_ELT(ANS, 8, resizeVector(se, nUnique));
+    SET_VECTOR_ELT(ANS, 9, resizeVector(shrinkage, nUnique));
+    SET_VECTOR_ELT(ANS, 10, resizeVector(modeldim, nUnique));
+    SET_VECTOR_ELT(ANS, 11, resizeVector(R2, nUnique));
+    SET_VECTOR_ELT(ANS, 12, resizeVector(rank, nUnique));
+    SET_VECTOR_ELT(ANS, 13, resizeVector(Rcounts, nUnique));
+  }
+  PutRNGstate();
+  UNPROTECT(nProtected);
+  return ANS;
+}
