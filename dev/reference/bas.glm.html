@@ -296,12 +296,17 @@ model.</p></dd>
 <dt id="arg-burnin-iterations">burnin.iterations<a class="anchor" aria-label="anchor" href="#arg-burnin-iterations"></a></dt>
 <dd><p>Number of iterations to discard as part of burnin
 when using any of the MCMC
-options; should be greater than 'n.models'. By default 10*p.</p></dd>
+options; should be greater than 'n.models'. By default 10*p.  The burnin is
+not counted in the frequencies of the models; the models visited are kept,
+and are used with <code>renormalize = TRUE</code>.  For "MCMC+BAS" it is the
+number of iterations of the MCMC stage.</p></dd>
 
 
 <dt id="arg-mcmc-iterations">MCMC.iterations<a class="anchor" aria-label="anchor" href="#arg-mcmc-iterations"></a></dt>
 <dd><p>Number of MCMC iterations for sampling using any of the MCMC
-options; should be greater than 'n.models'. By default 1000*p.</p></dd>
+options; should be greater than 'n.models'. By default 1000*p.  With
+<code>MCMC.iterations = 0</code> the probabilities are from the marginal
+likelihoods of the models visited, as with <code>renormalize = TRUE</code>.</p></dd>
 
 
 <dt id="arg-thin">thin<a class="anchor" aria-label="anchor" href="#arg-thin"></a></dt>
@@ -416,7 +421,11 @@ components:</p>
 <dd><p>the posterior probabilities of the models selected</p></dd>
 
 <dt>priorprobs</dt>
-<dd><p>the prior probabilities of the models selected</p></dd>
+<dd><p>the prior probabilities of the models selected, which
+underflow to 0 for large p (use <code>logprior</code>)</p></dd>
+
+<dt>logprior</dt>
+<dd><p>the log of the prior probabilities of the models selected</p></dd>
 
 <dt>logmarg</dt>
 <dd><p>values of the log of the marginal likelihood for the models</p></dd>

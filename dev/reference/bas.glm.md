@@ -273,11 +273,16 @@ bas.glm(
 
   Number of iterations to discard as part of burnin when using any of
   the MCMC options; should be greater than 'n.models'. By default 10\*p.
+  The burnin is not counted in the frequencies of the models; the models
+  visited are kept, and are used with `renormalize = TRUE`. For
+  "MCMC+BAS" it is the number of iterations of the MCMC stage.
 
 - MCMC.iterations:
 
   Number of MCMC iterations for sampling using any of the MCMC options;
-  should be greater than 'n.models'. By default 1000\*p.
+  should be greater than 'n.models'. By default 1000\*p. With
+  `MCMC.iterations = 0` the probabilities are from the marginal
+  likelihoods of the models visited, as with `renormalize = TRUE`.
 
 - thin:
 
@@ -404,7 +409,12 @@ components:
 
 - priorprobs:
 
-  the prior probabilities of the models selected
+  the prior probabilities of the models selected, which underflow to 0
+  for large p (use `logprior`)
+
+- logprior:
+
+  the log of the prior probabilities of the models selected
 
 - logmarg:
 

@@ -64,7 +64,9 @@
 <span>  thin <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  renormalize <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  importance.sampling <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  FPS <span class="op">=</span> <span class="st">"none"</span>,</span>
+<span>  estimator <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  tree.prob <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"independent"</span>, <span class="st">"dependent"</span><span class="op">)</span>,</span>
+<span>  FPS <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  force.heredity <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  pivot <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  tol <span class="op">=</span> <span class="fl">1e-07</span>,</span>
@@ -306,12 +308,18 @@ to propose swap a variable that is excluded with a variable in the model.</p></d
 
 <dt id="arg-burnin-iterations">burnin.iterations<a class="anchor" aria-label="anchor" href="#arg-burnin-iterations"></a></dt>
 <dd><p>Number of burnin iterations for the MCMC sampler; the
-default is p*25 if not set by the user.</p></dd>
+default is p*25 if not set by the user.  The burnin is not counted in the
+frequencies of the models; the models visited are kept, and are used with
+<code>renormalize = TRUE</code>.  For "AMCMC" the burnin estimates the
+proposal, and for "MCMC+BAS" it is the number of iterations of the MCMC
+stage.</p></dd>
 
 
 <dt id="arg-mcmc-iterations">MCMC.iterations<a class="anchor" aria-label="anchor" href="#arg-mcmc-iterations"></a></dt>
 <dd><p>Number of iterations for the MCMC sampler; the
-default is p*1000 if not set by the user.</p></dd>
+default is p*1000 if not set by the user.  With
+<code>MCMC.iterations = 0</code> the probabilities are from the marginal
+likelihoods of the models visited, as with <code>renormalize = TRUE</code>.</p></dd>
 
 
 <dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
@@ -322,7 +330,9 @@ in Inverse-Wishart.  Default is set to p + 2.</p></dd>
 
 <dt id="arg-delta">delta<a class="anchor" aria-label="anchor" href="#arg-delta"></a></dt>
 <dd><p>truncation parameter to prevent sampling probabilities to
-degenerate to 0 or 1 prior to enumeration for sampling without replacement.</p></dd>
+degenerate to 0 or 1 prior to enumeration for sampling without replacement.
+With "AMCMC" the conditional inclusion probabilities of the proposal are
+kept between <code>delta</code> and <code>1 - delta</code>.</p></dd>
 
 
 <dt id="arg-thin">thin<a class="anchor" aria-label="anchor" href="#arg-thin"></a></dt>
@@ -348,12 +358,66 @@ Importance sampling is only implemented for method="AMCMC"; for other
 methods it is ignored with a warning.</p></dd>
 
 
+<dt id="arg-estimator">estimator<a class="anchor" aria-label="anchor" href="#arg-estimator"></a></dt>
+<dd><p>the estimator of the posterior probabilities of models,
+marginal inclusion probabilities and BMA quantities from a sample of
+models, with \(m_i = p(Y | M_i) p(M_i)\), \(S\) the distinct models
+sampled, \(q_i\) the probability of drawing \(M_i\) and
+\(C = \sum m_i\) over all models.
+With <code>method = "AMCMC"</code> and <code>importance.sampling = TRUE</code>
+(\(T\) draws with replacement, inclusion probabilities
+\(\pi_i = 1 - (1 - q_i)^T\)):</p><dl><dt>"HT"</dt>
+<dd><p>(default) the Horvitz-Thompson ratio estimators, with weights
+\(m_i/\pi_i\)</p></dd>
+
+<dt>"HH"</dt>
+<dd><p>Hansen-Hurwitz (self-normalized importance sampling), with
+weights \(n_i m_i / q_i\)</p></dd>
+
+<dt>"Bayes_HT"</dt>
+<dd><p>the super-population model whose posterior mean of
+\(C\) is the Horvitz-Thompson estimate (Ghosh and Sinha, 1990): the
+probability of a sampled model is \(m_i / \hat{C}\), so that they
+sum to one less the estimated probability of the models not sampled
+(<code>missing.mass</code>); the BMA quantities (<code>postprobs.bma</code>,
+<code>probne0</code>) are those of "HT"</p></dd>
+
+<dt>"Bayes_Basu"</dt>
+<dd><p>Basu's (1971) super-population model,
+\(m_i \sim N(q_i \beta, q_i^2 \sigma^2)\), with
+\(\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)\); model
+probabilities \(m_i / \hat{C}\), marginal inclusion probabilities from
+the model stratified by \(\gamma_j\), and BMA weights
+(<code>postprobs.bma</code>) from the prediction of \(m_i h_i\)</p></dd>
+
+
+</dl><p>With <code>method = "MCMC+BAS"</code>: "renormalized" (default), the sampled
+models renormalized, or "BFPS", "Bayes_Basu" with \(q\) the product of
+independent Bernoulli sampling probabilities at the end of the BAS stage.
+Ignored with the other methods.</p></dd>
+
+
+<dt id="arg-tree-prob">tree.prob<a class="anchor" aria-label="anchor" href="#arg-tree-prob"></a></dt>
+<dd><p>the sampling probabilities of the tree of models in the
+BAS stage of <code>method = "MCMC+BAS"</code>: "independent" (default), the
+product of independent Bernoulli probabilities, the marginal inclusion
+probabilities estimated in the MCMC stage; or "dependent", the
+conditional probability of each variable given those before it in the
+tree, from the regressions of each indicator on the indicators before it
+estimated from the MCMC stage (the proposal of "AMCMC", with
+<code>lambda</code> and <code>delta</code>).  With "dependent" the tree is not updated
+in the BAS stage, and the sampling probabilities \(q\) for
+<code>estimator = "BFPS"</code> are those of the dependent proposal, with its
+marginals estimated by simulating from it (with <code>force.heredity</code>,
+a variable whose parent is missing has probability 0, so that \(q\) is
+a distribution over the models that satisfy the constraints).  Ignored
+with the other methods.</p></dd>
+
+
 <dt id="arg-fps">FPS<a class="anchor" aria-label="anchor" href="#arg-fps"></a></dt>
-<dd><p>Finite Population Sampling estimator for use with method="MCMC+BAS". Options include
-"none" (default) which uses the sum of marginal likelihoods times priors for sampled models
-to estimate the normalizing constant, or "Bayes_HT"
-which uses an additional correction to the normalizing constant to account for unsampled models
-using sampling probabilities.</p></dd>
+<dd><p>deprecated; use <code>estimator</code> ("none" is
+<code>estimator = "renormalized"</code> and "Bayes_HT" is
+<code>estimator = "BFPS"</code> for <code>method = "MCMC+BAS"</code>).</p></dd>
 
 
 <dt id="arg-force-heredity">force.heredity<a class="anchor" aria-label="anchor" href="#arg-force-heredity"></a></dt>
@@ -455,7 +519,39 @@ components:</p>
 <dd><p>the posterior probabilities of the models selected</p></dd>
 
 <dt>priorprobs</dt>
-<dd><p>the prior probabilities of the models selected</p></dd>
+<dd><p>the prior probabilities of the models selected, which
+underflow to 0 for large p (use <code>logprior</code>)</p></dd>
+
+<dt>logprior</dt>
+<dd><p>the log of the prior probabilities of the models selected</p></dd>
+
+<dt>estimator</dt>
+<dd><p>the estimator of the probabilities from the sample of
+models (see the argument), or NULL</p></dd>
+
+<dt>postprobs.bma</dt>
+<dd><p>with the "Bayes_HT", "Bayes_Basu" and "BFPS"
+estimators, the weights of the models for BMA (<code>coef</code>, <code>predict</code>),
+which include the prediction for the models not sampled; <code>postprobs</code>
+are then the posterior probabilities of the sampled models, which sum to
+one less <code>missing.mass</code></p></dd>
+
+<dt>tree.prob</dt>
+<dd><p>with <code>method = "MCMC+BAS"</code>, the sampling probabilities
+of the tree (see the argument)</p></dd>
+
+<dt>logC</dt>
+<dd><p>the log of the estimate of the normalizing constant, the sum
+over all models of the marginal likelihood times the prior probability</p></dd>
+
+<dt>missing.mass</dt>
+<dd><p>the estimated posterior probability of the models not
+sampled</p></dd>
+
+<dt>Pq</dt>
+<dd><p>the marginal probabilities of including each variable under the
+proposal (estimated by the average of its conditional probabilities over
+the draws for "AMCMC"; the sampling probabilities for "BFPS")</p></dd>
 
 <dt>namesx</dt>
 <dd><p>the names of the variables</p></dd>

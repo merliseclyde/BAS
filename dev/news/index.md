@@ -4,6 +4,183 @@
 
 ### Changes
 
+- New argument `tree.prob` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  for `method = "MCMC+BAS"`: with `"dependent"` the tree of models
+  sampled in the BAS stage has the probabilities of the dependent
+  proposal of `"AMCMC"`, the conditional probability of each variable
+  given those before it in the tree, from the regressions of the
+  indicators on those before them estimated in the MCMC stage (with the
+  inverse-Wishart shrinkage of `lambda`, and bounded by `delta`), rather
+  than the product of independent Bernoulli probabilities
+  (`"independent"`, the default). These are also the sampling
+  probabilities q of `estimator = "BFPS"`, with the marginals of the
+  proposal estimated by simulating from it. With `force.heredity = TRUE`
+  a variable whose parent is missing has probability 0, so that q is a
+  distribution over the models that satisfy the constraints. The tree is
+  not updated in the BAS stage (for now). On `UScrime` with 1000 models,
+  the RMSE of the marginal inclusion probabilities with `"BFPS"` is
+  0.015 with the dependent tree, against 0.41 with the independent tree
+  and 0.049 renormalized. `update_tree_AMC()`, written for this but not
+  used, set the indicators of each model once for all models, so that
+  the path of each model included the variables of the models before it.
+
+- New argument `estimator` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  for the estimators of the posterior probabilities of models, marginal
+  inclusion probabilities and BMA quantities from a sample of models
+  (Clyde, “Estimating posterior model probabilities via Bayesian model
+  based sampling”), computed in C on the log scale by
+  `compute_FPS_estimates()`:
+
+  - with `method = "AMCMC"` and `importance.sampling = TRUE`: `"HT"`
+    (the default and the previous estimator; Horvitz-Thompson ratio
+    estimators), `"HH"` (Hansen-Hurwitz, self-normalized importance
+    sampling), `"Bayes_HT"` (the super-population model whose posterior
+    mean of the normalizing constant is the Horvitz-Thompson estimate,
+    Ghosh and Sinha 1990: the probability of a sampled model is its
+    marginal likelihood times prior over that estimate, rather than with
+    an importance weight; the BMA estimates are those of `"HT"`) and
+    `"Bayes_Basu"` (Basu’s 1971 super-population model with the proposal
+    probabilities as the size variable; the marginal inclusion
+    probabilities from the model stratified by each variable’s
+    inclusion, with the marginals of the proposal estimated by the
+    average of the conditional probabilities used in the draws);
+  - with `method = "MCMC+BAS"`: `"renormalized"` (the default) or
+    `"BFPS"`, Basu’s estimator with the independent Bernoulli sampling
+    probabilities. This replaces `FPS = "Bayes_HT"` (`FPS` is
+    deprecated), whose marginal inclusion probabilities allocated the
+    probability of the models not sampled in proportion to 1 - rho_j,
+    the probability of excluding variable j, rather than to the
+    probability of the models not sampled that include it; they were off
+    by up to 0.8 on `UScrime`. The functions it used,
+    `compute_modelprobs_Bayes_HT()` and
+    `compute_margprobs_Bayes_BAS_MCMC()`, which were not covered by the
+    tests (the test was skipped), are removed.
+  - The results have `missing.mass` (the estimated posterior probability
+    of the models not sampled), `logC` (the log of the estimated
+    normalizing constant), `Pq` (the marginals of the proposal) and, for
+    `"Bayes_HT"`, `"Bayes_Basu"` and `"BFPS"`, `postprobs.bma`, the
+    weights used by
+    [`coef()`](http://merliseclyde.github.io/BAS/dev/reference/coef.md)
+    and
+    [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md);
+    `postprobs` are then the probabilities of the sampled models, which
+    sum to one less the missing mass. `postprobs.RN` and `probne0.RN`
+    are the renormalized estimates (they were copies of the HT estimates
+    with importance sampling).
+    [`print()`](http://merliseclyde.github.io/BAS/dev/reference/print.bas.md)
+    reports the estimator and the missing mass.
+
+- The log prior probabilities of the models are initialized to -Inf
+  (probability 0) in every sampler, so that the slots not filled when a
+  sampler stops early are dropped; with the log scale they were 0
+  (probability 1).
+
+- Prior probabilities of the models are computed on the log scale, as
+  the probabilities underflowed to 0 for large p: the prior of each
+  model under `Bernoulli(rep(0.5, p))` is 2^-p, which is 0 in double
+  precision for p \> 1074, and the beta-binomial and truncated priors
+  are 0 for models of moderate size with smaller p. A model with prior
+  probability 0 was never accepted by the MCMC samplers (“initial model
+  has 0 prior probability”), and was dropped from the results (BAS
+  returned no models with `Bernoulli(rep(0.5, 1100))`, and 100 of 500
+  with `beta.binomial(1, 1)`). The results have a new component
+  `logprior`, the log prior probabilities; `priorprobs` is
+  `exp(logprior)`, which may still be 0.
+  [`force.heredity.bas()`](http://merliseclyde.github.io/BAS/dev/reference/force.heredity.bas.md),
+  [`update()`](http://merliseclyde.github.io/BAS/dev/reference/update.md),
+  [`EB.global()`](http://merliseclyde.github.io/BAS/dev/reference/EB.global.md)
+  and the Jeffreys prior in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  renormalize the probabilities on the log scale (two of them scaled the
+  marginal likelihoods by their minimum rather than their maximum, which
+  could overflow).
+
+- `method = "AMCMC"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  rejected every model proposed after the burnin when p is about 1000 or
+  more (or the initial inclusion probabilities are small): the check for
+  heredity constraints took the product over the variables of
+  `got_parents()`, which without constraints is the initial probability
+  of the variable, and the product underflowed to 0. The check is now
+  made only with constraints, and for each variable.
+
+- `method = "MCMC+BAS"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md):
+  the MCMC stage never returned to its initial model. The tree did not
+  record where the initial model was stored, so that proposing it again
+  read the log marginal likelihood and prior probability before the
+  start of their vectors, and the prior probability found there was 0.
+  With the initial model the best model of Hald (posterior probability
+  0.25) its frequency was 0.002. The tree of models is also updated at
+  the end of the MCMC stage whether or not the inclusion probabilities
+  changed, as
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  does, since that update removes the probability of the models already
+  visited from the sampling of the BAS stage.
+
+- Fixed the frequencies of the models from the MCMC samplers
+  (`method = "MCMC"` and `"AMCMC"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md),
+  `"MCMC"` in
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md),
+  and the MCMC stage of `"MCMC+BAS"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md))
+  with `thin > 1`. A model accepted on an iteration that was thinned out
+  was not stored, and its visits were counted in the next empty slot,
+  which the next model stored then overwrote: the inclusion
+  probabilities from `freq` and `which` differed from `probne0.MCMC` by
+  about 0.02 on `UScrime` with `thin = 3`. Such a model is now stored
+  when the chain is still at it on an iteration that is counted, so that
+  the stored models are the states of the thinned chain.
+
+- The burnin of the MCMC samplers is no longer counted in `freq`,
+  `postprobs.MCMC` and `probne0.MCMC`, as documented for
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  (“iterations to discard”); the models visited in the burnin are kept,
+  with frequency 0, and are used with `renormalize = TRUE`.
+  [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  with `thin > 1` now counts every `thin` iterations, as
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md)
+  does, rather than every iteration. The initial model was also counted
+  twice in `freq` (but once in `probne0.MCMC`). With
+  `MCMC.iterations = 0` the probabilities are from the marginal
+  likelihoods of the models visited (as with `renormalize = TRUE`). The
+  MCMC results change accordingly (the same models, with the same
+  marginal likelihoods).
+
+- `bas.lm(method = "MCMC+BAS")` started the BAS stage from inclusion
+  probabilities that left out the last model of the MCMC stage
+  (`compute_modelprobs()` was given `nUnique - 1` models).
+
+- [`bas.glm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.glm.md)
+  did not drop `deviance` and `intercept` with the models it drops
+  (those with prior probability 0), so that the intercepts used by
+  [`predict()`](http://merliseclyde.github.io/BAS/dev/reference/predict.bas.md)
+  for the models after a dropped one were those of other models; it also
+  did not drop `postprobs.RN`.
+
+- `method = "AMCMC"` in
+  [`bas.lm()`](http://merliseclyde.github.io/BAS/dev/reference/bas.lm.md):
+
+  - the conditional inclusion probabilities of the adaptive proposal are
+    kept between `delta` and `1 - delta`, as intended; only values at or
+    beyond 0 and 1 were truncated, so that a probability such as 1e-12
+    gave the proposal, and the importance weights, extreme values;
+  - the probability of a model under the proposal is computed on the log
+    scale, as the product underflowed to 0 for large p, after which the
+    chain could not move; the Horvitz-Thompson estimates with
+    `importance.sampling = TRUE` use log(1 - (1 - q)^T) computed without
+    cancellation for small q;
+  - an error is given when the estimated covariance of the indicators is
+    not positive definite (for example with `lambda` below p + 1 and a
+    short burnin), rather than continuing with the values left by the
+    failed Cholesky decomposition;
+  - with `importance.sampling = TRUE` the models kept are those drawn
+    from the proposal (`freq > 0`), rather than those with `sampleprobs`
+    different from 0, which underflows for large p.
+
 - With `force.heredity = TRUE`,
   [`print()`](http://merliseclyde.github.io/BAS/dev/reference/print.bas.md),
   [`summary()`](http://merliseclyde.github.io/BAS/dev/reference/summary.md),

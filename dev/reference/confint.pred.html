@@ -206,23 +206,23 @@ predictor (<code>type = "link"</code>) only <code>parm = "mean"</code> is availa
 <span class="r-in"><span>                    betaprior <span class="op">=</span> <span class="fu"><a href="IC.prior.html">bic.prior</a></span><span class="op">(</span><span class="op">)</span>, modelprior <span class="op">=</span> <span class="fu"><a href="uniform.html">uniform</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">pima.pred</span> <span class="op">&lt;-</span> <span class="fu"><a href="predict.bas.html">predict</a></span><span class="op">(</span><span class="va">pima.bas</span>, newdata <span class="op">=</span> <span class="va">Pima.te</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">pima.pred</span>, parm <span class="op">=</span> <span class="st">"mean"</span><span class="op">)</span>  <span class="co"># probabilities</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            2.5%      97.5%       mean</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 0.54601228 0.87756419 0.72427127</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 0.01357744 0.12374446 0.05853824</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.01097320 0.08855227 0.03864984</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.01413822 0.09741321 0.04652123</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 0.56226357 0.97848970 0.82489302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             2.5%      97.5%       mean</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 0.548473166 0.87993181 0.72442463</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 0.013577436 0.12387607 0.05813929</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 0.009935982 0.08716171 0.03840686</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 0.014321166 0.09737674 0.04626008</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 0.563038894 0.97790299 0.82467405</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "confint.bas"</span>
 <span class="r-in"><span><span class="fu"><a href="confint.coef.html">confint</a></span><span class="op">(</span><span class="va">pima.pred</span>, parm <span class="op">=</span> <span class="st">"pred"</span><span class="op">)</span>  <span class="co"># a new binary observation</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      2.5% 97.5%       pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1,]    0     1 0.72427127</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [2,]    0     1 0.05853824</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [3,]    0     0 0.03864984</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [4,]    0     0 0.04652123</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [5,]    0     1 0.82489302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,]    0     1 0.72442463</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,]    0     1 0.05813929</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3,]    0     0 0.03840686</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [4,]    0     0 0.04626008</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5,]    0     1 0.82467405</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"Probability")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>

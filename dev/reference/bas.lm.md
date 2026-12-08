@@ -31,7 +31,9 @@ bas.lm(
   thin = 1,
   renormalize = FALSE,
   importance.sampling = FALSE,
-  FPS = "none",
+  estimator = NULL,
+  tree.prob = c("independent", "dependent"),
+  FPS = NULL,
   force.heredity = FALSE,
   pivot = TRUE,
   tol = 1e-07,
@@ -319,12 +321,17 @@ bas.lm(
 - burnin.iterations:
 
   Number of burnin iterations for the MCMC sampler; the default is p\*25
-  if not set by the user.
+  if not set by the user. The burnin is not counted in the frequencies
+  of the models; the models visited are kept, and are used with
+  `renormalize = TRUE`. For "AMCMC" the burnin estimates the proposal,
+  and for "MCMC+BAS" it is the number of iterations of the MCMC stage.
 
 - MCMC.iterations:
 
   Number of iterations for the MCMC sampler; the default is p\*1000 if
-  not set by the user.
+  not set by the user. With `MCMC.iterations = 0` the probabilities are
+  from the marginal likelihoods of the models visited, as with
+  `renormalize = TRUE`.
 
 - lambda:
 
@@ -336,7 +343,9 @@ bas.lm(
 - delta:
 
   truncation parameter to prevent sampling probabilities to degenerate
-  to 0 or 1 prior to enumeration for sampling without replacement.
+  to 0 or 1 prior to enumeration for sampling without replacement. With
+  "AMCMC" the conditional inclusion probabilities of the proposal are
+  kept between `delta` and `1 - delta`.
 
 - thin:
 
@@ -364,14 +373,70 @@ bas.lm(
   above). Importance sampling is only implemented for method="AMCMC";
   for other methods it is ignored with a warning.
 
+- estimator:
+
+  the estimator of the posterior probabilities of models, marginal
+  inclusion probabilities and BMA quantities from a sample of models,
+  with \\m_i = p(Y \| M_i) p(M_i)\\, \\S\\ the distinct models sampled,
+  \\q_i\\ the probability of drawing \\M_i\\ and \\C = \sum m_i\\ over
+  all models. With `method = "AMCMC"` and `importance.sampling = TRUE`
+  (\\T\\ draws with replacement, inclusion probabilities \\\pi_i = 1 -
+  (1 - q_i)^T\\):
+
+  "HT"
+
+  :   (default) the Horvitz-Thompson ratio estimators, with weights
+      \\m_i/\pi_i\\
+
+  "HH"
+
+  :   Hansen-Hurwitz (self-normalized importance sampling), with weights
+      \\n_i m_i / q_i\\
+
+  "Bayes_HT"
+
+  :   the super-population model whose posterior mean of \\C\\ is the
+      Horvitz-Thompson estimate (Ghosh and Sinha, 1990): the probability
+      of a sampled model is \\m_i / \hat{C}\\, so that they sum to one
+      less the estimated probability of the models not sampled
+      (`missing.mass`); the BMA quantities (`postprobs.bma`, `probne0`)
+      are those of "HT"
+
+  "Bayes_Basu"
+
+  :   Basu's (1971) super-population model, \\m_i \sim N(q_i \beta,
+      q_i^2 \sigma^2)\\, with \\\hat{C} = \sum_S m_i + \hat\beta (1 -
+      \sum_S q_i)\\; model probabilities \\m_i / \hat{C}\\, marginal
+      inclusion probabilities from the model stratified by \\\gamma_j\\,
+      and BMA weights (`postprobs.bma`) from the prediction of \\m_i
+      h_i\\
+
+  With `method = "MCMC+BAS"`: "renormalized" (default), the sampled
+  models renormalized, or "BFPS", "Bayes_Basu" with \\q\\ the product of
+  independent Bernoulli sampling probabilities at the end of the BAS
+  stage. Ignored with the other methods.
+
+- tree.prob:
+
+  the sampling probabilities of the tree of models in the BAS stage of
+  `method = "MCMC+BAS"`: "independent" (default), the product of
+  independent Bernoulli probabilities, the marginal inclusion
+  probabilities estimated in the MCMC stage; or "dependent", the
+  conditional probability of each variable given those before it in the
+  tree, from the regressions of each indicator on the indicators before
+  it estimated from the MCMC stage (the proposal of "AMCMC", with
+  `lambda` and `delta`). With "dependent" the tree is not updated in the
+  BAS stage, and the sampling probabilities \\q\\ for
+  `estimator = "BFPS"` are those of the dependent proposal, with its
+  marginals estimated by simulating from it (with `force.heredity`, a
+  variable whose parent is missing has probability 0, so that \\q\\ is a
+  distribution over the models that satisfy the constraints). Ignored
+  with the other methods.
+
 - FPS:
 
-  Finite Population Sampling estimator for use with method="MCMC+BAS".
-  Options include "none" (default) which uses the sum of marginal
-  likelihoods times priors for sampled models to estimate the
-  normalizing constant, or "Bayes_HT" which uses an additional
-  correction to the normalizing constant to account for unsampled models
-  using sampling probabilities.
+  deprecated; use `estimator` ("none" is `estimator = "renormalized"`
+  and "Bayes_HT" is `estimator = "BFPS"` for `method = "MCMC+BAS"`).
 
 - force.heredity:
 
@@ -482,7 +547,45 @@ components:
 
 - priorprobs:
 
-  the prior probabilities of the models selected
+  the prior probabilities of the models selected, which underflow to 0
+  for large p (use `logprior`)
+
+- logprior:
+
+  the log of the prior probabilities of the models selected
+
+- estimator:
+
+  the estimator of the probabilities from the sample of models (see the
+  argument), or NULL
+
+- postprobs.bma:
+
+  with the "Bayes_HT", "Bayes_Basu" and "BFPS" estimators, the weights
+  of the models for BMA (`coef`, `predict`), which include the
+  prediction for the models not sampled; `postprobs` are then the
+  posterior probabilities of the sampled models, which sum to one less
+  `missing.mass`
+
+- tree.prob:
+
+  with `method = "MCMC+BAS"`, the sampling probabilities of the tree
+  (see the argument)
+
+- logC:
+
+  the log of the estimate of the normalizing constant, the sum over all
+  models of the marginal likelihood times the prior probability
+
+- missing.mass:
+
+  the estimated posterior probability of the models not sampled
+
+- Pq:
+
+  the marginal probabilities of including each variable under the
+  proposal (estimated by the average of its conditional probabilities
+  over the draws for "AMCMC"; the sampling probabilities for "BFPS")
 
 - namesx:
 
