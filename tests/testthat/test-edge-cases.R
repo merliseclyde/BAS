@@ -109,20 +109,20 @@ test_that("saturated models under the hyper-g prior", {
   expect_equal(f$shrinkage[full], 2 / 3)
 })
 
-test_that("BAS without growing vectors stops when all models are sampled", {
+test_that("BAS stops when the probability of the models left is exhausted", {
   # the last variable is all but certain to be included, so the probability
   # of the models without it is exhausted before n.models are sampled
   p <- ncol(Hald)
-  f <- bas.lm(Y ~ ., data = Hald, GROW = FALSE, n.models = 2^(p - 1),
+  f <- bas.lm(Y ~ ., data = Hald, n.models = 2^(p - 1),
               initprobs = c(1, 0.5, 0.5, 0.5, 1 - 1e-12))
   expect_lt(f$n.models, 2^(p - 1))
   expect_equal(sum(f$postprobs), 1)
 })
 
-test_that("bas.glm MCMC without growing vectors, with thinning", {
+test_that("bas.glm MCMC with thinning stores each model once", {
   set.seed(5)
   f <- bas.glm(type ~ ., data = pima, family = binomial(), method = "MCMC",
-               GROW = FALSE, MCMC.iterations = 1000, thin = 3,
+               MCMC.iterations = 1000, thin = 3,
                betaprior = bic.prior())
   expect_equal(anyDuplicated(lapply(f$which, sort)), 0)
 })
@@ -218,7 +218,7 @@ test_that("BAS with growing vectors stops when all models are sampled (#20)", {
   # X4 is never included, so only 8 of the 12 models asked for exist;
   # n.models is reduced in R only when it is 2^(p - 1), so the sampler
   # exhausts the model space and resizes its vectors
-  f <- bas.lm(Y ~ ., data = Hald, GROW = TRUE, n.models = 12,
+  f <- bas.lm(Y ~ ., data = Hald, n.models = 12,
               initprobs = c(1, 0.5, 0.5, 0.5, 0), modelprior = uniform())
   expect_equal(f$n.models, 8)
   expect_equal(lengths(list(f$logmarg, f$which, f$postprobs, f$size,
@@ -233,7 +233,7 @@ test_that("BAS with growing vectors stops when all models are sampled (#20)", {
 
   data(Pima.tr, package = "MASS")
   g <- bas.glm(type ~ bmi + age + glu + npreg, data = Pima.tr,
-               family = binomial(), GROW = TRUE, method = "BAS",
+               family = binomial(), method = "BAS",
                n.models = 12, betaprior = bic.prior(),
                initprobs = c(1, 0.5, 0.5, 0.5, 0), modelprior = uniform())
   expect_equal(g$n.models, 8)

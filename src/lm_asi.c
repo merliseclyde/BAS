@@ -133,7 +133,10 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
             SEXP RcacheMB, SEXP Rnchains, SEXP Rtau, SEXP Rnu, SEXP Radapt,
             SEXP RRB, SEXP Rstart)
 {
+  /* at least one slot per chain: the chains' initial models are stored
+     before the first check for growing the vectors */
   int nModels = initial_nModels(INTEGER(RnModels)[0]);
+  if (nModels < INTEGER(Rnchains)[0]) nModels = INTEGER(Rnchains)[0];
   int nModelsMax = INTEGER(RnModelsMax)[0];
   double expand = REAL(Rexpand)[0];
   int nProtected = 0;

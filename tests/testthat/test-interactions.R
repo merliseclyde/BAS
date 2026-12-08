@@ -306,21 +306,17 @@ test_that("heredity holds whatever the order of the inclusion probabilities", {
   P <- make.parents.of.interactions(f, d)
   for (ip in list(c(1, rep(0.3, 3), rep(0.9, 4)),
                   c(1, rep(0.05, 3), rep(0.5, 4)))) {
-    for (grow in c(TRUE, FALSE)) {
-      set.seed(4)
-      b <- bas.lm(f, data = d, force.heredity = TRUE, initprobs = ip,
-                  GROW = grow)
-      W <- which.matrix(b$which, b$n.vars)
-      expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
-      expect_equal(b$n.models, 19)
-      set.seed(4)
-      g <- bas.glm(yb ~ x1 * x2 * x3, data = d, family = binomial(),
-                   method = "BAS", force.heredity = TRUE, initprobs = ip,
-                   GROW = grow)
-      W <- which.matrix(g$which, g$n.vars)
-      expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
-      expect_equal(g$n.models, 19)
-    }
+    set.seed(4)
+    b <- bas.lm(f, data = d, force.heredity = TRUE, initprobs = ip)
+    W <- which.matrix(b$which, b$n.vars)
+    expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+    expect_equal(b$n.models, 19)
+    set.seed(4)
+    g <- bas.glm(yb ~ x1 * x2 * x3, data = d, family = binomial(),
+                 method = "BAS", force.heredity = TRUE, initprobs = ip)
+    W <- which.matrix(g$which, g$n.vars)
+    expect_true(all(apply(W, 1, function(m) check.heredity(m, P))))
+    expect_equal(g$n.models, 19)
   }
 })
 

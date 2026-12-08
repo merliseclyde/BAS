@@ -146,7 +146,7 @@ test_that("the models not filled when the sampler stops early are dropped", {
   data(Hald)
   for (meth in c("MCMC+BAS", "BAS")) {
     set.seed(6)
-    f <- bas.lm(Y ~ ., data = Hald, method = meth, GROW = FALSE, n.models = 12,
+    f <- bas.lm(Y ~ ., data = Hald, method = meth, n.models = 12,
                 initprobs = c(1, 0.5, 0.5, 0.5, 0), modelprior = uniform())
     expect_equal(f$n.models, 8)
     expect_true(all(is.finite(f$logprior)))

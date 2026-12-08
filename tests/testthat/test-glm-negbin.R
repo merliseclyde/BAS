@@ -224,13 +224,13 @@ test_that("negbin_FB integrates over theta", {
   expect_true(all(is.infinite(pred$df)))
 })
 
-# glm_sampleworep.c (method = "BAS" with GROW = FALSE): updating the
-# sampling probabilities, and fewer models than requested when constraints
-# exclude some models
-test_that("BAS sampling without replacement (GROW = FALSE)", {
+# method = "BAS": updating the sampling probabilities, and fewer models than
+# requested when constraints exclude some models (these tests were of
+# glm_sampleworep.c, with GROW = FALSE, which was removed)
+test_that("BAS sampling without replacement, with updates and constraints", {
   data(Pima.tr, package = "MASS")
   fit <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
-                 method = "BAS", GROW = FALSE, n.models = 2^6, update = 10,
+                 method = "BAS", n.models = 2^6, update = 10,
                  betaprior = bic.prior(), modelprior = uniform())
   expect_equal(fit$n.models, 2^6)
   expect_equal(sum(fit$postprobs), 1)
@@ -243,12 +243,10 @@ test_that("BAS sampling without replacement (GROW = FALSE)", {
   # fewer models than allocated: the last variable is all but certain to be
   # included, so the probability of the models without it is exhausted
   # after 5 of the 8 models
-  expect_output(
-    few <- bas.glm(type ~ bmi + age + glu, data = Pima.tr,
-                   family = binomial(), method = "BAS", GROW = FALSE,
-                   n.models = 8, initprobs = c(1, 0.5, 0.5, 1 - 1e-12),
-                   betaprior = bic.prior(), modelprior = uniform()),
-    "constraints have reduced the number of models")
+  few <- bas.glm(type ~ bmi + age + glu, data = Pima.tr,
+                 family = binomial(), method = "BAS",
+                 n.models = 8, initprobs = c(1, 0.5, 0.5, 1 - 1e-12),
+                 betaprior = bic.prior(), modelprior = uniform())
   expect_equal(few$n.models, 5)
   expect_equal(lengths(list(few$logmarg, few$which, few$postprobs,
                             few$deviance, few$mle, few$shrinkage, few$Q)),
@@ -258,7 +256,7 @@ test_that("BAS sampling without replacement (GROW = FALSE)", {
   # heredity: the interaction only with both main effects leaves 10 of the
   # 16 models, and exactly these are allocated (the models are counted)
   fit <- bas.glm(type ~ bmi * age + glu, data = Pima.tr,
-                 family = binomial(), method = "BAS", GROW = FALSE,
+                 family = binomial(), method = "BAS",
                  force.heredity = TRUE, betaprior = bic.prior(),
                  modelprior = uniform())
   expect_equal(fit$n.models, 10)

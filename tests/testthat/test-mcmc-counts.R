@@ -18,21 +18,19 @@ test_that("bas.lm MCMC and AMCMC frequencies agree with the chain", {
   data(UScrime, package = "MASS")
   UScrime[, -2] <- log(UScrime[, -2])
   for (thin in c(1, 3)) {
-    for (GROW in c(TRUE, FALSE)) {
-      set.seed(1)
-      f <- bas.lm(y ~ ., data = UScrime, method = "MCMC", GROW = GROW,
-                  burnin.iterations = 500, MCMC.iterations = 4000, thin = thin)
-      expect_equal(pip_from_freq(f), f$probne0.MCMC, tolerance = 1e-12)
-      expect_equal(sum(f$freq), kept_iterations(500, 4000, thin))
-      expect_equal(sum(f$postprobs.MCMC), 1)
+    set.seed(1)
+    f <- bas.lm(y ~ ., data = UScrime, method = "MCMC",
+                burnin.iterations = 500, MCMC.iterations = 4000, thin = thin)
+    expect_equal(pip_from_freq(f), f$probne0.MCMC, tolerance = 1e-12)
+    expect_equal(sum(f$freq), kept_iterations(500, 4000, thin))
+    expect_equal(sum(f$postprobs.MCMC), 1)
 
-      set.seed(1)
-      a <- bas.lm(y ~ ., data = UScrime, method = "AMCMC", GROW = GROW,
-                  burnin.iterations = 1000, MCMC.iterations = 4000,
-                  thin = thin)
-      expect_equal(pip_from_freq(a), a$probne0.MCMC, tolerance = 1e-12)
-      expect_equal(sum(a$freq), kept_iterations(1000, 4000, thin))
-    }
+    set.seed(1)
+    a <- bas.lm(y ~ ., data = UScrime, method = "AMCMC",
+                burnin.iterations = 1000, MCMC.iterations = 4000,
+                thin = thin)
+    expect_equal(pip_from_freq(a), a$probne0.MCMC, tolerance = 1e-12)
+    expect_equal(sum(a$freq), kept_iterations(1000, 4000, thin))
   }
 })
 
@@ -55,15 +53,13 @@ test_that("bas.lm MCMC+BAS with thin keeps the counts", {
 test_that("bas.glm MCMC frequencies agree with the chain", {
   data(Pima.tr, package = "MASS")
   for (thin in c(1, 3)) {
-    for (GROW in c(TRUE, FALSE)) {
-      set.seed(3)
-      g <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
-                   betaprior = bic.prior(), method = "MCMC", GROW = GROW,
-                   burnin.iterations = 200, MCMC.iterations = 2000,
-                   thin = thin)
-      expect_equal(pip_from_freq(g), g$probne0.MCMC, tolerance = 1e-12)
-      expect_equal(sum(g$freq), kept_iterations(200, 2000, thin))
-    }
+    set.seed(3)
+    g <- bas.glm(type ~ ., data = Pima.tr, family = binomial(),
+                 betaprior = bic.prior(), method = "MCMC",
+                 burnin.iterations = 200, MCMC.iterations = 2000,
+                 thin = thin)
+    expect_equal(pip_from_freq(g), g$probne0.MCMC, tolerance = 1e-12)
+    expect_equal(sum(g$freq), kept_iterations(200, 2000, thin))
   }
 })
 

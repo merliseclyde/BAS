@@ -486,16 +486,15 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' Currently coefficients that are not estimable are set to zero.  Use caution with
 #' interpreting BMA estimates of parameters.
 #' @param tol 1e-7 as
-#' @param GROW Logical variable to indicate that the output vectors in MCMC are growable.  
-#' Rather than allocate space based on `n.models`, the vectors will grow as needed
-#' if the number of unique models sampled exceeds the initial size of the allocated output vectors controlled by 
-#' `n.models.init`.  This is useful when `n.models` is unknown
-#' before reaching 'MCMC.iterations'.  Default is TRUE.
-#' @param expand variable to control how much to grow vectors with GROW = TRUE 
-#' if number of unique models exceeds the current size of the vectors. 
+#' @param GROW deprecated: the output vectors are always growable (the
+#' samplers with output vectors of fixed size were removed in 2.2.0, after
+#' checks that the two gave the same results).
+#' @param expand variable to control how much to grow the output vectors
+#' if the number of unique models exceeds their current size.
 #' The default is 1.25 times, which allows vectors to grow by 25 percent.
-#' @param n.models.init Initial size of output vectors if GROW = TRUE. The 
-#' default is `n.models = 2500`.
+#' @param n.models.init Initial size of the output vectors of the MCMC
+#' samplers, which grow as needed (see \code{expand}). The
+#' default is \code{n.models = 2500}.
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25. default; used in determining rank of 
@@ -809,7 +808,7 @@ bas.lm <- function(formula,
                    force.heredity = FALSE,
                    pivot = TRUE,
                    tol = 1e-7,
-                   GROW = TRUE,
+                   GROW = deprecated(),
                    expand = 1.25,
                    n.models.init = 2500,
                    bigmem = FALSE,
@@ -942,11 +941,9 @@ bas.lm <- function(formula,
     estimator <- NULL
   }
  
-  if (method == "BAS" & !GROW) {
-    method = "BAS_OLD"
-  }
-  if (method == "AMCMC" & !GROW) {
-    method = "AMCMC_OLD"
+  if (lifecycle::is_present(GROW)) {
+    lifecycle::deprecate_soft("2.2.0", "bas.lm(GROW)",
+                              details = "The output vectors are always growable.")
   }
   
  
@@ -1099,7 +1096,7 @@ bas.lm <- function(formula,
   # the iterations of the MCMC stage of MCMC+BAS, or of the local MCMC of
   # AMCMC, after the burnin that estimate the importance sampling or
   # proposal distribution
-  if (method %in% c("MCMC+BAS", "AMCMC", "AMCMC_OLD")) {
+  if (method %in% c("MCMC+BAS", "AMCMC")) {
     if (is.null(train.iterations)) {
       train.iterations <- if (method == "MCMC+BAS") n.models else p * 25
     }
@@ -1262,25 +1259,6 @@ bas.lm <- function(formula,
   on.exit(.Call(C_set_store_coef, old.store), add = TRUE)
   result <- switch(
     method,
-    "BAS_OLD" = .Call(
-      C_sampleworep_new,
-      Yvec,
-      X,
-      sqrt(weights),
-      prob,
-      modeldim,
-      incint = as.integer(int),
-      alpha = as.numeric(alpha),
-      method = as.integer(method.num),
-      modelprior = modelprior,
-      update = as.integer(update),
-      Rbestmodel = as.integer(bestmodel),
-      plocal = as.numeric(prob.local),
-      Rparents = parents,
-      Rpivot = pivot,
-      Rtol = tol,
-      PACKAGE = "BAS"
-    ),
     "BAS" = .Call(
       C_sampleworep_grow,
       Yvec,
@@ -1405,30 +1383,6 @@ bas.lm <- function(formula,
       RRB = as.integer(asi$RB),
       Rstart = as.integer(asi$start == "initial")
     ),
-    "AMCMC_OLD" = .Call(
-      C_amcmc,
-      Yvec,
-      X,
-      sqrt(weights),
-      prob,
-      modeldim,
-      incint = as.integer(int),
-      alpha = as.numeric(alpha),
-      method = as.integer(method.num),
-      modelprior = modelprior,
-      update = as.integer(update),
-      Rbestmodel = as.integer(bestmodel),
-      plocal = as.numeric(1.0 - prob.rw),
-      as.integer(burnin.iterations + train.iterations),  # all training
-      as.integer(MCMC.iterations),
-      as.numeric(lambda),
-      as.numeric(delta),
-      Rthin = as.integer(thin),
-      Rparents = parents,
-      Rpivot = pivot,
-      Rtol = tol,
-      RIS = as.integer(estimator.code)
-    ),
     "deterministic" = .Call(
       C_deterministic,
       Yvec,
@@ -1531,7 +1485,7 @@ bas.lm <- function(formula,
   }
   
   if (importance.sampling) renormalize = TRUE # do not use MCMC probs and use HT
-  if (method %in% c("MCMC", "AMCMC", "AMCMC_OLD", "ASI")) {
+  if (method %in% c("MCMC", "AMCMC", "ASI")) {
     # number of unique models kept above (n.Unique counts any models that
     # were dropped, so that df below had the wrong length; issue #110)
     result$n.models <- length(result$postprobs)

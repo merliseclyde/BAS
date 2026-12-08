@@ -229,16 +229,15 @@
 #' \code{2^(2^k - 1)} models; with them there are far fewer (the Dedekind numbers,
 #' 7,828,353 for \code{y ~ x1*x2*x3*x4*x5*x6}, rather than \code{2^63}).
 #' Default is FALSE.
-#' @param GROW Logical variable to indicate that the output vectors in MCMC are growable.  
-#' Rather than allocate space based on `n.models`, the vectors will grow as needed
-#' if the number of unique models sampled exceeds the initial size of the allocated output vectors controlled by 
-#' `n.models.init`.  This is useful when `n.models` is unknown
-#' before reaching 'MCMC.iterations'.  Default is TRUE.
-#' @param expand variable to control how much to grow vectors with GROW = TRUE 
-#' if number of unique models exceeds the current size of the vectors. 
+#' @param GROW deprecated: the output vectors are always growable (the
+#' samplers with output vectors of fixed size were removed in 2.2.0, after
+#' checks that the two gave the same results).
+#' @param expand variable to control how much to grow the output vectors
+#' if the number of unique models exceeds their current size.
 #' The default is 1.25 times, which allows vectors to grow by 25 percent.
-#' @param n.models.init Initial size of output vectors if GROW = TRUE. The 
-#' default is `n.models = 2500`.
+#' @param n.models.init Initial size of the output vectors of the MCMC
+#' samplers, which grow as needed (see \code{expand}). The
+#' default is \code{n.models = 2500}.
 #' @param bigmem Logical variable to indicate that there is access to
 #' large amounts of memory (physical or virtual) for enumeration
 #' with large model spaces, e.g. > 2^25.
@@ -400,7 +399,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
                     prob.rw = 0.5,
                     burnin.iterations = NULL, MCMC.iterations = NULL, thin = 1,
                     control = glm.control(), laplace = deprecated(), renormalize = FALSE,
-                    force.heredity = FALSE, GROW = TRUE, expand = 1.25, n.models.init = 2500,
+                    force.heredity = FALSE, GROW = deprecated(), expand = 1.25, n.models.init = 2500,
                     bigmem = FALSE, MCMC.cache = 100,
                     coefficients = TRUE) {
   num.updates <- 10
@@ -668,8 +667,10 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   bestmodel <- as.integer(bestmodel)
 
 
-  if (!GROW & method == "MCMC") method <- "MCMC_OLD"
-  if (!GROW & method == "BAS") method <- "BAS_OLD"
+  if (lifecycle::is_present(GROW)) {
+    lifecycle::deprecate_soft("2.2.0", "bas.glm(GROW)",
+                              details = "The output vectors are always growable.")
+  }
   
 
   if (is.null(n.models)) {
@@ -800,23 +801,6 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   old.store <- .Call(C_set_store_coef, coefficients)
   on.exit(.Call(C_set_store_coef, old.store), add = TRUE)
   result <- switch(method,
-    "MCMC_OLD" = .Call(C_glm_mcmc,
-      RY = y, X = X,
-      Roffset = as.numeric(offset),
-      Rweights = as.numeric(weights),
-      Rprobinit = prob,
-      Rmodeldim = modeldim,
-      modelprior = modelprior,
-      betaprior = betaprior,
-      Rbestmodel = bestmodel,
-      plocal = as.numeric(1.0 - prob.rw),
-      BURNIN_Iterations = as.integer(burnin.iterations),
-      MCMC_Iteration = as.integer(MCMC.iterations),
-      Rthin = as.integer(thin),
-      family = family, Rcontrol = control,
-      Rlaplace = as.integer(laplace),
-      Rparents = parents
-    ),
     "MCMC" = .Call(C_glm_mcmc_grow,
                    RY = y, X = X,
                    Roffset = as.numeric(offset),
@@ -850,21 +834,6 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
       Rupdate = as.integer(update),
       Rlaplace = as.integer(laplace),
       Rparents = parents
-    ),
-    "BAS_OLD" = .Call(C_glm_sampleworep,
-                  RY = y, X = X,
-                  Roffset = as.numeric(offset),
-                  Rweights = as.numeric(weights),
-                  Rprobinit = prob,
-                  RnModels = as.integer(n.models),
-                  modelprior = modelprior,
-                  betaprior = betaprior,
-                  Rbestmodel = bestmodel,
-                  plocal = as.numeric(1.0 - prob.rw),
-                  family = family, Rcontrol = control,
-                  Rupdate = as.integer(update),
-                  Rlaplace = as.integer(laplace),
-                  Rparents = parents
     ),
     "MCMC+BAS" = .Call(C_glm_mcmcbas,
       RY = y,
@@ -992,7 +961,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     result$n.models = length(result$postprobs)
   }
 
-  if (method == "MCMC" | method == "MCMC_OLD") {
+  if (method == "MCMC") {
     # MCMC.iterations = 0: the burnin is not counted, so there are no
     # frequencies to estimate the probabilities from; they are from the
     # marginal likelihoods of the models visited, as with renormalize = TRUE
@@ -1089,7 +1058,7 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
     object$postprobs <- postprobs
 
     method <- eval(object$call$method)
-    if (method == "MCMC+BAS" | method == "MCMC" | method == "MCMC_OLD") {
+    if (method == "MCMC+BAS" | method == "MCMC") {
       object$freq <- object$freq[-drop]
       object$probne0.MCMC <- as.vector(object$freq %*% which)/sum(object$freq)
     }

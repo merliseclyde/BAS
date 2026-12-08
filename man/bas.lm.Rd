@@ -40,7 +40,7 @@ bas.lm(
   force.heredity = FALSE,
   pivot = TRUE,
   tol = 1e-07,
-  GROW = TRUE,
+  GROW = deprecated(),
   expand = 1.25,
   n.models.init = 2500,
   bigmem = FALSE,
@@ -418,18 +418,17 @@ interpreting BMA estimates of parameters.}
 
 \item{tol}{1e-7 as}
 
-\item{GROW}{Logical variable to indicate that the output vectors in MCMC are growable.
-Rather than allocate space based on `n.models`, the vectors will grow as needed
-if the number of unique models sampled exceeds the initial size of the allocated output vectors controlled by 
-`n.models.init`.  This is useful when `n.models` is unknown
-before reaching 'MCMC.iterations'.  Default is TRUE.}
+\item{GROW}{deprecated: the output vectors are always growable (the
+samplers with output vectors of fixed size were removed in 2.2.0, after
+checks that the two gave the same results).}
 
-\item{expand}{variable to control how much to grow vectors with GROW = TRUE 
-if number of unique models exceeds the current size of the vectors. 
+\item{expand}{variable to control how much to grow the output vectors
+if the number of unique models exceeds their current size.
 The default is 1.25 times, which allows vectors to grow by 25 percent.}
 
-\item{n.models.init}{Initial size of output vectors if GROW = TRUE. The 
-default is `n.models = 2500`.}
+\item{n.models.init}{Initial size of the output vectors of the MCMC
+samplers, which grow as needed (see \code{expand}). The
+default is \code{n.models = 2500}.}
 
 \item{bigmem}{Logical variable to indicate that there is access to
 large amounts of memory (physical or virtual) for enumeration

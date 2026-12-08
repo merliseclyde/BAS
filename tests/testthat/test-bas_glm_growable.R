@@ -1,91 +1,67 @@
-context("bas.glm Growable vectors")
+context("bas.glm growable vectors")
 
-# skip("skip test of bas.glm with Growable Vectors when not needed")
-test_that("Test BAS with Growable Vectors when not needed", {
-  data(Pima.tr, package="MASS")
-  # issue #91 implement growable vectors in MCMC_GROWABLE
-  # 
-  set.seed(1)
-  pima_bas2 <- bas.glm(type ~ .,
-                       data = Pima.tr, 
-                       method="BAS",  
-                       initprobs=c(1,rep(.4, ncol(Pima.tr)-1)),
-                       betaprior = bic.prior(), family = binomial(),
-                       modelprior = uniform(), GROW = TRUE)
-  set.seed(1)
- pima_bas1 <- bas.glm(type ~ .,
-                       data = Pima.tr, method="BAS",  
-                       initprobs=rep(.4, ncol(Pima.tr)-1),
-                       betaprior = bic.prior(), family = binomial(),
-                       modelprior = uniform(), GROW = FALSE)
-  expect_equal(pima_bas1$n.models, pima_bas2$n.models)
-  expect_equal(pima_bas1$postprobs, pima_bas2$postprobs)
-  expect_equal(pima_bas1$logmarg, pima_bas2$logmarg)
-  expect_equal(pima_bas1$probne0, pima_bas2$probne0)
-  
+# The samplers with output vectors of a fixed size (GROW = FALSE) were
+# removed after checks that they gave the same results; these tests check
+# that how the vectors grow does not change the results.
+
+test_that("growing the vectors does not change MCMC", {
+  data(Pima.tr, package = "MASS")
+  fit <- function(...) {
+    set.seed(1)
+    bas.glm(type ~ ., data = Pima.tr, method = "MCMC",
+            MCMC.iterations = 10000, burnin.iterations = 1000,
+            betaprior = bic.prior(), family = binomial(),
+            modelprior = uniform(), ...)
+  }
+  big <- fit(n.models = 2^7)
+  for (small in list(fit(n.models = 5), fit(n.models = 5, expand = 3))) {
+    expect_equal(small$n.models, big$n.models)
+    expect_equal(small$which, big$which)
+    expect_equal(small$logmarg, big$logmarg)
+    expect_equal(small$freq, big$freq)
+    expect_equal(small$postprobs, big$postprobs)
+    expect_equal(small$probne0, big$probne0)
+  }
+  # GROW is ignored (lifecycle::deprecate_soft)
+  expect_warning(g <- fit(n.models = 2^7, GROW = FALSE), "deprecated")
+  expect_equal(g$logmarg, big$logmarg)
+  expect_equal(g$freq, big$freq)
 })
 
-test_that("Test MCMC with Growable Vectors when not needed", {
-  data(Pima.tr, package="MASS")
-  # issue #91 implement growable vectors in MCMC_GROWABLE
-  # 
+test_that("BAS samples all models", {
+  data(Pima.tr, package = "MASS")
   set.seed(1)
-  pima_bas2 <- bas.glm(type ~ .,
-                       data = Pima.tr, 
-                       method="MCMC",  MCMC.it = 10000, burnin = 1000,
-                       initprobs=c(1,rep(.4, ncol(Pima.tr)-1)),
-                       betaprior = bic.prior(), family = binomial(),
-                       modelprior = uniform(), renormalize = FALSE, GROW = FALSE)
-  set.seed(1)
-  pima_bas1 <- bas.glm(type ~ .,
-                       data = Pima.tr, method="MCMC",  
-                       MCMC.it = 10000, burnin = 1000,  n.models = pima_bas2$n.models,
-                       initprobs=rep(.4, ncol(Pima.tr)-1),
-                       betaprior = bic.prior(), family = binomial(),
-                       modelprior = uniform(), renormalize = FALSE, GROW = TRUE)
-  
-  expect_equal(pima_bas1$n.models, pima_bas2$n.models)
-  expect_equal(pima_bas1$postprobs, pima_bas2$postprobs)
-  expect_equal(pima_bas1$logmarg, pima_bas2$logmarg)
-  expect_equal(pima_bas1$freq, pima_bas2$freq)
-  expect_equal(pima_bas1$probne0, pima_bas2$probne0)
-
+  b <- bas.glm(type ~ ., data = Pima.tr, method = "BAS",
+               initprobs = c(1, rep(0.4, ncol(Pima.tr) - 1)),
+               betaprior = bic.prior(), family = binomial(),
+               modelprior = uniform())
+  d <- bas.glm(type ~ ., data = Pima.tr, method = "deterministic",
+               n.models = 2^7, betaprior = bic.prior(), family = binomial(),
+               modelprior = uniform())
+  expect_equal(b$n.models, 2^7)
+  expect_equal(sort(b$logmarg), sort(d$logmarg))
+  expect_equal(b$probne0, d$probne0)
 })
 
-
-test_that("Test MCMC with Growable Vectors when needed", {
-  # issue #91 implement growable vectors in MCMC_GROWABLE
-
-})
-
-test_that("poisson regression GROWABLE", {
+test_that("poisson regression with growing vectors", {
   data(crabs, package = "glmbb")
-  set.seed(1)
-  crabs.MCMCbas <- bas.glm(satell ~ color * spine * width + weight,
-                           data = crabs,
-                           family = poisson(),
-                           betaprior = EB.local(), modelprior = uniform(),
-                           method = "MCMC+BAS", 
-                           n.models = 1024, burnin = 1000, MCMC.iterations = 10000,
-                           prob.rw = .95
-  )
-  
   set.seed(1)
   crabs.MCMC <- bas.glm(satell ~ color * spine * width + weight,
                         data = crabs,
                         family = poisson(),
                         betaprior = EB.local(), modelprior = uniform(),
-                        method = "MCMC", 
+                        method = "MCMC",
                         burnin = 1000, MCMC.iterations = 10000,
-                        prob.rw = .95, GROW = FALSE
+                        prob.rw = .95
   )
   set.seed(1)
   crabs.MCMCbas <- bas.glm(satell ~ color * spine * width + weight,
                            data = crabs,
                            family = poisson(),
                            betaprior = EB.local(), modelprior = uniform(),
-                           method = "MCMC+BAS", 
-                           n.models = crabs.MCMC$n.models, burnin = 1000+10000+1, MCMC.iterations = 0,
+                           method = "MCMC+BAS",
+                           n.models = crabs.MCMC$n.models, burnin = 1000 + 10000 + 1,
+                           MCMC.iterations = 0,
                            prob.rw = .95
   )
   set.seed(1)
@@ -93,20 +69,17 @@ test_that("poisson regression GROWABLE", {
                             data = crabs,
                             family = poisson(),
                             betaprior = EB.local(), modelprior = uniform(),
-                            method = "MCMC", 
-                            n.models = 2999, burnin = 1000, MCMC.iterations = 10000,
-                            prob.rw = .95, GROW = TRUE
+                            method = "MCMC",
+                            n.models = 50, burnin = 1000, MCMC.iterations = 10000,
+                            prob.rw = .95
   )
-  
+
   expect_null(plot(crabs.MCMCGrow))
   expect_equal(0, sum(crabs.MCMC$shrinkage > 1))
   expect_equal(0, sum(crabs.MCMCGrow$shrinkage > 1))
   expect_equal(crabs.MCMC$freq, crabs.MCMCGrow$freq)
   expect_equal(crabs.MCMC$probne0, crabs.MCMCGrow$probne0)
-  expect_equal(crabs.MCMC$postprobs.MCMC,crabs.MCMCGrow$postprobs)
-  expect_equal(crabs.MCMC$probne0.MCMC,crabs.MCMCGrow$probne0.MCMC)
+  expect_equal(crabs.MCMC$postprobs.MCMC, crabs.MCMCGrow$postprobs.MCMC)
+  expect_equal(crabs.MCMC$probne0.MCMC, crabs.MCMCGrow$probne0.MCMC)
   expect_equal(crabs.MCMCbas$logmarg, crabs.MCMCGrow$logmarg)
-  # currently not equal but not used  
-  #  expect_equal(crabs.MCMC$freq, crabs.MCMCbas$freq)  
 })
-

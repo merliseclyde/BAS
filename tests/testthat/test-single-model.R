@@ -66,13 +66,11 @@ test_that("bas.glm: every sampling method fits a single model", {
     method = "BAS", n.models = 1, initial_model = best
   )
   for (method in c("MCMC", "MCMC+BAS")) {
-    for (GROW in c(TRUE, FALSE)) {
-      fit <- bas.glm(y ~ x1 + x2 + x3,
-        data = d, family = binomial(),
-        method = method, n.models = 1, initial_model = best, GROW = GROW
-      )
-      expect_same_single_model(fit, ref)
-    }
+    fit <- bas.glm(y ~ x1 + x2 + x3,
+      data = d, family = binomial(),
+      method = method, n.models = 1, initial_model = best
+    )
+    expect_same_single_model(fit, ref)
   }
   # the single model is fit with method = "BAS"
   fit <- bas.glm(y ~ x1 + x2 + x3,
@@ -102,13 +100,6 @@ test_that("bas.lm: every sampling method fits a single model", {
     n.models = 1, initial_model = best
   )
   expect_same_single_model(fit, ref)
-  for (method in c("BAS", "AMCMC")) {
-    fit <- bas.lm(yc ~ x1 + x2 + x3,
-      data = d,
-      method = method, GROW = FALSE, n.models = 1, initial_model = best
-    )
-    expect_same_single_model(fit, ref)
-  }
 })
 
 test_that("single model with include.always and force.heredity", {

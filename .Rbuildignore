@@ -39,3 +39,4 @@ src/copyright.txt
 apply-patch-example
 ^papers$
 ^tools$
+CLAUDE.md

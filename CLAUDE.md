@@ -1,0 +1,133 @@
+# BAS — notes for Claude Code
+
+BAS (Bayesian Adaptive Sampling) is an R package for Bayesian model
+averaging and variable selection in linear and generalized linear models.
+Repository: github.com/merliseclyde/BAS.  R front end, with the samplers,
+marginal likelihoods and estimators in C (and Fortran: `src/dch1up.f`, keep
+it).  BAS is used by JASP, so changes to defaults and outputs matter
+downstream.
+
+## Conventions
+
+- **Base R** in package code; no tidyverse.  Speed and memory matter: the
+  sampler and estimator code goes in **C**, not R.  An R version of an
+  estimator may exist only as a reference for tests (e.g.
+  `R/FPS-estimators.R`, `.fps.estimates()`, which mirrors the C).
+- **New function names use underscores** (`Gamma_EB`, `negbin_FB`), not
+  dots, so they don't look like S3 methods.  The existing code is a mix;
+  don't rename old functions.
+- Arguments are deprecated with `lifecycle::deprecate_soft("<version>",
+  "bas.lm(arg)", details = ...)` and a `deprecated()` default (see `GROW`,
+  `bestmodel`).
+- Documentation is roxygen in `R/*.R`; regenerate `man/` with
+  `devtools::document()`.  Every user-visible change gets an entry under
+  "Changes" at the top of `NEWS.md`, with the evidence for it (numbers from a
+  test or benchmark).
+- Aim for tests that reach every line (codecov).  Code that can't be reached
+  should be removed, not left untested.
+- Linear models: pivoted Cholesky (not QR) for coefficients and SEs.
+
+## Workflow
+
+- Work on the **`devel`** branch, or a feature branch off it.  Don't commit
+  or push unless asked; describe the change and let me review the diff.
+- Before calling something done: run the tests (below), and `R CMD check`
+  for anything that changes arguments or documentation (codoc mismatches
+  between `R/` and `man/` are the usual failure).
+- When adding a C entry point: declare it in `src/bas.h` if shared, and
+  register it in `src/init.c` with the right **argument count**.  A wrong
+  count fails only at run time.
+
+## Tests
+
+```sh
+# all tests, including the slow ones skipped on CRAN
+NOT_CRAN=true Rscript -e 'devtools::test()'
+# one file
+NOT_CRAN=true Rscript -e 'devtools::test(filter = "bas-FPS")'
+R CMD build . && R CMD check --as-cran BAS_*.tar.gz
+```
+
+Tests compare samplers with the **exact posterior by enumeration** (UScrime,
+p = 15; Hald; Pima.tr for GLMs), or two code paths with the same seed.
+Some tests need glmbb and faraway (Suggests).
+
+## Code map (C)
+
+| Method | bas.lm | bas.glm |
+|---|---|---|
+| BAS (sampling without replacement) | `lm_sampleworep_grow.c` | `glm_sampleworep_grow.c` |
+| MCMC | `lm_mcmc_grow.c` | `glm_mcmc_grow.c` |
+| MCMC+BAS | `lm_mcmcbas.c` | `glm_mcmcbas.c` |
+| AMCMC (adaptive MH, optional importance sampling) | `lm_amcmc_growable.c` | — |
+| ASI (Griffin, Latuszynski and Steel, 2021) | `lm_asi.c` | — |
+| deterministic | `lm_deterministic.c` | `glm_deterministic.c` |
+
+Shared: `tree_structures.c` (the sampling tree, including the dependent
+tree), `amcmc-funs.c` (`update_Cov`, `cond_prob`), `model_probabilities.c`
+(log priors, `compute_modelprobs`, the HT/HH/Bayes_HT/Bayes_Basu/BFPS
+estimators in `compute_FPS_estimates`), `model_cache.c`.
+
+The non-growable samplers (`GROW = FALSE`) were removed in 2.2.0; output
+vectors start at `n.models`/`n.models.init` and grow by `expand`.
+
+Things that are easy to get wrong:
+
+- `XtX` from `PrecomputeData()` holds **only the upper triangle** (`dsyrk
+  "U"`); read it through a symmetric accessor.
+- Log priors: `compute_prior_probs()` returns the **log** prior.  Prior
+  slots not filled are initialized to `-Inf` (probability 0, not 1).
+- `SetModel_lm()` **UNPROTECTs 3** (the model, coefficient and SE vectors).
+  Every path that PROTECTs those three must either call it or `UNPROTECT(3)`.
+- Anything stored before the first check for growing the output vectors
+  must fit in the initial size (ASI's chains: at least one slot per chain).
+- MCMC+BAS: the models from the MCMC stage (the first `n.Unique`) are a
+  **certainty stratum** for BFPS: in the sum over the sample, but not in
+  Basu's ratio, the mean of m / q (they are selected for large m).
+- AMCMC and MCMC+BAS: `burnin.iterations` is a burnin (models kept, not
+  counted); `train.iterations` trains the proposal.  `bas.glm`'s MCMC+BAS
+  still uses the old meaning (burnin = the whole MCMC stage); to do.
+
+## Benchmarks: `tools/benchmarks/` (in `.Rbuildignore`)
+
+```sh
+Rscript tools/benchmarks/run.R --tier=1 --lib=<lib> --out=bench1 --reps=10 --cores=8
+Rscript tools/benchmarks/run.R --tier=2 --lib=<lib> --out=bench2 --reps=5 --cores=8
+Rscript tools/benchmarks/summarize.R --out=bench2
+```
+
+- Tier 1: p ≤ 20, against the exact posterior by enumeration.  Tier 2: p of
+  41 to 100 (FLS, diabetes64, ozone54, tecator100, two simulations), against
+  four long MCMC runs.  Tier 3 (p ≥ 1000) is to come.
+- `--lib` is a library with the BAS build to test: install into a scratch
+  library (`R CMD INSTALL -l <lib> .`) rather than over the user library.
+- Each run is cached in `<out>/tasks/`, and the references in
+  `<out>/truth/`, so an interrupted run resumes.  Delete the tasks when the
+  sampler code changes.  CPU times are wall clock: don't run other heavy work
+  alongside.
+- `mcmcbas-length.R`: the experiment on the length of the MCMC stage of
+  MCMC+BAS.  The report is `report.qmd` (Quarto for now; to move to .Rnw).
+- Compare at equal numbers of models **and** at equal CPU time.
+
+## Research context
+
+AMCMC is research in progress (the NSF proposal): adaptive independence MH
+with dependent Bernoulli proposals from Cholesky regressions, and
+finite-population (HT, Basu, BFPS) estimators for BMA.  Focus: the Bayesian
+estimators.  From the benchmarks so far: MCMC+BAS with
+`tree.prob = "dependent"` and `estimator = "BFPS"` is the most accurate per
+model and usually per CPU second; it improves with longer training (about
+2 × n.models).  ASI is kept as close as possible to Griffin et al.'s Matlab
+code (`ASI_sampler.m`, Version 3.0), as a comparison with their published
+method; with many chains and a prior inclusion probability of 0.5 its
+chains can be trapped at a bad start (`asi.control$start`).
+
+Open threads:
+
+- ASI as the training stage of MCMC+BAS (an option).
+- A "dependent ASI": Griffin-style adaptive scaling of the dependent
+  Bernoulli proposals from the start, then importance sampling.
+- `train.iterations` for `bas.glm` MCMC+BAS; rerun tier 1 with the new
+  meaning; tier 3.
+- `bas.glm` speed (Cholesky IRLS, warm starts, caching marginal likelihoods
+  only); Firth regression for separation (issue #63).
