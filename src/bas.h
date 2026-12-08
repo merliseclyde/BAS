@@ -127,9 +127,24 @@ double *makeprob(double *prob, double *y, double c, double w, double
 		 sigma2, int p, int inc_int);
 void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim, struct Var *vars,
                  int k, int p, int n, int kt, int *model, SEXP Rparents);
-void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim, 
-                 struct Var *vars, int k, int p, int n, int kt, int *model, 
-                 double *real_model, double *marg_probs, double *Cov, double delta);
+void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
+                     struct Var *vars, int k, int p, int n, int kt, int *model,
+                     double *real_model, double *marg_probs, double *Cov,
+                     double delta, SEXP Rparents);
+void GetNextModel_swop_AMC(NODEPTR branch, struct Var *vars, int *model,
+                           int n, int m, double *pigamma, SEXP modeldim,
+                           SEXP Rparents, double *real_model,
+                           double *marg_probs, double *Cov, double delta);
+void compute_sampleprobs_modelspace_AMC(SEXP modelspace, SEXP modeldim,
+                                        SEXP Rlogq, struct Var *vars, int n,
+                                        int p, int k, int *model,
+                                        double *real_model, double *marg_probs,
+                                        double *Cov, double delta,
+                                        SEXP Rparents);
+void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
+                            double *marg_probs, double *Cov, double delta,
+                            int nsim, int *model, double *real_model,
+                            SEXP modeldim, double *Pq, double *logZ);
   
 void update_tree_file(struct Node *tree, SEXP modeldim, struct Var *vars, int k, int p, int n, int kt, FILE *file);
 double random_switch_heredity(int *model, struct Var *vars, int n, int pmodel, int *varin, int *varout, SEXP Rparents);

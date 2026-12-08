@@ -276,28 +276,49 @@ void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim,
   }
 }
 
-void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim, 
-                 struct Var *vars, int k, int p, int n, int kt, int *model, double *real_model, double *marg_probs, double *Cov, double delta)
+/* the probability of including variable vars[level] at a node of the tree
+   under the dependent ("AMC") proposal: the conditional probability given
+   the path to the node (the variables before it in vars, in real_model),
+   from the regression of the indicators on those before them (cond_prob(),
+   in [delta, 1 - delta]), and 0 if a parent is missing (force.heredity) */
+static double node_prob_AMC(int *model, double *real_model, int level,
+                            struct Var *vars, int n, SEXP Rparents,
+                            double *marg_probs, double *Cov, double delta)
 {
-  int i,m, bit;
+  if (has_heredity(Rparents) &&
+      got_parents(model, Rparents, level, vars, n) <= 0.0) return 0.0;
+  return cond_prob(real_model, level, n, marg_probs, Cov, delta);
+}
+
+/* reset the probabilities of the nodes of the tree on the paths of models
+   0, ..., kt to the conditional probabilities of the dependent proposal,
+   and remove the probability of those models (as update_tree() does with
+   the independent probabilities); the indicators of each model are reset
+   (they were set once for all models, so that each model's path included
+   the variables of the models before it) */
+void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
+                     struct Var *vars, int k, int p, int n, int kt, int *model,
+                     double *real_model, double *marg_probs, double *Cov,
+                     double delta, SEXP Rparents)
+{
+  int i, m, bit;
   double prone, pigamma, przero;
   SEXP model_m;
   struct Node *branch;
-  
-  memset(model, 0, n*sizeof(int));
-  memset(real_model, 0.0, n*sizeof(double));
+
   for (m = 0;  m <= kt; m++) {
     branch = tree;
-    PROTECT(model_m = VECTOR_ELT(modelspace, m));
-    
+    model_m = VECTOR_ELT(modelspace, m);
+    memset(model, 0, p * sizeof(int));
     for (i = 0; i < INTEGER(modeldim)[m]; i++)
       model[INTEGER(model_m)[i]] = 1;
-    
+    for (i = 0; i < n; i++) real_model[i] = (double) model[vars[i].index];
+
     pigamma = 0.0;
     for (i = 0; i < n; i++) {
-      real_model[i] = (double) model[vars[i].index];
       if (branch->update != kt) {
-        branch->prob = cond_prob(real_model,i, n, marg_probs,Cov, delta);
+        branch->prob = node_prob_AMC(model, real_model, i, vars, n, Rparents,
+                                     marg_probs, Cov, delta);
         branch->update = kt;
       }
       bit = model[vars[i].index];
@@ -309,7 +330,7 @@ void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
         branch = branch->zero;
       }
     }
-    
+
     branch = tree;
     for (i = 0; i < n; i++) {
       bit = model[vars[i].index];
@@ -326,12 +347,101 @@ void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
       if  (przero <= 0.0 )  przero = 0.;
       branch->prob  = prone/(prone + przero);
       if (prone <= 0.0) branch->prob = 0.;
-      
+
       if (bit == 1) branch = branch->one;
       else branch = branch->zero;
     }
-    UNPROTECT(1);
   }
+  (void) k;
+}
+
+/* GetNextModel_swop() with the dependent proposal: a node created on the
+   way down has the conditional probability given its path, rather than
+   the independent probability of its variable */
+void GetNextModel_swop_AMC(NODEPTR branch, struct Var *vars, int *model,
+                           int n, int m, double *pigamma, SEXP modeldim,
+                           SEXP Rparents, double *real_model,
+                           double *marg_probs, double *Cov, double delta)
+{
+  for (int i = 0; i < n; i++) {
+    pigamma[i] = 1.0;
+    int bit = withprob(branch->prob);
+    model[vars[i].index] = bit;
+    real_model[i] = (double) bit;
+    INTEGER(modeldim)[m] += bit;
+    if (bit == 1) {
+      for (int j = 0; j <= i; j++) pigamma[j] *= branch->prob;
+      if (i < n-1 && branch->one == NULL)
+        branch->one = make_node(node_prob_AMC(model, real_model, i+1, vars, n,
+                                              Rparents, marg_probs, Cov, delta));
+      if (i == n-1 && branch->one == NULL) branch->one = make_node(0.0);
+      branch = branch->one;
+    } else {
+      for (int j = 0; j <= i; j++) pigamma[j] *= (1.0 - branch->prob);
+      if (i < n-1 && branch->zero == NULL)
+        branch->zero = make_node(node_prob_AMC(model, real_model, i+1, vars, n,
+                                               Rparents, marg_probs, Cov, delta));
+      if (i == n-1 && branch->zero == NULL) branch->zero = make_node(0.0);
+      branch = branch->zero;
+    }
+  }
+}
+
+/* log q of each of models 0, ..., k - 1 under the dependent proposal: the
+   sum over the variables of the log conditional probabilities (on the log
+   scale, as the product underflows for large p) */
+void compute_sampleprobs_modelspace_AMC(SEXP modelspace, SEXP modeldim,
+                                        SEXP Rlogq, struct Var *vars, int n,
+                                        int p, int k, int *model,
+                                        double *real_model, double *marg_probs,
+                                        double *Cov, double delta,
+                                        SEXP Rparents)
+{
+  for (int m = 0; m < k; m++) {
+    SEXP model_m = VECTOR_ELT(modelspace, m);
+    memset(model, 0, p * sizeof(int));
+    for (int i = 0; i < INTEGER(modeldim)[m]; i++) model[INTEGER(model_m)[i]] = 1;
+    for (int i = 0; i < n; i++) real_model[i] = (double) model[vars[i].index];
+    double logq = 0.0;
+    for (int i = 0; i < n; i++) {
+      double pr = node_prob_AMC(model, real_model, i, vars, n, Rparents,
+                                marg_probs, Cov, delta);
+      logq += (model[vars[i].index] == 1) ? log(pr) : log1p(-pr);
+    }
+    REAL(Rlogq)[m] = logq;
+  }
+}
+
+/* the marginal probabilities P_q(gamma_j = 1) of the dependent proposal of
+   the tree, by simulating nsim models from it (no models are fit): each
+   variable in turn with node_prob_AMC(), the probability at the node of
+   the tree, which is 0 when a parent is missing, so that q is a
+   distribution over the models that satisfy the constraints (logZ = 0);
+   Pq is the average of those probabilities over the draws
+   (Rao-Blackwellized; in [delta, 1 - delta] without constraints).  Pq is
+   indexed by variable, with the variables not sampled (j >= n in vars) at
+   their fixed value in model. */
+void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
+                            double *marg_probs, double *Cov, double delta,
+                            int nsim, int *model, double *real_model,
+                            SEXP modeldim, double *Pq, double *logZ)
+{
+  double *sumprob = (double *) R_alloc(p, sizeof(double));
+  memset(sumprob, 0, p * sizeof(double));
+  for (int s = 0; s < nsim; s++) {
+    for (int i = 0; i < n; i++) {
+      double pr = node_prob_AMC(model, real_model, i, vars, n, Rparents,
+                                marg_probs, Cov, delta);
+      sumprob[vars[i].index] += pr;
+      int bit = withprob(pr);
+      model[vars[i].index] = bit;
+      real_model[i] = (double) bit;
+    }
+  }
+  for (int i = 0; i < n; i++) Pq[vars[i].index] = sumprob[vars[i].index] / (double) nsim;
+  for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
+  *logZ = 0.0;
+  (void) modeldim;
 }
 
 void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars,

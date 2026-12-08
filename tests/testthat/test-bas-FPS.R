@@ -151,3 +151,73 @@ test_that("the models not filled when the sampler stops early are dropped", {
     expect_equal(sum(f$postprobs), 1)
   }
 })
+
+test_that("MCMC+BAS with the dependent tree (tree.prob = \"dependent\")", {
+  key <- function(f) vapply(f$which, paste, "", collapse = ",")
+  data(Hald)
+  exact <- bas.lm(Y ~ ., data = Hald, modelprior = uniform())
+  for (est in c("renormalized", "BFPS")) {
+    set.seed(7)
+    f <- bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", tree.prob = "dependent",
+                estimator = est, burnin.iterations = 100, n.models = 16,
+                modelprior = uniform())
+    expect_equal(f$tree.prob, "dependent")
+    expect_false(any(duplicated(key(f))))
+    expect_equal(f$n.models, 16)
+    expect_equal(f$probne0, exact$probne0, tolerance = 1e-8)
+  }
+  # the R reference, with q of the dependent proposal
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  set.seed(8)
+  b <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = "BFPS",
+              tree.prob = "dependent", burnin.iterations = 1000, n.models = 500,
+              modelprior = uniform())
+  expect_false(any(duplicated(key(b))))
+  r <- ref(b, "Bayes_Basu", 1)
+  expect_equal(b$probne0, r$probne0, tolerance = 1e-10)
+  expect_equal(b$postprobs, r$postprobs, tolerance = 1e-10)
+  expect_equal(b$missing.mass, r$missing.mass, tolerance = 1e-10)
+  expect_true(all(b$Pq[-1] >= 0.025 & b$Pq[-1] <= 0.975))
+  expect_lt(sum(b$sampleprobs), 1)
+  # ignored with the other methods
+  expect_warning(bas.lm(Y ~ ., data = Hald, tree.prob = "dependent"), "ignored")
+})
+
+test_that("the dependent tree improves BFPS", {
+  skip_on_cran()
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  ex <- bas.lm(y ~ ., data = UScrime, method = "BAS", modelprior = uniform(),
+               n.models = 2^15)
+  rmse <- function(tp, est) {
+    set.seed(9)
+    f <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", estimator = est,
+                tree.prob = tp, burnin.iterations = 2000, n.models = 1000,
+                modelprior = uniform())
+    sqrt(mean((f$probne0 - ex$probne0)^2))
+  }
+  dep <- rmse("dependent", "BFPS")
+  expect_lt(dep, rmse("dependent", "renormalized"))
+  expect_lt(dep, rmse("independent", "BFPS"))
+  expect_lt(dep, 0.03)
+})
+
+test_that("the dependent tree with force.heredity", {
+  key <- function(f) vapply(f$which, paste, "", collapse = ",")
+  data(Hald)
+  exact <- bas.lm(Y ~ .^2, data = Hald, force.heredity = TRUE,
+                  modelprior = uniform())
+  for (nm in c(40, exact$n.models)) {
+    set.seed(10)
+    f <- bas.lm(Y ~ .^2, data = Hald, method = "MCMC+BAS", force.heredity = TRUE,
+                tree.prob = "dependent", estimator = "BFPS",
+                burnin.iterations = 200, n.models = nm, modelprior = uniform())
+    expect_true(all(key(f) %in% key(exact)))
+    expect_false(any(duplicated(key(f))))
+    # q is a distribution over the models that satisfy the constraints
+    expect_lte(sum(f$sampleprobs), 1 + 1e-10)
+  }
+  expect_equal(f$probne0, exact$probne0, tolerance = 1e-6)
+  expect_equal(f$missing.mass, 0, tolerance = 1e-6)
+})

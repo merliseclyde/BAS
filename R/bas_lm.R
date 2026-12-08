@@ -387,6 +387,20 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
 #' independent Bernoulli sampling probabilities at the end of the BAS stage.
 #' Ignored with the other methods.
+#' @param tree.prob the sampling probabilities of the tree of models in the
+#' BAS stage of \code{method = "MCMC+BAS"}: "independent" (default), the
+#' product of independent Bernoulli probabilities, the marginal inclusion
+#' probabilities estimated in the MCMC stage; or "dependent", the
+#' conditional probability of each variable given those before it in the
+#' tree, from the regressions of each indicator on the indicators before it
+#' estimated from the MCMC stage (the proposal of "AMCMC", with
+#' \code{lambda} and \code{delta}).  With "dependent" the tree is not updated
+#' in the BAS stage, and the sampling probabilities \eqn{q} for
+#' \code{estimator = "BFPS"} are those of the dependent proposal, with its
+#' marginals estimated by simulating from it (with \code{force.heredity},
+#' a variable whose parent is missing has probability 0, so that \eqn{q} is
+#' a distribution over the models that satisfy the constraints).  Ignored
+#' with the other methods.
 #' @param FPS deprecated; use \code{estimator} ("none" is
 #' \code{estimator = "renormalized"} and "Bayes_HT" is
 #' \code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).
@@ -470,6 +484,8 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' which include the prediction for the models not sampled; \code{postprobs}
 #' are then the posterior probabilities of the sampled models, which sum to
 #' one less \code{missing.mass}}
+#' \item{tree.prob}{with \code{method = "MCMC+BAS"}, the sampling probabilities
+#' of the tree (see the argument)}
 #' \item{logC}{the log of the estimate of the normalizing constant, the sum
 #' over all models of the marginal likelihood times the prior probability}
 #' \item{missing.mass}{the estimated posterior probability of the models not
@@ -716,6 +732,7 @@ bas.lm <- function(formula,
                    renormalize = FALSE, 
                    importance.sampling = FALSE,
                    estimator = NULL,
+                   tree.prob = c("independent", "dependent"),
                    FPS = NULL,
                    force.heredity = FALSE,
                    pivot = TRUE,
@@ -826,6 +843,11 @@ bas.lm <- function(formula,
       estimator <- switch(FPS, none = "renormalized", Bayes_HT = "BFPS",
                           stop("FPS must be \"none\" or \"Bayes_HT\""))
     }
+  }
+  tree.prob <- match.arg(tree.prob)
+  if (tree.prob == "dependent" && method != "MCMC+BAS") {
+    warning("tree.prob is only used with method = \"MCMC+BAS\"; it is ignored",
+            call. = FALSE)
   }
   estimator.code <- 0L
   if (importance.sampling) {
@@ -1198,7 +1220,8 @@ bas.lm <- function(formula,
       Rparents = parents,
       Rpivot = pivot,
       Rtol = tol,
-      RFPS = as.integer(estimator.code)
+      RFPS = as.integer(estimator.code),
+      Rtreeprob = as.integer(tree.prob == "dependent")
     ),
     "MCMC" = .Call(
       C_mcmc_grow,
@@ -1324,6 +1347,7 @@ bas.lm <- function(formula,
     if (comp %in% names(result) && is.null(result[[comp]])) result[[comp]] <- NULL
   }
   result$estimator <- estimator
+  if (method == "MCMC+BAS") result$tree.prob <- tree.prob
   result$include.always <- keep
   # for summaries by term under force.heredity (term.groups(), summary.R)
   if (force.heredity) {
