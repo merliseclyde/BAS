@@ -216,34 +216,78 @@ static double log_add(double a, double b)
 }
 
 /* Estimators of the posterior distribution over models from a sample of
-   models drawn from a proposal q (GitHub issue #20 follow-up; Clyde,
-   "Estimating posterior model probabilities via Bayesian model based
-   sampling").  With m_i = p(Y | M_i) p(M_i) and S the distinct models
-   drawn (those with finite logq), the normalizing constant
-   C = sum_Gamma m_i is estimated by
+   models drawn from a proposal q (Clyde, "Estimating posterior model
+   probabilities via Bayesian model based sampling").  With
+   m_i = p(Y | M_i) p(M_i) and S the n distinct models drawn (those with
+   finite logq), the normalizing constant C = sum_Gamma m_i is estimated by
 
-     1 HT          Horvitz-Thompson for T draws with replacement,
-                   C = sum_S m_i / pi_i, pi_i = 1 - (1 - q_i)^T; the model
-                   probabilities and PIPs are the ratio estimators
-                   (m_i / pi_i) / C
-     2 HH          Hansen-Hurwitz (self-normalized importance sampling),
-                   C = (1/T) sum_S n_i m_i / q_i, with weights n_i m_i / q_i
-     3 Bayes_HT    the super-population model with mean pi_i beta and
-                   variance pi_i^2 / (1 - pi_i) (Ghosh and Sinha, 1990),
-                   whose posterior mean of C is HT: model probabilities
-                   m_i / C, and the HT weights for BMA (postprobs.bma, PIPs)
-     4 Bayes_Basu  Basu (1971): mean q_i beta and variance q_i^2 sigma^2,
-                   beta = mean_S(m_i / q_i), C = sum_S m_i + beta (1 - sum_S q_i);
-                   model probabilities m_i / C; BMA weights
-                   (m_i + (1 - sum_S q) m_i / (n q_i)) / C; and PIPs from the
-                   model stratified by gamma_j, with the unsampled mass of
-                   q with gamma_j = 1 from Pq[j] = P_q(gamma_j = 1)
+     1 HT    Horvitz-Thompson for T draws with replacement (AMCMC),
+             C = sum_S m_i / pi_i, pi_i = 1 - (1 - q_i)^T; the model
+             probabilities and PIPs are the ratio estimators
+             (m_i / pi_i) / C
+     2 HH    Hansen-Hurwitz (self-normalized importance sampling),
+             C = (1/T) sum_S n_i m_i / q_i, with weights n_i m_i / q_i
+     4 - 7   BFPS, the super-population ratio model
+               m_i = x_i beta + x_i e_i,  e_i ~ N(0, sigma^2 / v_i),
+             flat prior on beta, for every model in Gamma, with code
+             4 + variance + 2 * size:
+               size 0 ("q"):  x_i = q_i, whose total over the models not
+                              sampled is X = R = 1 - sum_S q
+               size 1 ("pi"): x_i = 1 - exp(-tau q_i), the approximation of
+                              Rosen (1997) to the inclusion probabilities of
+                              successive sampling, with tau such that the
+                              total of x over Gamma, sum_S x + tau R (x is
+                              about tau q for the models not sampled), is n;
+                              X = tau R
+               variance 0 ("Basu"): v_i = 1 (Basu, 1971)
+               variance 1 ("GS"):   v_i = 1 - x_i (Ghosh and Sinha, 1990)
+             beta = sum_S v_i (m_i / x_i) / sum_S v_i, C = sum_S m_i + X beta;
+             model probabilities m_i / C; BMA weights
+             (m_i + X (v_i / sum_S v) m_i / x_i) / C; and PIPs from the model
+             stratified by gamma_j, with the unsampled q with gamma_j = 1,
+             R1 = Pq[j] - sum_{S, gamma_j = 1} q in [0, R] (Pq[j] =
+             P_q(gamma_j = 1)), and X_g = R_g or tau R_g.  With "GS" and "pi",
+             C = sum_S m_i / x_i, the HT form with x for pi, and the BMA
+             weights are proportional to m_i / x_i.
 
    Everything is on the log scale (m_i and q_i underflow for large p).
    lw = logmarg + logprior; models with logq = -Inf or lw = -Inf are not
    in S and get probability 0.  bmaw may be NULL (estimators 1 and 2).
    missing is 1 - sum_S m_i / C, the estimated posterior probability of the
    models not sampled. */
+
+/* log(1 - exp(x)) for x < 0 */
+static double log1mexp_fps(double x)
+{
+  return (x > -M_LN2) ? log(-expm1(x)) : log1p(-exp(x));
+}
+
+/* log of x = 1 - exp(-tau q) */
+static double log_size_pi(double logtau, double logq)
+{
+  double lt = logtau + logq;
+  if (lt < -32.0) return lt;           /* tau q (1 - tau q / 2 + ...) */
+  return log1mexp_fps(-exp(lt));
+}
+
+/* log tau with sum_S (1 - exp(-tau q_i)) + tau R = n (R > 0): the left side
+   increases in tau and is at most tau (sum_S q + R = 1), so the root is in
+   [n, n / R]; bisection on log tau */
+static double solve_log_tau(double *logq, double *lw, int k, int n, double R)
+{
+  double lo = log((double) n), hi = log((double) n) - log(R), mid = lo;
+  for (int it = 0; it < 200 && hi - lo > 1e-13; it++) {
+    mid = 0.5 * (lo + hi);
+    double f = exp(mid) * R;
+    for (int i = 0; i < k; i++) {
+      if (!R_FINITE(logq[i]) || !R_FINITE(lw[i])) continue;
+      f += exp(log_size_pi(mid, logq[i]));
+    }
+    if (f < (double) n) lo = mid; else hi = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
 void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
                            SEXP Rlogmarg, SEXP Rlogprior, double *logq,
                            int *counts, int k, int p, double T, double *Pq,
@@ -255,30 +299,20 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
      log prior -Inf by the samplers, so that they are not in S) */
   int i, j, n = 0, *model;
   double *logmarg = REAL(Rlogmarg), *logprior = REAL(Rlogprior);
-  double lw, lwt, logW = R_NegInf, logSm = R_NegInf, Sq = 0.0,
-    logBsum = R_NegInf, logB, rem;
+  double logW = R_NegInf, logSm = R_NegInf, Sq = 0.0, R;
+  double *lw = (double *) R_alloc(k, sizeof(double));
   double *wt = (double *) R_alloc(k, sizeof(double));
 
   for (i = 0; i < k; i++) {
-    lw = logmarg[i] + logprior[i];
+    lw[i] = logmarg[i] + logprior[i];
     wt[i] = R_NegInf;
-    if (!R_FINITE(logq[i]) || !R_FINITE(lw)) continue;
+    if (!R_FINITE(logq[i]) || !R_FINITE(lw[i])) continue;
     n++;
-    logSm = log_add(logSm, lw);
+    logSm = log_add(logSm, lw[i]);
     Sq += exp(logq[i]);
-    logBsum = log_add(logBsum, lw - logq[i]);
-    switch (estimator) {
-    case 2:   /* HH */
-      lwt = log((double) counts[i]) + lw - logq[i];
-      break;
-    case 4:   /* Bayes_Basu: BMA weight, up to 1/C */
-      lwt = R_NegInf;
-      break;
-    default:  /* HT and Bayes_HT */
-      lwt = lw - log_incl_prob_swr(logq[i], T);
-    }
-    wt[i] = lwt;
-    logW = log_add(logW, lwt);
+    if (estimator == 1) wt[i] = lw[i] - log_incl_prob_swr(logq[i], T);
+    if (estimator == 2) wt[i] = log((double) counts[i]) + lw[i] - logq[i];
+    logW = log_add(logW, wt[i]);
   }
   for (j = 0; j < p; j++) probne0[j] = 0.0;
   if (n == 0) {
@@ -290,112 +324,121 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     *missing = 1.0;
     return;
   }
-  logB = logBsum - log((double) n);
-  rem = 1.0 - Sq;
-  if (rem < 0.0) rem = 0.0;
+  R = 1.0 - Sq;
+  if (R < 0.0) R = 0.0;
 
-  switch (estimator) {
-  case 2:  *logC = logW - log(T); break;
-  case 4:  *logC = (rem > 0.0) ? log_add(logSm, logB + log(rem)) : logSm; break;
-  default: *logC = logW;
-  }
-  *missing = -expm1(logSm - *logC);
-
-  for (i = 0; i < k; i++) {
-    lw = logmarg[i] + logprior[i];
-    int in_S = R_FINITE(logq[i]) && R_FINITE(lw);
-    switch (estimator) {
-    case 1:
-    case 2:
-      modelprobs[i] = in_S ? exp(wt[i] - logW) : 0.0;
-      break;
-    case 3:
-      modelprobs[i] = in_S ? exp(lw - *logC) : 0.0;
-      bmaw[i] = in_S ? exp(wt[i] - logW) : 0.0;
-      break;
-    default:
-      modelprobs[i] = in_S ? exp(lw - *logC) : 0.0;
-      bmaw[i] = in_S ? modelprobs[i] +
-        ((rem > 0.0) ?
-         exp(lw - logq[i] - log((double) n) + log(rem) - *logC) : 0.0)
-        : 0.0;
-    }
-  }
-
-  if (estimator != 4) {
-    /* PIPs from the weights (HT, HH; Bayes_HT uses the HT weights) */
-    double *w = (estimator == 3) ? bmaw : modelprobs;
+  if (estimator == 1 || estimator == 2) {
+    /* HT and HH: the ratio estimators */
+    *logC = (estimator == 2) ? logW - log(T) : logW;
+    *missing = -expm1(logSm - *logC);
     for (i = 0; i < k; i++) {
-      if (w[i] == 0.0) continue;
+      modelprobs[i] = R_FINITE(wt[i]) ? exp(wt[i] - logW) : 0.0;
+      if (modelprobs[i] == 0.0) continue;
       model = INTEGER(VECTOR_ELT(modelspace, i));
-      for (j = 0; j < INTEGER(modeldim)[i]; j++) probne0[model[j]] += w[i];
+      for (j = 0; j < INTEGER(modeldim)[i]; j++) probne0[model[j]] += modelprobs[i];
     }
     for (j = 0; j < p; j++) if (probne0[j] > 1.0) probne0[j] = 1.0;
     return;
   }
 
-  /* Bayes_Basu PIPs: the ratio model stratified by gamma_j, so that
-     m / q may differ between the models with and without variable j:
-     PIP_j = (S1 + B1 R1) / (S1 + S0 + B1 R1 + B0 R0), with S_g the sum of
-     m over the sampled models with gamma_j = g, B_g their mean of m / q
-     (the pooled mean if there are none) and R_g the unsampled mass of q
-     with gamma_j = g, R1 = Pq[j] - sum_{S, gamma_j = 1} q, in [0, rem],
-     and R0 = rem - R1 */
+  /* BFPS: the size x (log lx), the weights v (log lv) and the scale s of
+     the unsampled total of x, X = s R */
+  int gs = (estimator - 4) % 2, pi = (estimator - 4) / 2;
+  double logs = 0.0;
+  double *lx = (double *) R_alloc(k, sizeof(double));
+  double *lv = (double *) R_alloc(k, sizeof(double));
+  if (pi && R > 0.0) logs = solve_log_tau(logq, lw, k, n, R);
+  for (i = 0; i < k; i++) {
+    lx[i] = lv[i] = R_NegInf;
+    if (!R_FINITE(logq[i]) || !R_FINITE(lw[i])) continue;
+    if (!pi) {
+      lx[i] = logq[i];
+      lv[i] = gs ? log1mexp_fps(logq[i]) : 0.0;
+    } else if (R > 0.0) {
+      lx[i] = log_size_pi(logs, logq[i]);
+      lv[i] = gs ? -exp(logs + logq[i]) : 0.0;     /* 1 - x = exp(-tau q) */
+    } else {
+      /* every model of the support is sampled: x = 1 (tau infinite) */
+      lx[i] = 0.0;
+      lv[i] = gs ? R_NegInf : 0.0;
+    }
+  }
+  /* the weighted mean of the ratios m / x over S (log) */
+  double logVsum = R_NegInf, logAsum = R_NegInf, logB;
+  for (i = 0; i < k; i++) {
+    if (!R_FINITE(lx[i])) continue;
+    logVsum = log_add(logVsum, lv[i]);
+    logAsum = log_add(logAsum, lv[i] + lw[i] - lx[i]);
+  }
+  logB = logAsum - logVsum;
+  double logX = (R > 0.0) ? logs + log(R) : R_NegInf;
+  int extra = (R > 0.0) && R_FINITE(logVsum);
+  *logC = extra ? log_add(logSm, logX + logB) : logSm;
+  *missing = -expm1(logSm - *logC);
+  for (i = 0; i < k; i++) {
+    if (!R_FINITE(lx[i])) {
+      modelprobs[i] = 0.0;
+      bmaw[i] = 0.0;
+      continue;
+    }
+    modelprobs[i] = exp(lw[i] - *logC);
+    bmaw[i] = modelprobs[i] +
+      (extra ? exp(logX + lv[i] - logVsum + lw[i] - lx[i] - *logC) : 0.0);
+  }
+
+  /* PIPs: the ratio model stratified by gamma_j, so that m / x may differ
+     between the models with and without variable j:
+     PIP_j = (S1 + B1 X1) / (S1 + S0 + B1 X1 + B0 X0), with S_g the sum of
+     m over the sampled models with gamma_j = g, B_g their weighted mean of
+     m / x (the pooled mean if there are none) and X_g = s R_g the
+     unsampled total of x with gamma_j = g, R1 = Pq[j] -
+     sum_{S, gamma_j = 1} q, in [0, R], and R0 = R - R1 */
   double *lS1 = (double *) R_alloc(p, sizeof(double)),
-    *lB1 = (double *) R_alloc(p, sizeof(double)),
+    *lA1 = (double *) R_alloc(p, sizeof(double)),
+    *lV1 = (double *) R_alloc(p, sizeof(double)),
     *Q1 = (double *) R_alloc(p, sizeof(double));
-  int *n1 = (int *) R_alloc(p, sizeof(int)), *nb1 = (int *) R_alloc(p, sizeof(int));
-  double lS0, lB0, Q0, R1, R0, lnum, lden;
-  int n0, nb0;
+  int *n1 = (int *) R_alloc(p, sizeof(int));
   for (j = 0; j < p; j++) {
-    lS1[j] = R_NegInf; lB1[j] = R_NegInf; Q1[j] = 0.0; n1[j] = 0; nb1[j] = 0;
+    lS1[j] = lA1[j] = lV1[j] = R_NegInf; Q1[j] = 0.0; n1[j] = 0;
   }
   for (i = 0; i < k; i++) {
-    lw = logmarg[i] + logprior[i];
-    if (!R_FINITE(logq[i]) || !R_FINITE(lw)) continue;
+    if (!R_FINITE(lx[i])) continue;
     model = INTEGER(VECTOR_ELT(modelspace, i));
     for (j = 0; j < INTEGER(modeldim)[i]; j++) {
       int jj = model[j];
-      lS1[jj] = log_add(lS1[jj], lw);
-      lB1[jj] = log_add(lB1[jj], lw - logq[i]);
-      nb1[jj]++;
+      lS1[jj] = log_add(lS1[jj], lw[i]);
+      lA1[jj] = log_add(lA1[jj], lv[i] + lw[i] - lx[i]);
+      lV1[jj] = log_add(lV1[jj], lv[i]);
       Q1[jj] += exp(logq[i]);
       n1[jj]++;
     }
   }
   for (j = 0; j < p; j++) {
-    /* the models without variable j: totals minus those with it, from a
-       second pass to avoid cancellation on the log scale */
-    lS0 = R_NegInf; lB0 = R_NegInf; Q0 = 0.0; n0 = 0; nb0 = 0;
+    /* the models without variable j, from a second pass (subtracting on
+       the log scale would cancel) */
+    double lS0 = R_NegInf, lA0 = R_NegInf, lV0 = R_NegInf, R1, R0, lnum, lden;
     if (n1[j] < n) {
       for (i = 0; i < k; i++) {
-        lw = logmarg[i] + logprior[i];
-        if (!R_FINITE(logq[i]) || !R_FINITE(lw)) continue;
+        if (!R_FINITE(lx[i])) continue;
         model = INTEGER(VECTOR_ELT(modelspace, i));
         int has = 0;
         for (int l = 0; l < INTEGER(modeldim)[i]; l++) if (model[l] == j) { has = 1; break; }
         if (has) continue;
-        lS0 = log_add(lS0, lw);
-        lB0 = log_add(lB0, lw - logq[i]);
-        nb0++;
-        Q0 += exp(logq[i]);
-        n0++;
+        lS0 = log_add(lS0, lw[i]);
+        lA0 = log_add(lA0, lv[i] + lw[i] - lx[i]);
+        lV0 = log_add(lV0, lv[i]);
       }
     }
-    double b1 = (nb1[j] > 0) ? lB1[j] - log((double) nb1[j]) : logB;
-    double b0 = (nb0 > 0) ? lB0 - log((double) nb0) : logB;
-    /* the unsampled mass of q, rem = 1 - sum_S q, split by gamma_j; with
-       Pq estimated, R1 is kept in [0, rem] so that R1 + R0 = rem (and both
-       are 0 when every model is sampled) */
+    double b1 = R_FINITE(lV1[j]) ? lA1[j] - lV1[j] : logB;
+    double b0 = R_FINITE(lV0) ? lA0 - lV0 : logB;
     R1 = Pq[j] - Q1[j];
     if (R1 < 0.0) R1 = 0.0;
-    if (R1 > rem) R1 = rem;
-    R0 = rem - R1;
-    (void) Q0;
+    if (R1 > R) R1 = R;
+    R0 = R - R1;
     lnum = lS1[j];
-    if (R1 > 0.0) lnum = log_add(lnum, b1 + log(R1));
+    if (R1 > 0.0 && R_FINITE(b1)) lnum = log_add(lnum, logs + log(R1) + b1);
     lden = log_add(lnum, lS0);
-    if (R0 > 0.0) lden = log_add(lden, b0 + log(R0));
+    if (R0 > 0.0 && R_FINITE(b0)) lden = log_add(lden, logs + log(R0) + b0);
     probne0[j] = (lnum == R_NegInf) ? 0.0 : exp(lnum - lden);
   }
 }

@@ -35,6 +35,7 @@ bas.lm(
   importance.sampling = FALSE,
   postprob.method = NULL,
   keep.first.stage = NULL,
+  bfps.model = NULL,
   tree.prob = c("independent", "dependent"),
   asi.control = list(),
   FPS = NULL,
@@ -279,7 +280,7 @@ from which the BAS stage samples; the default is \code{n.models}, and 0
 (with the independent tree) skips the MCMC stage.  For "AMCMC", the number
 of iterations of the local MCMC after the burnin that estimate the
 proposal; the default is p*25.  Ignored with the other methods.  With
-\code{postprob.method = "BFPS_Basu"} in benchmarks with p from 10 to 20 the error of
+\code{postprob.method = "BFPS"} in benchmarks with p from 10 to 20 the error of
 the inclusion probabilities fell by a factor of 3 to 10 from
 \code{n.models / 2} to \code{2 * n.models} training iterations, with
 little gain beyond; for small \code{n.models} the dependent tree needs of
@@ -337,38 +338,34 @@ with \eqn{T} draws with replacement and weights \eqn{m_i/\pi_i},
 \eqn{\pi_i = 1 - (1 - q_i)^T}}
 \item{"HH"}{"AMCMC" with importance sampling: Hansen-Hurwitz
 (self-normalized importance sampling), with weights \eqn{n_i m_i / q_i}}
-\item{"Bayes_HT"}{"AMCMC" with importance sampling: the super-population
-model whose posterior mean of \eqn{C} is the Horvitz-Thompson estimate
-(Ghosh and Sinha, 1990): the probability of a sampled model is
+\item{"BFPS"}{"AMCMC" with importance sampling, or "MCMC+BAS": Bayesian
+finite population sampling, the posterior mean under a super-population
+model for the \eqn{m} of all models given those sampled (see
+\code{bfps.model}): the probability of a sampled model is
 \eqn{m_i / \hat{C}}, so that they sum to one less the estimated
-probability of the models not sampled (\code{missing.mass}); the BMA
-quantities (\code{postprobs.bma}, \code{probne0}) are those of "HT".  Not
-available for "MCMC+BAS", as the inclusion probabilities of HT are not
-known for sampling without replacement from the tree}
-\item{"BFPS_Basu"}{"AMCMC" with importance sampling, or "MCMC+BAS":
-Basu's (1971) super-population model,
-\eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with
-\eqn{\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)}; model
-probabilities \eqn{m_i / \hat{C}}, marginal inclusion probabilities from
-the model stratified by \eqn{\gamma_j}, and BMA weights
-(\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}.  For
-"MCMC+BAS", \eqn{q} is the probability of the model under the tree at
-the end of the BAS stage: the product of its independent Bernoulli
-sampling probabilities, or with \code{force.heredity} the product over
-the variables of their probabilities given the constraints (0 without a
-parent, 1 with a level of the same factor), whose marginals are estimated
-by simulation (or of the dependent tree, see \code{tree.prob})}
+probability of the models not sampled (\code{missing.mass});
+marginal inclusion probabilities from the model stratified by
+\eqn{\gamma_j}; and BMA weights (\code{postprobs.bma}) from the
+prediction of \eqn{m_i h_i}.  For "MCMC+BAS", \eqn{q} is the probability
+of the model under the tree at the end of the BAS stage: the product of
+its independent Bernoulli sampling probabilities, or with
+\code{force.heredity} the product over the variables of their
+probabilities given the constraints (0 without a parent, 1 with a level of
+the same factor), whose marginals are estimated by simulation (or of the
+dependent tree, see \code{tree.prob}).  The design-based "HT" is not
+available for "MCMC+BAS", as the inclusion probabilities are not known for
+sampling without replacement from the tree; its form is BFPS with
+\code{bfps.model = list(variance = "GS", size = "pi")}}
 }
-The estimators with \eqn{q} ("HT", "HH", "Bayes_HT" and "BFPS_Basu") use
-the models drawn from \eqn{q} in the second stage only (see
-\code{keep.first.stage}).}
+The estimators with \eqn{q} ("HT", "HH" and "BFPS") use the models drawn
+from \eqn{q} in the second stage only (see \code{keep.first.stage}).}
 
 \item{keep.first.stage}{for the two-stage samplers, "AMCMC" and
 "MCMC+BAS": keep the models of the first stage (the burnin and the
 training iterations of the MCMC) for the estimates, or (FALSE) use only
 the models of the second stage, so that the estimates are those of one
-sampler.  Always FALSE with the estimators with \eqn{q} ("HT", "HH",
-"Bayes_HT" and "BFPS_Basu"), as the models of the first stage were not
+sampler.  Always FALSE with the estimators with \eqn{q} ("HT", "HH" and
+"BFPS"), as the models of the first stage were not
 drawn from \eqn{q}, which the first stage estimates.  The default (NULL)
 is TRUE for "MCMC+BAS" with \code{postprob.method = "normalize.ML"} (as
 before) and FALSE otherwise; TRUE for "AMCMC" with
@@ -380,6 +377,31 @@ of the two stages, and the BAS stage samples the models not visited by
 the MCMC stage).  The models of the first stage not visited in the
 second stage are dropped from the results.  Ignored with the other
 methods.}
+
+\item{bfps.model}{with \code{postprob.method = "BFPS"}, the
+super-population model, a list with \code{variance} and \code{size}: for
+every model, \eqn{m_i = x_i \beta + x_i \epsilon_i} with
+\eqn{\epsilon_i \sim N(0, \sigma^2 / v_i)} and a flat prior on
+\eqn{\beta}, so that \eqn{\hat{C} = \sum_S m_i + X \hat\beta}, with
+\eqn{\hat\beta = \sum_S v_i (m_i / x_i) / \sum_S v_i} and \eqn{X} the
+total of \eqn{x} over the models not sampled.
+\describe{
+\item{size = "q"}{(default) \eqn{x_i = q_i}, with
+\eqn{X = 1 - \sum_S q_i}}
+\item{size = "pi"}{\eqn{x_i = 1 - \exp(-\tau q_i)}, Rosen's (1997)
+approximation to the inclusion probabilities of sampling without
+replacement (and, with \eqn{\tau = T}, those of \eqn{T} draws with
+replacement), with \eqn{\tau} such that the total of \eqn{x} over the
+models, \eqn{\sum_S x_i + \tau (1 - \sum_S q_i)}, is the number of models
+sampled}
+\item{variance = "Basu"}{(default) \eqn{v_i = 1} (Basu, 1971)}
+\item{variance = "GS"}{\eqn{v_i = 1 - x_i} (Ghosh and Sinha, 1990)}
+}
+With \code{list(variance = "GS", size = "pi")}, \eqn{\hat{C} = \sum_S
+m_i / x_i}, the Horvitz-Thompson form with \eqn{x} for the inclusion
+probabilities, and the BMA weights are proportional to \eqn{m_i / x_i}.
+With \code{size = "q"}, "GS" is close to "Basu" unless some \eqn{q_i} are
+large.  Ignored with the other estimators.}
 
 \item{tree.prob}{the sampling probabilities of the tree of models in the
 BAS stage of \code{method = "MCMC+BAS"}: "independent" (default), the
@@ -394,7 +416,7 @@ re-estimated, pooling with equal weight those of the MCMC stage and those
 under the renormalized posterior probabilities of the models sampled (the
 default \code{update} is every n.models / 10 models; use \code{update =
 n.models + 1} for no updates).  The sampling probabilities \eqn{q} for
-\code{postprob.method = "BFPS_Basu"} are those of the final dependent proposal, with its
+\code{postprob.method = "BFPS"} are those of the final dependent proposal, with its
 marginals estimated by simulating from it (with \code{force.heredity},
 a variable whose parent is missing has probability 0, so that \eqn{q} is
 a distribution over the models that satisfy the constraints).  Ignored
@@ -421,7 +443,7 @@ its variables at once, and the correction for the reverse move rejects
 it; "initial" avoids this.  Ignored with the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
-\code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS_Basu"} for
+\code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 \code{method = "MCMC+BAS"}).}
 
 \item{force.heredity}{Logical variable to include higher order interactions only if
@@ -496,8 +518,9 @@ models they use, by default the top models with posterior probability
 0.999 (at most 10000), unless \code{n.models} or \code{top} is given.}
 
 \item{estimator}{`r lifecycle::badge("deprecated")` Use
-\code{postprob.method}: "renormalized" is "normalize.ML", and "BFPS" and
-"Bayes_Basu" are "BFPS_Basu".}
+\code{postprob.method}: "renormalized" is "normalize.ML"; "BFPS" and
+"Bayes_Basu" are "BFPS"; and "Bayes_HT" is "BFPS" with
+\code{bfps.model = list(variance = "GS", size = "pi")}.}
 }
 \value{
 \code{bas} returns an object of class \code{bas}
@@ -513,8 +536,9 @@ underflow to 0 for large p (use \code{logprior})}
 (see the argument)}
 \item{keep.first.stage}{with "AMCMC" and "MCMC+BAS", whether the models
 of the first stage are kept (see the argument)}
-\item{postprobs.bma}{with \code{postprob.method} "Bayes_HT" and
-"BFPS_Basu", the weights of the models for BMA (\code{coef}, \code{predict}),
+\item{bfps.model}{with \code{postprob.method = "BFPS"}, the
+super-population model (see the argument)}
+\item{postprobs.bma}{with \code{postprob.method = "BFPS"}, the weights of the models for BMA (\code{coef}, \code{predict}),
 which include the prediction for the models not sampled; \code{postprobs}
 are then the posterior probabilities of the sampled models, which sum to
 one less \code{missing.mass}}

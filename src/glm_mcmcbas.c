@@ -461,12 +461,11 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	    REAL(sampleprobs)[i] = R_NegInf;
 	  }
 	}
-	if (INTEGER(RFPS)[0] == 1) {
-	  /* BFPS: Basu's super-population estimator with q, whose marginals are
-	     the probabilities of the independent tree, without constraints; with
-	     constraints, or for the dependent proposal, they are estimated by
-	     simulating from it; the models from the MCMC stage are a certainty
-	     stratum */
+	if (INTEGER(RFPS)[0] >= 4) {
+	  /* BFPS (the code 4 - 7 of compute_FPS_estimates()) with q, whose
+	     marginals are the probabilities of the independent tree, without
+	     constraints; with constraints, or for the dependent proposal, they
+	     are estimated by simulating from it */
 	  if (dependent) {
 	    RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
 	    int nsim = 10000;
@@ -497,7 +496,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	  Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
 	  Rbma = PROTECT(allocVector(REALSXP, nModels)); ++nProtected;
 	  memset(REAL(Rbma), 0, nModels * sizeof(double));
-	  compute_FPS_estimates(4, modelspace, modeldim, logmarg, priorprobs,
+	  compute_FPS_estimates(INTEGER(RFPS)[0], modelspace, modeldim, logmarg, priorprobs,
 	                        REAL(sampleprobs), INTEGER(counts), kfilled, p, 1.0,
 	                        REAL(RPq), REAL(modelprobs), REAL(Rbma), probs,
 	                        REAL(RlogC), REAL(Rmissing));

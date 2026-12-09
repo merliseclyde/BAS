@@ -47,6 +47,8 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L),
   )
   if (!is.null(x$missing.mass)) {
     cat("\n postprob.method:", x$postprob.method,
+        if (!is.null(x$bfps.model))
+          paste0("(", x$bfps.model$variance, ", ", x$bfps.model$size, ")"),
         "  estimated probability of the models not sampled:",
         format(x$missing.mass, digits = digits), "\n")
   }

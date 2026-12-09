@@ -160,14 +160,14 @@ run_sampler <- function(case, method, M, p) {
                     burnin.iterations = max(1, M %/% 4)),
     "MCMC+BAS" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
                         burnin.iterations = max(1, M %/% 4), train.iterations = M,
-                        postprob.method = "BFPS_Basu"),
+                        postprob.method = "BFPS"),
     "MCMC+BAS-dep" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
                             burnin.iterations = max(1, M %/% 4), train.iterations = M,
-                            postprob.method = "BFPS_Basu", tree.prob = "dependent"),
+                            postprob.method = "BFPS", tree.prob = "dependent"),
     "MCMC+BAS-dep-2M" = bas.lm(f, data = d, method = "MCMC+BAS", n.models = M,
                                burnin.iterations = max(1, M %/% 4),
                                train.iterations = 2 * M,
-                               postprob.method = "BFPS_Basu", tree.prob = "dependent"),
+                               postprob.method = "BFPS", tree.prob = "dependent"),
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                      burnin.iterations = max(1, M %/% 4),
                      train.iterations = max(1, M %/% 4)),
@@ -201,9 +201,14 @@ estimators_for <- function(f, method, M) {
                   missing = f$missing.mass, logC = f$logC)),
     "AMCMC-IS" = {
       res <- list(renorm = renorm)
-      for (est in c("HT", "HH", "Bayes_HT", "Bayes_Basu")) {
-        r <- BAS:::.fps.estimates(est, f$logmarg, f$logprior, log(f$sampleprobs),
-                                  f$freq, f$which, f$n.vars, 2 * M, f$Pq)
+      # HT and HH, and BFPS with Basu's model (size q) and the HT form (GS,
+      # size pi); the names of the variants are those of the earlier runs
+      ests <- list(HT = c("HT", "Basu", "q"), HH = c("HH", "Basu", "q"),
+                   Bayes_HT = c("BFPS", "GS", "pi"), Bayes_Basu = c("BFPS", "Basu", "q"))
+      for (est in names(ests)) {
+        e <- ests[[est]]
+        r <- BAS:::.fps.estimates(e[1], f$logmarg, f$logprior, log(f$sampleprobs),
+                                  f$freq, f$which, f$n.vars, 2 * M, f$Pq, e[2], e[3])
         res[[est]] <- list(post = r$postprobs,
                            bma = if (is.null(r$postprobs.bma)) r$postprobs else r$postprobs.bma,
                            pip = r$probne0, missing = r$missing.mass, logC = r$logC)

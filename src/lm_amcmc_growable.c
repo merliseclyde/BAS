@@ -137,7 +137,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	int mcurrent, n_sure, inc=1;
 	int print = 1;
   /* 0 for the independent Metropolis-Hastings sampler; otherwise importance
-     sampling with the estimator 1 HT, 2 HH, 3 Bayes_HT, 4 Bayes_Basu */
+     sampling with the estimator 1 HT, 2 HH, 4 - 7 BFPS (see
+     compute_FPS_estimates()) */
   int estimator = INTEGER(RIS)[0];
   bool IS = estimator > 0;
   /* sums over the draws after burnin of the conditional probabilities of
@@ -678,7 +679,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     RlogC = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
     Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
     double *bmaw = NULL;
-    if (estimator >= 3) {
+    if (estimator >= 4) {
       Rbma = PROTECT(allocVector(REALSXP, nUnique)); ++nProtected;
       bmaw = REAL(Rbma);
     }

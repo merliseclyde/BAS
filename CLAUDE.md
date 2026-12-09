@@ -65,7 +65,7 @@ Some tests need glmbb and faraway (Suggests).
 
 Shared: `tree_structures.c` (the sampling tree, including the dependent
 tree), `amcmc-funs.c` (`update_Cov`, `cond_prob`), `model_probabilities.c`
-(log priors, `compute_modelprobs`, the HT/HH/Bayes_HT/Bayes_Basu/BFPS
+(log priors, `compute_modelprobs`, the HT/HH/BFPS
 estimators in `compute_FPS_estimates`), `model_cache.c`.
 
 The non-growable samplers (`GROW = FALSE`) were removed in 2.2.0; output
@@ -83,7 +83,10 @@ Things that are easy to get wrong:
   must fit in the initial size (ASI's chains: at least one slot per chain).
 - `postprob.method` (`R/postprob_method.R`, `.postprob.setup()`) replaces
   `estimator` and `renormalize` (deprecated): MC.freq, normalize.ML, HT, HH,
-  Bayes_HT, BFPS_Basu.  `keep.first.stage`: the estimators with q never use
+  BFPS; `bfps.model = list(variance = "Basu"|"GS", size = "q"|"pi")`
+  is the super-population model of BFPS (C codes 4 + GS + 2 * pi in
+  `compute_FPS_estimates()`; GS with pi is the HT form, with tau solved so
+  the sizes sum to n).  `keep.first.stage`: the estimators with q never use
   the first stage (it was not drawn from q).  Dropping is done in C by
   setting the log prior of the first-stage models to -Inf (AMCMC: those
   with freq 0); R drops them with `is.finite(logprior)`.  MCMC+BAS with
@@ -95,7 +98,7 @@ Things that are easy to get wrong:
   counted every `thin`) trains the proposal or the tree.  `MCMC.iterations`
   is not used by MCMC+BAS.  `n.Unique` is the number of models (dropped or kept) from the
   MCMC stage.
-- `bas.glm` MCMC+BAS has `tree.prob`, `postprob.method = "BFPS_Basu"`, `lambda`,
+- `bas.glm` MCMC+BAS has `tree.prob`, `postprob.method = "BFPS"`, `lambda`,
   `delta` and `thin` as in `bas.lm`; keep `glm_mcmcbas.c` and
   `lm_mcmcbas.c` in step.  BFPS is refused with `Jeffreys()` (it drops the
   null model after sampling).
@@ -127,6 +130,9 @@ Rscript tools/benchmarks/summarize.R --out=bench2
   `<out>/truth/`, so an interrupted run resumes.  Delete the tasks when the
   sampler code changes.  CPU times are wall clock: don't run other heavy work
   alongside.
+- `bfps-models.R`: the four `bfps.model`s (Basu/GS × q/pi) against
+  enumeration (UScrime, crabs with heredity, Pima), paired on the same
+  samples; results and the derivations in `tools/notes/BFPS.tex`.
 - `mcmcbas-length.R`: the experiment on the length of the MCMC stage of
   MCMC+BAS.  The report is `report.qmd` (Quarto for now; to move to .Rnw).
 - Compare at equal numbers of models **and** at equal CPU time.
@@ -137,7 +143,7 @@ AMCMC is research in progress (the NSF proposal): adaptive independence MH
 with dependent Bernoulli proposals from Cholesky regressions, and
 finite-population (HT, Basu, BFPS) estimators for BMA.  Focus: the Bayesian
 estimators.  From the benchmarks so far: MCMC+BAS with
-`tree.prob = "dependent"` and `postprob.method = "BFPS_Basu"` is the most accurate per
+`tree.prob = "dependent"` and `postprob.method = "BFPS"` is the most accurate per
 model and usually per CPU second; it improves with longer training (about
 2 × n.models).  ASI is kept as close as possible to Griffin et al.'s Matlab
 code (`ASI_sampler.m`, Version 3.0), as a comparison with their published

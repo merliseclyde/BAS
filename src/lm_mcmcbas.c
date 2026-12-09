@@ -575,8 +575,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       REAL(sampleprobs)[i] = R_NegInf;
     }
   }
-  if (INTEGER(RFPS)[0] == 1) {
-    /* BFPS: Basu's super-population estimator (Bayes_Basu) with q, whose
+  if (INTEGER(RFPS)[0] >= 4) {
+    /* BFPS (the code 4 - 7 of compute_FPS_estimates()) with q, whose
        marginals are P_q(gamma_j = 1) = the probabilities of the independent
        tree, without constraints; with constraints, or for the dependent
        proposal, they are estimated by simulating from it */
@@ -610,7 +610,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
     Rbma = PROTECT(allocVector(REALSXP, nModels)); ++nProtected;
     memset(REAL(Rbma), 0, nModels * sizeof(double));
-    compute_FPS_estimates(4, modelspace, modeldim, Rlogmarg, priorprobs,
+    compute_FPS_estimates(INTEGER(RFPS)[0], modelspace, modeldim, Rlogmarg, priorprobs,
                           REAL(sampleprobs), INTEGER(counts), kfilled, p, 1.0,
                           REAL(RPq), REAL(modelprobs), REAL(Rbma), probs,
                           REAL(RlogC), REAL(Rmissing));

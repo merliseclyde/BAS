@@ -40,6 +40,7 @@ bas.glm(
   coefficients = TRUE,
   postprob.method = NULL,
   keep.first.stage = NULL,
+  bfps.model = NULL,
   tree.prob = c("independent", "dependent"),
   lambda = NULL,
   delta = 0.025,
@@ -346,8 +347,9 @@ the Markov chain after the burnin}
 \item{"normalize.ML"}{the marginal likelihoods times the prior
 probabilities of the models sampled, renormalized; the only estimator for
 "BAS" and "deterministic", and the default for "MCMC+BAS"}
-\item{"BFPS_Basu"}{"MCMC+BAS": Basu's (1971) super-population model,
-\eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with \eqn{q} the
+\item{"BFPS"}{"MCMC+BAS": Bayesian finite population sampling, the
+posterior mean under a super-population model for the \eqn{m} of all
+models given those sampled (see \code{bfps.model}), with \eqn{q} the
 probabilities of the tree at the end of the BAS stage: the product of
 its independent Bernoulli sampling probabilities, or with
 \code{force.heredity} the product over the variables of their
@@ -363,13 +365,18 @@ sampling}
 (the burnin and the training iterations) for the estimates, or (FALSE)
 use only the models of the BAS stage, so that the estimates are those of
 one sampler (see \code{\link{bas.lm}}).  Always FALSE with
-\code{postprob.method = "BFPS_Basu"}, as the models of the MCMC stage were
+\code{postprob.method = "BFPS"}, as the models of the MCMC stage were
 not drawn from \eqn{q}.  The default (NULL) is TRUE with
 \code{postprob.method = "normalize.ML"}, as before.  With FALSE, the MCMC
 stage runs all of its iterations and the BAS stage samples
 \code{n.models} models from a new tree, so that it may draw the models of
 the MCMC stage again; with TRUE, \code{n.models} is the total of the two
 stages.  Ignored with the other methods.}
+
+\item{bfps.model}{with \code{postprob.method = "BFPS"}, the
+super-population model, a list with \code{variance} ("Basu", the
+default, or "GS") and \code{size} ("q", the default, or "pi"), as in
+\code{\link{bas.lm}}.}
 
 \item{tree.prob}{the sampling probabilities of the tree of models in the
 BAS stage of \code{method = "MCMC+BAS"}, as in \code{\link{bas.lm}}:
@@ -385,7 +392,7 @@ with equal weight those of the MCMC stage and those under the renormalized
 posterior probabilities of the models sampled (the default \code{update}
 is every n.models / 10 models; use \code{update = n.models + 1} for no
 updates).  The sampling probabilities \eqn{q} for \code{postprob.method =
-"BFPS_Basu"} are those of the final dependent proposal, with its marginals
+"BFPS"} are those of the final dependent proposal, with its marginals
 estimated by simulating from it (with \code{force.heredity}, a variable
 whose parent is missing has probability 0, so that \eqn{q} is a
 distribution over the models that satisfy the constraints).  Ignored with
@@ -401,7 +408,7 @@ delta} (default 0.025).}
 
 \item{estimator}{`r lifecycle::badge("deprecated")` Use
 \code{postprob.method}: "renormalized" is "normalize.ML", and "BFPS" is
-"BFPS_Basu".}
+"BFPS".}
 }
 \value{
 \code{bas.glm} returns an object of class \code{basglm}
@@ -468,17 +475,19 @@ of the tree (see the argument)}
 (see the argument)}
 \item{keep.first.stage}{with "MCMC+BAS", whether the models of the MCMC
 stage are kept (see the argument)}
-\item{postprobs.bma}{with "BFPS_Basu", the weights of the models
+\item{bfps.model}{with \code{postprob.method = "BFPS"}, the
+super-population model (see the argument)}
+\item{postprobs.bma}{with "BFPS", the weights of the models
 for BMA (\code{coef}, \code{predict}), which include the prediction for
 the models not sampled; \code{postprobs} are then the posterior
 probabilities of the sampled models, which sum to one less
 \code{missing.mass}}
-\item{logC}{with "BFPS_Basu", the log of the estimate of the normalizing
+\item{logC}{with "BFPS", the log of the estimate of the normalizing
 constant, the sum over all models of the marginal likelihood times the
 prior probability}
-\item{missing.mass}{with "BFPS_Basu", the estimated posterior probability of
+\item{missing.mass}{with "BFPS", the estimated posterior probability of
 the models not sampled}
-\item{Pq}{with "BFPS_Basu", the marginal probabilities of including each
+\item{Pq}{with "BFPS", the marginal probabilities of including each
 variable under the sampling probabilities}
 }
 \description{

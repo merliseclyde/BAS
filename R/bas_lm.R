@@ -359,7 +359,7 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' (with the independent tree) skips the MCMC stage.  For "AMCMC", the number
 #' of iterations of the local MCMC after the burnin that estimate the
 #' proposal; the default is p*25.  Ignored with the other methods.  With
-#' \code{postprob.method = "BFPS_Basu"} in benchmarks with p from 10 to 20 the error of
+#' \code{postprob.method = "BFPS"} in benchmarks with p from 10 to 20 the error of
 #' the inclusion probabilities fell by a factor of 3 to 10 from
 #' \code{n.models / 2} to \code{2 * n.models} training iterations, with
 #' little gain beyond; for small \code{n.models} the dependent tree needs of
@@ -410,37 +410,57 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \eqn{\pi_i = 1 - (1 - q_i)^T}}
 #' \item{"HH"}{"AMCMC" with importance sampling: Hansen-Hurwitz
 #' (self-normalized importance sampling), with weights \eqn{n_i m_i / q_i}}
-#' \item{"Bayes_HT"}{"AMCMC" with importance sampling: the super-population
-#' model whose posterior mean of \eqn{C} is the Horvitz-Thompson estimate
-#' (Ghosh and Sinha, 1990): the probability of a sampled model is
+#' \item{"BFPS"}{"AMCMC" with importance sampling, or "MCMC+BAS": Bayesian
+#' finite population sampling, the posterior mean under a super-population
+#' model for the \eqn{m} of all models given those sampled (see
+#' \code{bfps.model}): the probability of a sampled model is
 #' \eqn{m_i / \hat{C}}, so that they sum to one less the estimated
-#' probability of the models not sampled (\code{missing.mass}); the BMA
-#' quantities (\code{postprobs.bma}, \code{probne0}) are those of "HT".  Not
-#' available for "MCMC+BAS", as the inclusion probabilities of HT are not
-#' known for sampling without replacement from the tree}
-#' \item{"BFPS_Basu"}{"AMCMC" with importance sampling, or "MCMC+BAS":
-#' Basu's (1971) super-population model,
-#' \eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with
-#' \eqn{\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)}; model
-#' probabilities \eqn{m_i / \hat{C}}, marginal inclusion probabilities from
-#' the model stratified by \eqn{\gamma_j}, and BMA weights
-#' (\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}.  For
-#' "MCMC+BAS", \eqn{q} is the probability of the model under the tree at
-#' the end of the BAS stage: the product of its independent Bernoulli
-#' sampling probabilities, or with \code{force.heredity} the product over
-#' the variables of their probabilities given the constraints (0 without a
-#' parent, 1 with a level of the same factor), whose marginals are estimated
-#' by simulation (or of the dependent tree, see \code{tree.prob})}
+#' probability of the models not sampled (\code{missing.mass});
+#' marginal inclusion probabilities from the model stratified by
+#' \eqn{\gamma_j}; and BMA weights (\code{postprobs.bma}) from the
+#' prediction of \eqn{m_i h_i}.  For "MCMC+BAS", \eqn{q} is the probability
+#' of the model under the tree at the end of the BAS stage: the product of
+#' its independent Bernoulli sampling probabilities, or with
+#' \code{force.heredity} the product over the variables of their
+#' probabilities given the constraints (0 without a parent, 1 with a level of
+#' the same factor), whose marginals are estimated by simulation (or of the
+#' dependent tree, see \code{tree.prob}).  The design-based "HT" is not
+#' available for "MCMC+BAS", as the inclusion probabilities are not known for
+#' sampling without replacement from the tree; its form is BFPS with
+#' \code{bfps.model = list(variance = "GS", size = "pi")}}
 #' }
-#' The estimators with \eqn{q} ("HT", "HH", "Bayes_HT" and "BFPS_Basu") use
-#' the models drawn from \eqn{q} in the second stage only (see
-#' \code{keep.first.stage}).
+#' The estimators with \eqn{q} ("HT", "HH" and "BFPS") use the models drawn
+#' from \eqn{q} in the second stage only (see \code{keep.first.stage}).
+#' @param bfps.model with \code{postprob.method = "BFPS"}, the
+#' super-population model, a list with \code{variance} and \code{size}: for
+#' every model, \eqn{m_i = x_i \beta + x_i \epsilon_i} with
+#' \eqn{\epsilon_i \sim N(0, \sigma^2 / v_i)} and a flat prior on
+#' \eqn{\beta}, so that \eqn{\hat{C} = \sum_S m_i + X \hat\beta}, with
+#' \eqn{\hat\beta = \sum_S v_i (m_i / x_i) / \sum_S v_i} and \eqn{X} the
+#' total of \eqn{x} over the models not sampled.
+#' \describe{
+#' \item{size = "q"}{(default) \eqn{x_i = q_i}, with
+#' \eqn{X = 1 - \sum_S q_i}}
+#' \item{size = "pi"}{\eqn{x_i = 1 - \exp(-\tau q_i)}, Rosen's (1997)
+#' approximation to the inclusion probabilities of sampling without
+#' replacement (and, with \eqn{\tau = T}, those of \eqn{T} draws with
+#' replacement), with \eqn{\tau} such that the total of \eqn{x} over the
+#' models, \eqn{\sum_S x_i + \tau (1 - \sum_S q_i)}, is the number of models
+#' sampled}
+#' \item{variance = "Basu"}{(default) \eqn{v_i = 1} (Basu, 1971)}
+#' \item{variance = "GS"}{\eqn{v_i = 1 - x_i} (Ghosh and Sinha, 1990)}
+#' }
+#' With \code{list(variance = "GS", size = "pi")}, \eqn{\hat{C} = \sum_S
+#' m_i / x_i}, the Horvitz-Thompson form with \eqn{x} for the inclusion
+#' probabilities, and the BMA weights are proportional to \eqn{m_i / x_i}.
+#' With \code{size = "q"}, "GS" is close to "Basu" unless some \eqn{q_i} are
+#' large.  Ignored with the other estimators.
 #' @param keep.first.stage for the two-stage samplers, "AMCMC" and
 #' "MCMC+BAS": keep the models of the first stage (the burnin and the
 #' training iterations of the MCMC) for the estimates, or (FALSE) use only
 #' the models of the second stage, so that the estimates are those of one
-#' sampler.  Always FALSE with the estimators with \eqn{q} ("HT", "HH",
-#' "Bayes_HT" and "BFPS_Basu"), as the models of the first stage were not
+#' sampler.  Always FALSE with the estimators with \eqn{q} ("HT", "HH" and
+#' "BFPS"), as the models of the first stage were not
 #' drawn from \eqn{q}, which the first stage estimates.  The default (NULL)
 #' is TRUE for "MCMC+BAS" with \code{postprob.method = "normalize.ML"} (as
 #' before) and FALSE otherwise; TRUE for "AMCMC" with
@@ -465,7 +485,7 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' under the renormalized posterior probabilities of the models sampled (the
 #' default \code{update} is every n.models / 10 models; use \code{update =
 #' n.models + 1} for no updates).  The sampling probabilities \eqn{q} for
-#' \code{postprob.method = "BFPS_Basu"} are those of the final dependent proposal, with its
+#' \code{postprob.method = "BFPS"} are those of the final dependent proposal, with its
 #' marginals estimated by simulating from it (with \code{force.heredity},
 #' a variable whose parent is missing has probability 0, so that \eqn{q} is
 #' a distribution over the models that satisfy the constraints).  Ignored
@@ -490,11 +510,12 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' its variables at once, and the correction for the reverse move rejects
 #' it; "initial" avoids this.  Ignored with the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
-#' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS_Basu"} for
+#' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 #' \code{method = "MCMC+BAS"}).
 #' @param estimator `r lifecycle::badge("deprecated")` Use
-#' \code{postprob.method}: "renormalized" is "normalize.ML", and "BFPS" and
-#' "Bayes_Basu" are "BFPS_Basu".
+#' \code{postprob.method}: "renormalized" is "normalize.ML"; "BFPS" and
+#' "Bayes_Basu" are "BFPS"; and "Bayes_HT" is "BFPS" with
+#' \code{bfps.model = list(variance = "GS", size = "pi")}.
 #' @param force.heredity Logical variable to include higher order interactions only if
 #' the lower order terms they contain are included, with the columns of a term
 #' included together (all levels of a factor), and to include the columns of
@@ -571,8 +592,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' (see the argument)}
 #' \item{keep.first.stage}{with "AMCMC" and "MCMC+BAS", whether the models
 #' of the first stage are kept (see the argument)}
-#' \item{postprobs.bma}{with \code{postprob.method} "Bayes_HT" and
-#' "BFPS_Basu", the weights of the models for BMA (\code{coef}, \code{predict}),
+#' \item{bfps.model}{with \code{postprob.method = "BFPS"}, the
+#' super-population model (see the argument)}
+#' \item{postprobs.bma}{with \code{postprob.method = "BFPS"}, the weights of the models for BMA (\code{coef}, \code{predict}),
 #' which include the prediction for the models not sampled; \code{postprobs}
 #' are then the posterior probabilities of the sampled models, which sum to
 #' one less \code{missing.mass}}
@@ -840,6 +862,7 @@ bas.lm <- function(formula,
                    importance.sampling = FALSE,
                    postprob.method = NULL,
                    keep.first.stage = NULL,
+                   bfps.model = NULL,
                    tree.prob = c("independent", "dependent"),
                    asi.control = list(),
                    FPS = NULL,
@@ -949,8 +972,10 @@ bas.lm <- function(formula,
   # the estimators of the probabilities of models, and the models of the
   # first stage of AMCMC and MCMC+BAS (R/postprob_method.R)
   pp <- .postprob.setup("bas.lm", method, postprob.method, estimator,
-                        renormalize, FPS, importance.sampling, keep.first.stage)
+                        renormalize, FPS, importance.sampling, keep.first.stage,
+                        bfps.model)
   postprob.method <- pp$postprob.method
+  bfps.model <- pp$bfps.model
   importance.sampling <- pp$importance.sampling
   keep.first.stage <- pp$keep.first.stage
   tree.prob <- match.arg(tree.prob)
@@ -963,9 +988,9 @@ bas.lm <- function(formula,
     warning("tree.prob is only used with method = \"MCMC+BAS\"; it is ignored",
             call. = FALSE)
   }
-  # the codes of the estimators in C: compute_FPS_estimates() for AMCMC
-  # (1 to 4, 0 for MC.freq or normalize.ML), and BFPS for MCMC+BAS
-  estimator.code <- match(postprob.method, .q.postprob.methods, nomatch = 0L)
+  # the code of the estimator in C (compute_FPS_estimates(): 1 HT, 2 HH,
+  # 4 to 7 BFPS, 0 for MC.freq or normalize.ML)
+  estimator.code <- pp$code
   q.based <- postprob.method %in% .q.postprob.methods
  
   if (lifecycle::is_present(GROW)) {
@@ -1343,7 +1368,7 @@ bas.lm <- function(formula,
       Rparents = parents,
       Rpivot = pivot,
       Rtol = tol,
-      RFPS = as.integer(postprob.method == "BFPS_Basu"),
+      RFPS = as.integer(estimator.code),
       Rtreeprob = as.integer(tree.prob == "dependent"),
       Rdrop = as.integer(!keep.first.stage),
       RnStage2 = n.models
@@ -1477,6 +1502,7 @@ bas.lm <- function(formula,
     if (comp %in% names(result) && is.null(result[[comp]])) result[[comp]] <- NULL
   }
   result$postprob.method <- postprob.method
+  result$bfps.model <- bfps.model
   if (method %in% c("AMCMC", "MCMC+BAS")) result$keep.first.stage <- keep.first.stage
   if (method == "MCMC+BAS") result$tree.prob <- tree.prob
   result$include.always <- keep
