@@ -26,13 +26,13 @@ extern SEXP glm_mcmc_grow(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, 
 extern SEXP set_store_coef(SEXP);
 extern SEXP lm_refit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_refit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP glm_mcmcbas(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP glm_mcmcbas(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_sampleworep_grow(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP deterministic(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP mcmc_grow(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP asi_lm(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP amcmc_grow(SEXP, SEXP, SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP mcmcbas(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP amcmc_grow(SEXP, SEXP, SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP mcmcbas(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP sampleworep_grow(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 
@@ -54,14 +54,14 @@ static const R_CallMethodDef CallEntries[] = {
   {"set_store_coef",    (DL_FUNC) &set_store_coef,     1},
   {"lm_refit",          (DL_FUNC) &lm_refit,           6},
   {"glm_refit",         (DL_FUNC) &glm_refit,          9},
-  {"glm_mcmcbas",       (DL_FUNC) &glm_mcmcbas,       18},
+  {"glm_mcmcbas",       (DL_FUNC) &glm_mcmcbas,       25},
   {"glm_sampleworep_grow",(DL_FUNC) &glm_sampleworep_grow,   15},
   {"mcmc_grow",         (DL_FUNC) &mcmc_grow,         23},
   {"asi_lm",                 (DL_FUNC) &asi_lm,       24},
-  {"amcmc_grow",             (DL_FUNC) &amcmc_grow,   24},
+  {"amcmc_grow",             (DL_FUNC) &amcmc_grow,   25},
   {"deterministic",     (DL_FUNC) &deterministic,     11},
   {"resize_vector",     (DL_FUNC) &resize_vector,      2},
-  {"mcmcbas",           (DL_FUNC) &mcmcbas,           22},
+  {"mcmcbas",           (DL_FUNC) &mcmcbas,           24},
   {"sampleworep_grow",   (DL_FUNC) &sampleworep_grow,   15},
   {NULL, NULL, 0}
 };

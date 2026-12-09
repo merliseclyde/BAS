@@ -103,9 +103,6 @@ void model_to_vec(int *model, int p, SEXP Rmodel);
 double hyp2f1(double a, double b, double c, double x);
 void compute_margprobs(SEXP modelspace, SEXP modeldim, SEXP Rmodelprobs, double *margprobs, int M, int p);
 void compute_margprobs_file(SEXP modeldim, SEXP Rmodelprobs, double *margprobs, int k, int p, FILE *file, int *model);
-double compute_sample_probs_bernoulli(SEXP Rprobs, int *model, int p);
-void compute_sampleprobs_modelspace_Bernoulli(SEXP modelspace, SEXP modeldim, SEXP Rsampleprobs, SEXP Rprobs, 
-                                              int nModels, int p);
 double beta_binomial(int modeldim, int p, double *hyper);
 double trunc_beta_binomial(int modeldim, int p, double *hyper);
 double trunc_poisson(int modeldim, int p, double *hyper);
@@ -119,7 +116,7 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
                            SEXP Rlogmarg, SEXP Rlogprior, double *logq,
                            int *counts, int k, int p, double T, double *Pq,
                            double *modelprobs, double *bmaw, double *probne0,
-                           double *logC, double *missing, int kfixed);
+                           double *logC, double *missing);
 void set_bits(char *bits, int subset, int *pattern, int *position, int n);
 int compare(struct Var *i, struct Var *j);
 	/* For sim. */
@@ -127,10 +124,16 @@ double *makeprob(double *prob, double *y, double c, double w, double
 		 sigma2, int p, int inc_int);
 void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim, struct Var *vars,
                  int k, int p, int n, int kt, int *model, SEXP Rparents);
+void update_tree_range(SEXP modelspace, struct Node *tree, SEXP modeldim,
+                       struct Var *vars, int k, int p, int n, int first,
+                       int kt, int *model, SEXP Rparents);
 void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
-                     struct Var *vars, int k, int p, int n, int kt, int *model,
-                     double *real_model, double *marg_probs, double *Cov,
-                     double delta, SEXP Rparents);
+                     struct Var *vars, int k, int p, int n, int first, int kt,
+                     int *model, double *real_model, double *marg_probs,
+                     double *Cov, double delta, SEXP Rparents);
+double node_prob_AMC(int *model, double *real_model, int level,
+                     struct Var *vars, int n, SEXP Rparents,
+                     double *marg_probs, double *Cov, double delta);
 void GetNextModel_swop_AMC(NODEPTR branch, struct Var *vars, int *model,
                            int n, int m, double *pigamma, SEXP modeldim,
                            SEXP Rparents, double *real_model,
@@ -141,6 +144,15 @@ void compute_sampleprobs_modelspace_AMC(SEXP modelspace, SEXP modeldim,
                                         double *real_model, double *marg_probs,
                                         double *Cov, double delta,
                                         SEXP Rparents);
+void compute_sampleprobs_modelspace_tree(SEXP modelspace, SEXP modeldim,
+                                         SEXP Rlogq, struct Var *vars,
+                                         int n, int p, int k, int *model,
+                                         SEXP Rparents);
+void bound_marginals_by_sample(SEXP modelspace, SEXP modeldim, double *logq,
+                               int k, int p, double *Pq);
+void simulate_heredity_marginals(struct Var *vars, int n, int p,
+                                 SEXP Rparents, int nsim, int *model,
+                                 double *Pq);
 void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
                             double *marg_probs, double *Cov, double delta,
                             int nsim, int *model, double *real_model,

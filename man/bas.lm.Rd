@@ -31,9 +31,10 @@ bas.lm(
   lambda = NULL,
   delta = 0.025,
   thin = 1,
-  renormalize = FALSE,
+  renormalize = deprecated(),
   importance.sampling = FALSE,
-  estimator = NULL,
+  postprob.method = NULL,
+  keep.first.stage = NULL,
   tree.prob = c("independent", "dependent"),
   asi.control = list(),
   FPS = NULL,
@@ -45,7 +46,8 @@ bas.lm(
   n.models.init = 2500,
   bigmem = FALSE,
   MCMC.cache = 100,
-  coefficients = TRUE
+  coefficients = TRUE,
+  estimator = deprecated()
 )
 }
 \arguments{
@@ -77,6 +79,8 @@ If NULL,BAS with method="BAS" will try to enumerate/sample
 the min(2^p, 2^16). If 'n.models' > 2^25, the user should use 'bigmem = TRUE' to sample/enumerate
 'n.models'.  With method="MCMC" or "AMCMC", 'n.models' controls the initial number of models with 
 the default for n.models = min(2000, 2^p), and is increased as needed to store the unique models sampled.
+With method="MCMC+BAS", 'n.models' is the total number of models of the two
+stages, or with 'keep.first.stage = FALSE' the number of models of the BAS stage.
 With 'n.models = 1' the single model ('bestmodel' if given) is fit with method="BAS",
 as repeated MCMC sampling at one model adds no information.
 Sampling will stop once burnin.iterations + MCMC.iterations are exceeded.
@@ -218,7 +222,7 @@ Rao-Blackwellized conditional probabilities of each variable given the
 others in the current models (computed for all variables with rank-one
 updates), and after it of the indicators.  The estimates of the inclusion
 probabilities are the frequencies after the burnin (or renormalized, with
-\code{renormalize = TRUE}).  \code{burnin.iterations} and
+\code{postprob.method = "normalize.ML"}).  \code{burnin.iterations} and
 \code{MCMC.iterations} are totals over the chains.
 \code{force.heredity} is not implemented and is ignored with a warning.
 }}
@@ -261,7 +265,8 @@ to propose swap a variable that is excluded with a variable in the model.}
 \item{burnin.iterations}{Number of burnin iterations for the MCMC sampler; the
 default is p*25 if not set by the user.  The burnin is not counted in the
 frequencies of the models; the models visited are kept, and are used with
-\code{renormalize = TRUE}.  For "AMCMC" and "MCMC+BAS" the burnin comes
+\code{postprob.method = "normalize.ML"} (for "AMCMC" and "MCMC+BAS", with
+\code{keep.first.stage = TRUE}).  For "AMCMC" and "MCMC+BAS" the burnin comes
 before the \code{train.iterations} and is not used to estimate the
 proposal.  For "ASI" it is the burnin of Griffin et al. (2021), in which
 the proposal is adapted with the Rao-Blackwellized conditional
@@ -274,7 +279,7 @@ from which the BAS stage samples; the default is \code{n.models}, and 0
 (with the independent tree) skips the MCMC stage.  For "AMCMC", the number
 of iterations of the local MCMC after the burnin that estimate the
 proposal; the default is p*25.  Ignored with the other methods.  With
-\code{estimator = "BFPS"} in benchmarks with p from 10 to 20 the error of
+\code{postprob.method = "BFPS_Basu"} in benchmarks with p from 10 to 20 the error of
 the inclusion probabilities fell by a factor of 3 to 10 from
 \code{n.models / 2} to \code{2 * n.models} training iterations, with
 little gain beyond; for small \code{n.models} the dependent tree needs of
@@ -283,7 +288,8 @@ the order of \code{2 * p^2} to estimate the covariance.}
 \item{MCMC.iterations}{Number of iterations for the MCMC sampler; the
 default is p*1000 if not set by the user.  With
 \code{MCMC.iterations = 0} the probabilities are from the marginal
-likelihoods of the models visited, as with \code{renormalize = TRUE}.}
+likelihoods of the models visited, as with
+\code{postprob.method = "normalize.ML"}.}
 
 \item{lambda}{Parameter in the AMCMC algorithm to insure positive definite 
 covariance of gammas for adaptive conditional probabilities prior based on prior degrees of freedom pseudo
@@ -299,53 +305,81 @@ thinning.  For large p, thinning can be used to significantly reduce memory
 requirements as models and associated summaries are saved only every thin iterations.  For thin = p, the  model and associated output are recorded every p iterations,
 similar to the Gibbs sampler in SSVS.}
 
-\item{renormalize}{For MCMC sampling, should posterior probabilities be
-based on renormalizing the marginal likelihoods times prior probabilities
-(TRUE) or frequencies from MCMC.  The latter are unbiased in long runs,
-while the former may have less variability.  May be compared via the
-diagnostic plot function \code{\link{diagnostics}}.
-See details in Clyde and Ghosh (2012).}
+\item{renormalize}{`r lifecycle::badge("deprecated")` Use
+\code{postprob.method}: \code{renormalize = TRUE} is
+\code{postprob.method = "normalize.ML"} and \code{FALSE} is
+\code{"MC.freq"}, the default for the MCMC samplers.}
 
-\item{importance.sampling}{whether to use importance sampling or an independent
-Metropolis-Hastings algorithm with sampling method="AMCMC" (see above).
-Importance sampling is only implemented for method="AMCMC"; for other
-methods it is ignored with a warning.}
+\item{importance.sampling}{with \code{method = "AMCMC"}, sample the second
+stage from the adaptive proposal with replacement, every draw kept
+(importance sampling), rather than with the independent
+Metropolis-Hastings algorithm; implied by the \code{postprob.method}s
+that use \eqn{q}.  Only implemented for \code{method = "AMCMC"}; for
+other methods it is ignored with a warning.}
 
-\item{estimator}{the estimator of the posterior probabilities of models,
-marginal inclusion probabilities and BMA quantities from a sample of
-models, with \eqn{m_i = p(Y | M_i) p(M_i)}, \eqn{S} the distinct models
-sampled, \eqn{q_i} the probability of drawing \eqn{M_i} and
-\eqn{C = \sum m_i} over all models.
-With \code{method = "AMCMC"} and \code{importance.sampling = TRUE}
-(\eqn{T} draws with replacement, inclusion probabilities
-\eqn{\pi_i = 1 - (1 - q_i)^T}):
+\item{postprob.method}{the estimator of the posterior probabilities of
+models, the marginal inclusion probabilities and the BMA quantities from
+the models sampled, with \eqn{m_i = p(Y | M_i) p(M_i)}, \eqn{S} the
+distinct models sampled, \eqn{q_i} the probability of drawing \eqn{M_i}
+in the second stage and \eqn{C = \sum m_i} over all models:
 \describe{
-\item{"HT"}{(default) the Horvitz-Thompson ratio estimators, with weights
-\eqn{m_i/\pi_i}}
-\item{"HH"}{Hansen-Hurwitz (self-normalized importance sampling), with
-weights \eqn{n_i m_i / q_i}}
-\item{"Bayes_HT"}{the super-population model whose posterior mean of
-\eqn{C} is the Horvitz-Thompson estimate (Ghosh and Sinha, 1990): the
-probability of a sampled model is \eqn{m_i / \hat{C}}, so that they
-sum to one less the estimated probability of the models not sampled
-(\code{missing.mass}); the BMA quantities (\code{postprobs.bma},
-\code{probne0}) are those of "HT"}
-\item{"Bayes_Basu"}{Basu's (1971) super-population model,
+\item{"MC.freq"}{the frequencies of the models in the Markov chain after
+the burnin: "MCMC", "ASI" and "AMCMC" without importance sampling (the
+default for these)}
+\item{"normalize.ML"}{the marginal likelihoods times the prior
+probabilities of the models sampled, renormalized (Clyde and Ghosh,
+2012); the only estimator for "BAS" and "deterministic", and the default
+for "MCMC+BAS"; also "MCMC", "ASI" and "AMCMC" without importance
+sampling.  Compare with "MC.freq" with \code{\link{diagnostics}}}
+\item{"HT"}{"AMCMC" with importance sampling (the default with
+\code{importance.sampling = TRUE}): the Horvitz-Thompson ratio estimators,
+with \eqn{T} draws with replacement and weights \eqn{m_i/\pi_i},
+\eqn{\pi_i = 1 - (1 - q_i)^T}}
+\item{"HH"}{"AMCMC" with importance sampling: Hansen-Hurwitz
+(self-normalized importance sampling), with weights \eqn{n_i m_i / q_i}}
+\item{"Bayes_HT"}{"AMCMC" with importance sampling: the super-population
+model whose posterior mean of \eqn{C} is the Horvitz-Thompson estimate
+(Ghosh and Sinha, 1990): the probability of a sampled model is
+\eqn{m_i / \hat{C}}, so that they sum to one less the estimated
+probability of the models not sampled (\code{missing.mass}); the BMA
+quantities (\code{postprobs.bma}, \code{probne0}) are those of "HT".  Not
+available for "MCMC+BAS", as the inclusion probabilities of HT are not
+known for sampling without replacement from the tree}
+\item{"BFPS_Basu"}{"AMCMC" with importance sampling, or "MCMC+BAS":
+Basu's (1971) super-population model,
 \eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with
 \eqn{\hat{C} = \sum_S m_i + \hat\beta (1 - \sum_S q_i)}; model
 probabilities \eqn{m_i / \hat{C}}, marginal inclusion probabilities from
 the model stratified by \eqn{\gamma_j}, and BMA weights
-(\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}}
+(\code{postprobs.bma}) from the prediction of \eqn{m_i h_i}.  For
+"MCMC+BAS", \eqn{q} is the probability of the model under the tree at
+the end of the BAS stage: the product of its independent Bernoulli
+sampling probabilities, or with \code{force.heredity} the product over
+the variables of their probabilities given the constraints (0 without a
+parent, 1 with a level of the same factor), whose marginals are estimated
+by simulation (or of the dependent tree, see \code{tree.prob})}
 }
-With \code{method = "MCMC+BAS"}: "renormalized" (default), the sampled
-models renormalized, or "BFPS", "Bayes_Basu" with \eqn{q} the product of
-independent Bernoulli sampling probabilities at the end of the BAS stage
-(or of the dependent tree, see \code{tree.prob}).  The models visited in
-the MCMC stage are a certainty stratum: they are not draws from \eqn{q}
-(MCMC visits them for their large marginal likelihoods), so that their
-marginal likelihoods enter the sum over the sample but not the mean of
-\eqn{m / q} that estimates the probability of the models not sampled.
-Ignored with the other methods.}
+The estimators with \eqn{q} ("HT", "HH", "Bayes_HT" and "BFPS_Basu") use
+the models drawn from \eqn{q} in the second stage only (see
+\code{keep.first.stage}).}
+
+\item{keep.first.stage}{for the two-stage samplers, "AMCMC" and
+"MCMC+BAS": keep the models of the first stage (the burnin and the
+training iterations of the MCMC) for the estimates, or (FALSE) use only
+the models of the second stage, so that the estimates are those of one
+sampler.  Always FALSE with the estimators with \eqn{q} ("HT", "HH",
+"Bayes_HT" and "BFPS_Basu"), as the models of the first stage were not
+drawn from \eqn{q}, which the first stage estimates.  The default (NULL)
+is TRUE for "MCMC+BAS" with \code{postprob.method = "normalize.ML"} (as
+before) and FALSE otherwise; TRUE for "AMCMC" with
+\code{MCMC.iterations = 0}, which has no second stage.  With FALSE, the
+first stage of "MCMC+BAS" runs all of its iterations, and the BAS stage
+samples \code{n.models} models from a new tree, so that it may draw the
+models of the first stage again (with TRUE, \code{n.models} is the total
+of the two stages, and the BAS stage samples the models not visited by
+the MCMC stage).  The models of the first stage not visited in the
+second stage are dropped from the results.  Ignored with the other
+methods.}
 
 \item{tree.prob}{the sampling probabilities of the tree of models in the
 BAS stage of \code{method = "MCMC+BAS"}: "independent" (default), the
@@ -360,7 +394,7 @@ re-estimated, pooling with equal weight those of the MCMC stage and those
 under the renormalized posterior probabilities of the models sampled (the
 default \code{update} is every n.models / 10 models; use \code{update =
 n.models + 1} for no updates).  The sampling probabilities \eqn{q} for
-\code{estimator = "BFPS"} are those of the final dependent proposal, with its
+\code{postprob.method = "BFPS_Basu"} are those of the final dependent proposal, with its
 marginals estimated by simulating from it (with \code{force.heredity},
 a variable whose parent is missing has probability 0, so that \eqn{q} is
 a distribution over the models that satisfy the constraints).  Ignored
@@ -386,9 +420,9 @@ starts at a large model can be trapped there: the proposal drops most of
 its variables at once, and the correction for the reverse move rejects
 it; "initial" avoids this.  Ignored with the other methods.}
 
-\item{FPS}{deprecated; use \code{estimator} ("none" is
-\code{estimator = "renormalized"} and "Bayes_HT" is
-\code{estimator = "BFPS"} for \code{method = "MCMC+BAS"}).}
+\item{FPS}{deprecated; use \code{postprob.method} ("none" is
+\code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS_Basu"} for
+\code{method = "MCMC+BAS"}).}
 
 \item{force.heredity}{Logical variable to include higher order interactions only if
 the lower order terms they contain are included, with the columns of a term
@@ -460,6 +494,10 @@ about two thirds (GitHub issue #20); \code{coef()}, \code{predict()},
 \code{fitted()} and \code{confint()} then compute the coefficients of the
 models they use, by default the top models with posterior probability
 0.999 (at most 10000), unless \code{n.models} or \code{top} is given.}
+
+\item{estimator}{`r lifecycle::badge("deprecated")` Use
+\code{postprob.method}: "renormalized" is "normalize.ML", and "BFPS" and
+"Bayes_Basu" are "BFPS_Basu".}
 }
 \value{
 \code{bas} returns an object of class \code{bas}
@@ -471,10 +509,12 @@ components:
 \item{priorprobs}{the prior probabilities of the models selected, which
 underflow to 0 for large p (use \code{logprior})}
 \item{logprior}{the log of the prior probabilities of the models selected}
-\item{estimator}{the estimator of the probabilities from the sample of
-models (see the argument), or NULL}
-\item{postprobs.bma}{with the "Bayes_HT", "Bayes_Basu" and "BFPS"
-estimators, the weights of the models for BMA (\code{coef}, \code{predict}),
+\item{postprob.method}{the estimator of the probabilities of the models
+(see the argument)}
+\item{keep.first.stage}{with "AMCMC" and "MCMC+BAS", whether the models
+of the first stage are kept (see the argument)}
+\item{postprobs.bma}{with \code{postprob.method} "Bayes_HT" and
+"BFPS_Basu", the weights of the models for BMA (\code{coef}, \code{predict}),
 which include the prediction for the models not sampled; \code{postprobs}
 are then the posterior probabilities of the sampled models, which sum to
 one less \code{missing.mass}}
@@ -485,7 +525,8 @@ probabilities of each variable given the others}
 \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 proposals that changed the model, and the final scale of the proposal}
 \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
-the MCMC stage (the first \code{n.Unique} models)}
+the MCMC stage (the first \code{n.Unique} models, or with
+\code{keep.first.stage = FALSE} the number dropped)}
 \item{tree.prob}{with \code{method = "MCMC+BAS"}, the sampling probabilities
 of the tree (see the argument)}
 \item{logC}{the log of the estimate of the normalizing constant, the sum
@@ -494,7 +535,7 @@ over all models of the marginal likelihood times the prior probability}
 sampled}
 \item{Pq}{the marginal probabilities of including each variable under the
 proposal (estimated by the average of its conditional probabilities over
-the draws for "AMCMC"; the sampling probabilities for "BFPS")}
+the draws for "AMCMC"; the sampling probabilities for "MCMC+BAS")}
 \item{namesx}{the names of the variables}
 \item{R2}{R2 values for the
 models}

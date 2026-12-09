@@ -20,13 +20,21 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
              SEXP Rbestmodel,  SEXP plocal,
              SEXP BURNIN_Iterations, SEXP MCMC_Iterations, SEXP LAMBDA, SEXP DELTA,
              SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RFPS,
-             SEXP Rtreeprob)
+             SEXP Rtreeprob, SEXP Rdrop, SEXP RnStage2)
 {
 
   int nProtected = 0;
   SEXP RXwork = PROTECT(duplicate(X)); nProtected++; 
   SEXP RYwork = PROTECT(duplicate(Y));  nProtected++; 
   int nModels = LENGTH(Rmodeldim);
+  /* keep.first.stage = FALSE (drop): the models of the MCMC stage are not
+     used for the estimates, the MCMC stage keeps at most nModels - nStage2
+     models, and the BAS stage samples nStage2 (n.models) models from a new
+     tree, so that it may draw the models of the MCMC stage again.
+     Otherwise nStage2 = nModels: the BAS stage fills the nModels slots
+     left by the MCMC stage, from the tree without the models visited. */
+  int drop = INTEGER(Rdrop)[0], nStage2 = INTEGER(RnStage2)[0];
+  int nCap1 = drop ? nModels - nStage2 : nModels;
   int pivot = LOGICAL(Rpivot)[0];
   double tol = REAL(Rtol)[0];
   int nUnique=0;
@@ -240,7 +248,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
      covariance of the indicators for the dependent tree) from which the BAS
      stage samples */
   int burn = INTEGER(BURNIN_Iterations)[0], ntrain = INTEGER(MCMC_Iterations)[0];
-  while ( m < burn + ntrain && nUnique < nModels) {
+  while ( m < burn + ntrain && nUnique < nCap1) {
     
     memcpy(model, modelold, sizeof(int)*p);
     pmodel =  n_sure;
@@ -397,14 +405,28 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     for (i = 0; i < n; i++) marg_probs[i] = REAL(MCMCprobs)[vars[i].index];
     update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples, 0);
   }
-  if (m < nModels ) {
+  /* the first model of the BAS stage whose probability update_tree()
+     removes from the tree (0: also those of the MCMC stage) */
+  int first2 = 0;
+  if (drop) {
+    /* a new tree with the sampling probabilities learned in the MCMC stage,
+       without removing the probability of its models; nodes are added
+       with these probabilities as the BAS stage reaches them */
+    if (!dependent) update_probs(probs, vars, mcurrent, nModels, p);
+    first2 = nUnique;
+    memset(pigamma, 0, p * sizeof(double));
+    tree = make_node(dependent ?
+                     node_prob_AMC(model, real_model, 0, vars, n, Rparents,
+                                   marg_probs, Cov, delta) :
+                     got_parents(model, Rparents, 0, vars, n));
+  } else if (m < nModels ) {
     /* the tree is updated whether or not the probabilities changed, as it
        is update_tree() that removes the probability of the models visited
        in the MCMC stage; when update_probs() made no change (the
        probabilities moved by less than 0.025), the BAS stage could sample
        those models again, and store them twice (as glm_mcmcbas.c does) */
     if (dependent) {
-      update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent,
+      update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, 0, mcurrent,
                       modelwork, real_model, marg_probs, Cov, delta, Rparents);
     } else {
       update_probs(probs, vars, mcurrent, nModels, p);
@@ -412,7 +434,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     }
   }
  
-  for (m = nUnique;  m < nModels && lessThanOne(pigamma[0]); m++) {
+  for (m = nUnique;  m < nModels && m - nUnique < nStage2 &&
+         lessThanOne(pigamma[0]); m++) {
     INTEGER(modeldim)[m] = n_sure;
 
     branch = tree;
@@ -452,7 +475,6 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                 Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,m);
 
-//   REAL(sampleprobs)[m] = compute_sample_probs_bernoulli(Rprobs, model, p);
     
     if (REAL(Rlogmarg)[m] > Rbestmarg) {
       for (i=0; i < p; i++) {
@@ -490,8 +512,9 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
         }
         for (i = 0; i < n; i++) marg_probs[i] /= ntot;
         update_Cov(Cov, priorCov, SSpool, marg_probs, lambda, n, (int) ntot, 0);
-        update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, mcurrent,
-                        modelwork, real_model, marg_probs, Cov, delta, Rparents);
+        update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, first2,
+                        mcurrent, modelwork, real_model, marg_probs, Cov, delta,
+                        Rparents);
       }
     }
     if (m > 1 && !dependent) {
@@ -502,8 +525,8 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
 	      compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);
 	      if (update_probs(probs, vars, mcurrent,nModels, p) == 1) {
         	  // Rprintf("Updating Model Tree %d \n", m);
-	           update_tree(modelspace, tree, modeldim, vars,nModels, p, n ,mcurrent,
-                         modelwork, Rparents);
+	           update_tree_range(modelspace, tree, modeldim, vars, nModels, p, n,
+                             first2, mcurrent, modelwork, Rparents);
 	          // Rprintf("Done with update\n");
 	        }
         }
@@ -538,14 +561,25 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
                                        real_model, marg_probs, Cov, delta,
                                        Rparents);
   } else {
-    compute_sampleprobs_modelspace_Bernoulli(modelspace, modeldim, sampleprobs,
-                                             Rprobs, kfilled, p);
+    /* the probabilities of the independent tree (with the heredity
+       constraints), not Rprobs */
+    compute_sampleprobs_modelspace_tree(modelspace, modeldim, sampleprobs,
+                                        vars, n, p, kfilled, modelwork,
+                                        Rparents);
+  }
+  if (drop) {
+    /* the models of the MCMC stage were not drawn from q: they are left out
+       of the estimates (probability 0) and dropped in bas.lm() */
+    for (i = 0; i < nUnique && i < kfilled; i++) {
+      REAL(priorprobs)[i] = R_NegInf;
+      REAL(sampleprobs)[i] = R_NegInf;
+    }
   }
   if (INTEGER(RFPS)[0] == 1) {
     /* BFPS: Basu's super-population estimator (Bayes_Basu) with q, whose
-       marginals are P_q(gamma_j = 1) = rho_j for the independent proposal;
-       copied, as the PIPs are written into Rprobs; for the dependent
-       proposal they are estimated by simulating from it */
+       marginals are P_q(gamma_j = 1) = the probabilities of the independent
+       tree, without constraints; with constraints, or for the dependent
+       proposal, they are estimated by simulating from it */
     if (dependent) {
       RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
       int nsim = 10000;
@@ -555,8 +589,22 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
       simulate_AMC_marginals(vars, n, p, Rparents, marg_probs, Cov, delta,
                              nsim, model, real_model, simdim, REAL(RPq), &logZ);
       for (i = 0; i < kfilled; i++) REAL(sampleprobs)[i] -= logZ;
+    } else if (has_heredity(Rparents)) {
+      /* the marginals of q under the constraints, by simulation; the
+         cost of a draw is about n * p (got_parents()) */
+      RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
+      int nsim = 10000;
+      double work = (double) n * (double) p * (double) nsim;
+      if (work > 1e9) nsim = (int) fmax(1000.0, 1e9 / ((double) n * (double) p));
+      simulate_heredity_marginals(vars, n, p, Rparents, nsim, modelwork,
+                                  REAL(RPq));
+      bound_marginals_by_sample(modelspace, modeldim, REAL(sampleprobs),
+                                kfilled, p, REAL(RPq));
     } else {
-      RPq = PROTECT(duplicate(Rprobs)); ++nProtected;
+      /* the marginals of the independent tree: its probabilities */
+      RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
+      for (i = 0; i < n; i++) REAL(RPq)[vars[i].index] = vars[i].prob;
+      for (i = n; i < p; i++) REAL(RPq)[vars[i].index] = (double) modelwork[vars[i].index];
     }
     RlogC = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
     Rmissing = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
@@ -565,7 +613,7 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
     compute_FPS_estimates(4, modelspace, modeldim, Rlogmarg, priorprobs,
                           REAL(sampleprobs), INTEGER(counts), kfilled, p, 1.0,
                           REAL(RPq), REAL(modelprobs), REAL(Rbma), probs,
-                          REAL(RlogC), REAL(Rmissing), nUnique);
+                          REAL(RlogC), REAL(Rmissing));
   } else {
     compute_modelprobs(modelprobs, Rlogmarg, priorprobs, kfilled);
     compute_margprobs(modelspace, modeldim, modelprobs, probs, kfilled, p);

@@ -186,7 +186,7 @@ test_that("poisson regression", {
                            family = poisson(),
                            betaprior = EB.local(), modelprior = uniform(),
                            method = "MCMC+BAS", 
-                           n.models = crabs.MCMC$n.models, burnin = 1000+10000+1, MCMC.iterations = 0,
+                           n.models = crabs.MCMC$n.models, burnin.iterations = 1000, train.iterations = 10000,
                            prob.rw = .95
   )
  
@@ -503,9 +503,58 @@ test_that("MCMC+BAS", {
                       data = Pima.tr, method = "MCMC+BAS",
                       betaprior = bic.prior(),
                       family = binomial(),
-                      modelprior = uniform(), burnin.it = 5, MCMC.iterations = 5,  update =  50)
-  # the 5 iterations of the MCMC stage (the initial model was also counted)
-  expect_equal(5, sum(pima_BAS$freq))
+                      modelprior = uniform(), burnin.iterations = 5,
+                      train.iterations = 7,  update =  50)
+  # the burnin of the MCMC stage is not counted, only the 7 training iterations
+  expect_equal(7, sum(pima_BAS$freq))
+})
+
+test_that("MCMC+BAS: burnin.iterations then train.iterations", {
+  data(Pima.tr, package = "MASS")
+  fit <- function(...) {
+    set.seed(3)
+    bas.glm(type ~ ., data = Pima.tr, method = "MCMC+BAS",
+            betaprior = bic.prior(), family = binomial(),
+            modelprior = uniform(), n.models = 2^7 - 1, ...)
+  }
+  pima_tr <- fit(burnin.iterations = 40, train.iterations = 30)
+  # the burnin is not counted
+  expect_equal(sum(pima_tr$freq), 30)
+  # probs.MCMC are the frequencies of the training iterations
+  which_mat <- which.matrix(pima_tr$which, pima_tr$n.vars)
+  expect_equal(pima_tr$probs.MCMC,
+               as.vector(pima_tr$freq %*% which_mat) / sum(pima_tr$freq))
+  # the default is n.models training iterations
+  expect_equal(fit(burnin.iterations = 0)$probs.MCMC,
+               fit(burnin.iterations = 0, train.iterations = 2^7 - 1)$probs.MCMC)
+  # n.Unique: the models from the MCMC stage
+  expect_true(pima_tr$n.Unique < pima_tr$n.models)
+  expect_true(all(pima_tr$freq[-(1:pima_tr$n.Unique)] == 0))
+  # thinning after the burnin: the same models and frequencies as MCMC
+  set.seed(2)
+  pima_mcmc <- bas.glm(type ~ ., data = Pima.tr, method = "MCMC",
+                       burnin.iterations = 0, MCMC.iterations = 300, thin = 3,
+                       betaprior = bic.prior(), family = binomial(),
+                       modelprior = uniform(), n.models = 2^7)
+  set.seed(2)
+  pima_thin <- bas.glm(type ~ ., data = Pima.tr, method = "MCMC+BAS",
+                       burnin.iterations = 0, train.iterations = 300, thin = 3,
+                       betaprior = bic.prior(), family = binomial(),
+                       modelprior = uniform(), n.models = 2^7 - 1)
+  k <- pima_thin$n.Unique
+  expect_equal(sum(pima_thin$freq), 100)
+  expect_equal(pima_thin$which[1:k], pima_mcmc$which[1:k])
+  expect_equal(pima_thin$freq[1:k], pima_mcmc$freq[1:k])
+  # no MCMC stage: the BAS stage samples from the initial probabilities
+  pima_0 <- fit(burnin.iterations = 0, train.iterations = 0)
+  expect_equal(sum(pima_0$freq), 0)
+  expect_equal(pima_0$probs.MCMC, c(1, rep(0, pima_0$n.vars - 1)))
+  expect_error(fit(train.iterations = -1), "non-negative")
+  expect_error(fit(train.iterations = NA), "non-negative")
+  expect_warning(bas.glm(type ~ ., data = Pima.tr, method = "BAS",
+                         betaprior = bic.prior(), family = binomial(),
+                         train.iterations = 10),
+                 "only used with")
 })
 
 # issue 38 (in progress)  check that it works with other prior

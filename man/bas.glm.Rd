@@ -25,18 +25,25 @@ bas.glm(
   initial_model = NULL,
   prob.rw = 0.5,
   burnin.iterations = NULL,
+  train.iterations = NULL,
   MCMC.iterations = NULL,
   thin = 1,
   control = glm.control(),
   laplace = deprecated(),
-  renormalize = FALSE,
+  renormalize = deprecated(),
   force.heredity = FALSE,
   GROW = deprecated(),
   expand = 1.25,
   n.models.init = 2500,
   bigmem = FALSE,
   MCMC.cache = 100,
-  coefficients = TRUE
+  coefficients = TRUE,
+  postprob.method = NULL,
+  keep.first.stage = NULL,
+  tree.prob = c("independent", "dependent"),
+  lambda = NULL,
+  delta = 0.025,
+  estimator = deprecated()
 )
 }
 \arguments{
@@ -119,7 +126,10 @@ contain NAs. The default is "na.omit".}
 \item{n.models}{number of unique models to keep. If NULL, BAS will attempt
 to enumerate unless p > 35 or method="MCMC". For any of methods using MCMC
 algorithms that sample with replacement, sampling will stop when the number
-of iterations exceeds 'MCMC.iterations'. With method="MCMC", the output
+of iterations exceeds 'MCMC.iterations'. With method="MCMC+BAS",
+'n.models' is the total of the two stages, or with
+'keep.first.stage = FALSE' the number of models of the BAS stage.
+With method="MCMC", the output
 is increased as needed to store all of the
 unique models sampled. With 'n.models = 1' the single model ('bestmodel'
 if given) is fit with method="BAS", as repeated MCMC sampling at one model
@@ -180,7 +190,8 @@ inclusion probabilities to direct the search/sample; method="MCMC" combines
 a random walk Metropolis Hastings (as in MC3 of Raftery et al 1997) with a
 random swap of a variable included with a variable that is currently
 excluded (see Clyde, Ghosh, and Littman (2010) for details);
-method="MCMC+BAS" runs an initial MCMC as above to calculate marginal
+method="MCMC+BAS" runs an initial MCMC as above (a burnin of
+\code{burnin.iterations}, then \code{train.iterations}) to calculate marginal
 inclusion probabilities and then samples without replacement as in BAS;
 method = "deterministic" runs a deterministic sampler using the initial
 probabilities (no updating); this is recommended for fast enumeration or if a
@@ -190,7 +201,8 @@ can be updated as more models are sampled. (see 'update' below).  We
 recommend "MCMC+BAS" or "MCMC" for high dimensional problems.}
 
 \item{update}{number of iterations between potential updates of the sampling
-probabilities in the "BAS" method. If NULL do not update, otherwise the
+probabilities in the "BAS" method or the BAS stage of "MCMC+BAS" (with
+\code{tree.prob = "dependent"}, see \code{tree.prob}). If NULL do not update, otherwise the
 algorithm will update using the marginal inclusion probabilities as they
 change while sampling takes place.  For large model spaces, updating is
 recommended. If the model space will be enumerated, leave at the default.}
@@ -221,20 +233,29 @@ median probability model.}
 random-walk proposal; otherwise use a random "flip" move to propose a new
 model.}
 
-\item{burnin.iterations}{Number of iterations to discard as part of burnin
-when using any of the MCMC
-options; should be greater than 'n.models'. By default 10*p.  The burnin is
-not counted in the frequencies of the models; the models visited are kept,
-and are used with \code{renormalize = TRUE}.  For "MCMC+BAS" it is the
-number of iterations of the MCMC stage.}
+\item{burnin.iterations}{Number of burnin iterations for the MCMC
+sampler; the default is p*25 if not set by the user.  The burnin is not
+counted in the frequencies of the models; the models visited are kept, and
+are used with \code{postprob.method = "normalize.ML"} (for "MCMC+BAS",
+with \code{keep.first.stage = TRUE}).  For "MCMC+BAS" the burnin comes
+before the \code{train.iterations} and is not used to estimate the
+inclusion probabilities from which the BAS stage samples.}
+
+\item{train.iterations}{For "MCMC+BAS", the number of iterations of the
+MCMC stage after the burnin, which estimate the inclusion probabilities
+from which the BAS stage samples; the default is \code{n.models}, and 0
+skips the MCMC stage after the burnin.  Ignored with the other methods.}
 
 \item{MCMC.iterations}{Number of MCMC iterations for sampling using any of the MCMC
 options; should be greater than 'n.models'. By default 1000*p.  With
 \code{MCMC.iterations = 0} the probabilities are from the marginal
-likelihoods of the models visited, as with \code{renormalize = TRUE}.}
+likelihoods of the models visited, as with
+\code{postprob.method = "normalize.ML"}.
+Not used with "MCMC+BAS", whose MCMC stage is \code{burnin.iterations}
+followed by \code{train.iterations}.}
 
-\item{thin}{For "MCMC", thin the MCMC chain every "thin" iterations; default 
-is no thinning.  For large p, thinning can be used to significantly reduce memory
+\item{thin}{For "MCMC" or "MCMC+BAS", thin the MCMC chain every "thin"
+iterations after the burnin; default is no thinning.  For large p, thinning can be used to significantly reduce memory
 requirements as models and associated summaries are saved only every thin 
 iterations.  For thin = p, the  model and associated output are recorded 
 every p iterations,similar to the Gibbs sampler in SSVS.}
@@ -247,9 +268,10 @@ Laplace approximation to the integral over g could be inaccurate (errors of
 up to 136 in the log marginal likelihood) and was not faster; the integrals
 are now computed accurately by a series or numerical integration.}
 
-\item{renormalize}{logical variable for whether posterior probabilities
-should be based on renormalizing marginal likelihoods times prior
-probabilities or use Monte Carlo frequencies. Applies only to MCMC sampling.}
+\item{renormalize}{`r lifecycle::badge("deprecated")` Use
+\code{postprob.method}: \code{renormalize = TRUE} is
+\code{postprob.method = "normalize.ML"} and \code{FALSE} is
+\code{"MC.freq"}, the default for "MCMC".}
 
 \item{force.heredity}{Logical variable to include higher order interactions only if
 the lower order terms they contain are included, with the columns of a term
@@ -312,6 +334,74 @@ about two thirds (GitHub issue #20); \code{coef()}, \code{predict()},
 \code{fitted()} and \code{confint()} then compute the coefficients of the
 models they use, by default the top models with posterior probability
 0.999 (at most 10000), unless \code{n.models} or \code{top} is given.}
+
+\item{postprob.method}{the estimator of the posterior probabilities of
+models, the marginal inclusion probabilities and the BMA quantities from
+the models sampled, as in \code{\link{bas.lm}}, with
+\eqn{m_i = p(Y | M_i) p(M_i)} and \eqn{q_i} the probability of drawing
+\eqn{M_i} in the BAS stage of "MCMC+BAS":
+\describe{
+\item{"MC.freq"}{"MCMC" (the default): the frequencies of the models in
+the Markov chain after the burnin}
+\item{"normalize.ML"}{the marginal likelihoods times the prior
+probabilities of the models sampled, renormalized; the only estimator for
+"BAS" and "deterministic", and the default for "MCMC+BAS"}
+\item{"BFPS_Basu"}{"MCMC+BAS": Basu's (1971) super-population model,
+\eqn{m_i \sim N(q_i \beta, q_i^2 \sigma^2)}, with \eqn{q} the
+probabilities of the tree at the end of the BAS stage: the product of
+its independent Bernoulli sampling probabilities, or with
+\code{force.heredity} the product over the variables of their
+probabilities given the constraints (0 without a parent, 1 with a level
+of the same factor), whose marginals are estimated by simulation (or of
+the dependent tree, see \code{tree.prob}); only the models of the BAS
+stage are used (\code{keep.first.stage = FALSE}).  Not available with
+\code{betaprior = Jeffreys()}, which drops the null model after
+sampling}
+}}
+
+\item{keep.first.stage}{for "MCMC+BAS", keep the models of the MCMC stage
+(the burnin and the training iterations) for the estimates, or (FALSE)
+use only the models of the BAS stage, so that the estimates are those of
+one sampler (see \code{\link{bas.lm}}).  Always FALSE with
+\code{postprob.method = "BFPS_Basu"}, as the models of the MCMC stage were
+not drawn from \eqn{q}.  The default (NULL) is TRUE with
+\code{postprob.method = "normalize.ML"}, as before.  With FALSE, the MCMC
+stage runs all of its iterations and the BAS stage samples
+\code{n.models} models from a new tree, so that it may draw the models of
+the MCMC stage again; with TRUE, \code{n.models} is the total of the two
+stages.  Ignored with the other methods.}
+
+\item{tree.prob}{the sampling probabilities of the tree of models in the
+BAS stage of \code{method = "MCMC+BAS"}, as in \code{\link{bas.lm}}:
+"independent" (default), the product of independent Bernoulli
+probabilities, the marginal inclusion probabilities estimated in the MCMC
+stage; or "dependent", the conditional probability of each variable given
+those before it in the tree, from the regressions of each indicator on the
+indicators before it estimated from the training iterations of the MCMC
+stage (with \code{lambda} and \code{delta}; \code{train.iterations} must
+be at least 1).  With "dependent", every \code{update} models of the BAS
+stage the means and covariance of the indicators are re-estimated, pooling
+with equal weight those of the MCMC stage and those under the renormalized
+posterior probabilities of the models sampled (the default \code{update}
+is every n.models / 10 models; use \code{update = n.models + 1} for no
+updates).  The sampling probabilities \eqn{q} for \code{postprob.method =
+"BFPS_Basu"} are those of the final dependent proposal, with its marginals
+estimated by simulating from it (with \code{force.heredity}, a variable
+whose parent is missing has probability 0, so that \eqn{q} is a
+distribution over the models that satisfy the constraints).  Ignored with
+the other methods.}
+
+\item{lambda}{for \code{tree.prob = "dependent"}, the prior degrees of
+freedom of the inverse-Wishart prior on the covariance of the indicators,
+which keeps the estimate positive definite; the default is p + 2.}
+
+\item{delta}{for \code{tree.prob = "dependent"}, the conditional inclusion
+probabilities of the tree are kept between \code{delta} and \code{1 -
+delta} (default 0.025).}
+
+\item{estimator}{`r lifecycle::badge("deprecated")` Use
+\code{postprob.method}: "renormalized" is "normalize.ML", and "BFPS" is
+"BFPS_Basu".}
 }
 \value{
 \code{bas.glm} returns an object of class \code{basglm}
@@ -361,6 +451,35 @@ likelihood approximation}
  hyperparameters}
 \item{modelprior}{family object for prior on the models}
 \item{include.always}{indices of variables that are forced into the model}
+\item{freq}{with the MCMC methods, the number of times each model was
+visited after the burnin (every \code{thin} iterations); for
+"MCMC+BAS", in the training iterations of the MCMC stage}
+\item{probs.MCMC}{with \code{method = "MCMC+BAS"}, the inclusion
+probabilities estimated from the training iterations of the MCMC stage}
+\item{sampleprobs}{with \code{method = "MCMC+BAS"}, the probability
+\eqn{q} of each model under the sampling probabilities of the tree at the
+end of the BAS stage}
+\item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
+the MCMC stage (the first \code{n.Unique} models, or with
+\code{keep.first.stage = FALSE} the number dropped)}
+\item{tree.prob}{with \code{method = "MCMC+BAS"}, the sampling probabilities
+of the tree (see the argument)}
+\item{postprob.method}{the estimator of the probabilities of the models
+(see the argument)}
+\item{keep.first.stage}{with "MCMC+BAS", whether the models of the MCMC
+stage are kept (see the argument)}
+\item{postprobs.bma}{with "BFPS_Basu", the weights of the models
+for BMA (\code{coef}, \code{predict}), which include the prediction for
+the models not sampled; \code{postprobs} are then the posterior
+probabilities of the sampled models, which sum to one less
+\code{missing.mass}}
+\item{logC}{with "BFPS_Basu", the log of the estimate of the normalizing
+constant, the sum over all models of the marginal likelihood times the
+prior probability}
+\item{missing.mass}{with "BFPS_Basu", the estimated posterior probability of
+the models not sampled}
+\item{Pq}{with "BFPS_Basu", the marginal probabilities of including each
+variable under the sampling probabilities}
 }
 \description{
 Sample with or without replacement from a posterior distribution on GLMs
@@ -407,7 +526,7 @@ pima.robust = bas.glm(type ~ ., data=Pima.tr, n.models= 2^7,
               modelprior=beta.binomial(1,1))
 
 pima.BIC = bas.glm(type ~ ., data=Pima.tr, n.models= 2^7,
-              method="MCMC+BAS", MCMC.iterations=2500,
+              method="MCMC+BAS", train.iterations=2500,
               betaprior=bic.prior(), family=binomial(),
               modelprior=uniform())
 # start the MCMC sampler at a given model with initial_model, a 0/1 vector

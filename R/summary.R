@@ -46,7 +46,7 @@ print.bas <- function(x, digits = max(3L, getOption("digits") - 3L),
   sep = ""
   )
   if (!is.null(x$missing.mass)) {
-    cat("\n Estimator:", x$estimator,
+    cat("\n postprob.method:", x$postprob.method,
         "  estimated probability of the models not sampled:",
         format(x$missing.mass, digits = digits), "\n")
   }

@@ -60,8 +60,8 @@ test_that("poisson regression with growing vectors", {
                            family = poisson(),
                            betaprior = EB.local(), modelprior = uniform(),
                            method = "MCMC+BAS",
-                           n.models = crabs.MCMC$n.models, burnin = 1000 + 10000 + 1,
-                           MCMC.iterations = 0,
+                           n.models = crabs.MCMC$n.models, burnin.iterations = 1000,
+                           train.iterations = 10000,
                            prob.rw = .95
   )
   set.seed(1)

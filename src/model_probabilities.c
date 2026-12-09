@@ -60,24 +60,6 @@ void compute_margprobs(SEXP modelspace, SEXP modeldim, SEXP Rmodelprobs, double 
 
 
 
-void compute_sampleprobs_modelspace_Bernoulli(SEXP modelspace, SEXP modeldim, SEXP Rsampleprobs, SEXP Rprobs, 
-                       int nModels, int p)
-{
-  int m, j, *model; 
-  int *modelVec;
-  modelVec = ivecalloc(p);
-  memset(modelVec, 0, p * sizeof(int));
-  
-    for(m=0; m < nModels; m++) {
-    memset(modelVec, 0, p * sizeof(int));
-    model = INTEGER(VECTOR_ELT(modelspace,m));
-    for (j = 0; j < INTEGER(modeldim)[m]; j ++) {
-      modelVec[model[j]] = 1.0;
-    }
-    REAL(Rsampleprobs)[m] = compute_sample_probs_bernoulli(Rprobs, modelVec, p);
-
-  }
-}
 
 
 void compute_margprobs_old(Bit **models, SEXP Rmodelprobs, double *margprobs, int k, int p)
@@ -116,16 +98,6 @@ void model_to_vec(int *model, int p, SEXP Rmodel) {
   }
 }
 
-/* log of the probability of a model under independent Bernoulli(probs)
-   sampling (on the log scale, as the product underflows for large p) */
-double compute_sample_probs_bernoulli(SEXP Rprobs, int *model, int p) {
-  int j;
-  double logq = 0.0;
-  for (j = 0; j < p; j++) {
-    logq += (model[j] == 1) ? log(REAL(Rprobs)[j]) : log1p(-REAL(Rprobs)[j]);
-  }
-  return(logq);
-}
 
 /* log prior probability of a model (-Inf for probability 0), on the log
    scale as the probability underflows for large p (2^-p for the uniform
@@ -276,14 +248,12 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
                            SEXP Rlogmarg, SEXP Rlogprior, double *logq,
                            int *counts, int k, int p, double T, double *Pq,
                            double *modelprobs, double *bmaw, double *probne0,
-                           double *logC, double *missing, int kfixed)
+                           double *logC, double *missing)
 {
-  /* the first kfixed models are a certainty stratum (the models visited by
-     the MCMC stage of MCMC+BAS), which were not drawn from q: their m enter
-     the sums over the sample, but not the means of m / q of Bayes_Basu, as
-     MCMC selects them for large m (informative selection), which would
-     inflate the estimate of the unsampled mass */
-  int i, j, n = 0, nb = 0, *model;
+  /* S, the models drawn from q (the models of the first stage of AMCMC
+     and MCMC+BAS, which were not drawn from q, are given logq = -Inf or
+     log prior -Inf by the samplers, so that they are not in S) */
+  int i, j, n = 0, *model;
   double *logmarg = REAL(Rlogmarg), *logprior = REAL(Rlogprior);
   double lw, lwt, logW = R_NegInf, logSm = R_NegInf, Sq = 0.0,
     logBsum = R_NegInf, logB, rem;
@@ -296,10 +266,7 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     n++;
     logSm = log_add(logSm, lw);
     Sq += exp(logq[i]);
-    if (i >= kfixed) {
-      logBsum = log_add(logBsum, lw - logq[i]);
-      nb++;
-    }
+    logBsum = log_add(logBsum, lw - logq[i]);
     switch (estimator) {
     case 2:   /* HH */
       lwt = log((double) counts[i]) + lw - logq[i];
@@ -323,17 +290,7 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     *missing = 1.0;
     return;
   }
-  if (nb == 0) {
-    /* no models drawn from q: the mean of m / q of all of them */
-    kfixed = 0;
-    for (i = 0; i < k; i++) {
-      lw = logmarg[i] + logprior[i];
-      if (!R_FINITE(logq[i]) || !R_FINITE(lw)) continue;
-      logBsum = log_add(logBsum, lw - logq[i]);
-      nb++;
-    }
-  }
-  logB = logBsum - log((double) nb);
+  logB = logBsum - log((double) n);
   rem = 1.0 - Sq;
   if (rem < 0.0) rem = 0.0;
 
@@ -359,8 +316,8 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     default:
       modelprobs[i] = in_S ? exp(lw - *logC) : 0.0;
       bmaw[i] = in_S ? modelprobs[i] +
-        ((rem > 0.0 && i >= kfixed) ?
-         exp(lw - logq[i] - log((double) nb) + log(rem) - *logC) : 0.0)
+        ((rem > 0.0) ?
+         exp(lw - logq[i] - log((double) n) + log(rem) - *logC) : 0.0)
         : 0.0;
     }
   }
@@ -400,10 +357,8 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
     for (j = 0; j < INTEGER(modeldim)[i]; j++) {
       int jj = model[j];
       lS1[jj] = log_add(lS1[jj], lw);
-      if (i >= kfixed) {
-        lB1[jj] = log_add(lB1[jj], lw - logq[i]);
-        nb1[jj]++;
-      }
+      lB1[jj] = log_add(lB1[jj], lw - logq[i]);
+      nb1[jj]++;
       Q1[jj] += exp(logq[i]);
       n1[jj]++;
     }
@@ -421,10 +376,8 @@ void compute_FPS_estimates(int estimator, SEXP modelspace, SEXP modeldim,
         for (int l = 0; l < INTEGER(modeldim)[i]; l++) if (model[l] == j) { has = 1; break; }
         if (has) continue;
         lS0 = log_add(lS0, lw);
-        if (i >= kfixed) {
-          lB0 = log_add(lB0, lw - logq[i]);
-          nb0++;
-        }
+        lB0 = log_add(lB0, lw - logq[i]);
+        nb0++;
         Q0 += exp(logq[i]);
         n0++;
       }

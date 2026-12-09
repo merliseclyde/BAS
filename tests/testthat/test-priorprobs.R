@@ -37,7 +37,7 @@ fit1 <- bas.lm(
   include.always = ~ a,
 #  initprobs       = c(1, 1, seq(.5, 0.1, length=5)),
   weights         = NULL,
-  renormalize     = TRUE
+  postprob.method = "normalize.ML"
 ) 
 
 fit2 <- bas.lm(
@@ -52,7 +52,7 @@ fit2 <- bas.lm(
   include.always = ~ a,
   #  initprobs       = c(1, 1, seq(.5, 0.1, length=5)),
   weights         = NULL,
-  renormalize     = TRUE
+  postprob.method = "normalize.ML"
 ) 
 
 
@@ -68,7 +68,7 @@ fit3 <- bas.lm(
   MCMC.iterations = NULL,
 #  initprobs       = c(1, seq(.5, 0.1, length=5)),
   weights         = NULL,
-  renormalize     = TRUE
+  postprob.method = "normalize.ML"
 ) 
 
 compute_prior_inclusion_probs(fit1)
@@ -91,7 +91,7 @@ fit4 <- bas.lm(
   MCMC.iterations = NULL,
   #  initprobs       = c(1, seq(.5, 0.1, length=5)),
   weights         = NULL,
-  renormalize     = TRUE
+  postprob.method = "normalize.ML"
 ) 
 
 expect_equal(hyp, as.numeric(compute_prior_inclusion_probs(fit4)))

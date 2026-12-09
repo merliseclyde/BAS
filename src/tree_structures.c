@@ -224,12 +224,23 @@ void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim,
                  struct Var *vars, int k, int p, int n, int kt, int *model,
                  SEXP Rparents)
 {
+  update_tree_range(modelspace, tree, modeldim, vars, k, p, n, 0, kt, model,
+                    Rparents);
+}
+
+/* update_tree() for models first, ..., kt: the BAS stage of MCMC+BAS
+   samples from a new tree when the first-stage models are not kept, and
+   removes the probability of its own models only */
+void update_tree_range(SEXP modelspace, struct Node *tree, SEXP modeldim,
+                       struct Var *vars, int k, int p, int n, int first,
+                       int kt, int *model, SEXP Rparents)
+{
   int i,m, bit;
   double prone, pigamma, przero;
   SEXP model_m;
   struct Node *branch;
 
-  for (m = 0;  m <= kt; m++) {
+  for (m = first;  m <= kt; m++) {
     branch = tree;
     PROTECT(model_m = VECTOR_ELT(modelspace, m));
     for (i = 0; i < p; i++)  model[i] = 0;
@@ -280,13 +291,22 @@ void update_tree(SEXP modelspace, struct Node *tree, SEXP modeldim,
    under the dependent ("AMC") proposal: the conditional probability given
    the path to the node (the variables before it in vars, in real_model),
    from the regression of the indicators on those before them (cond_prob(),
-   in [delta, 1 - delta]), and 0 if a parent is missing (force.heredity) */
-static double node_prob_AMC(int *model, double *real_model, int level,
+   in [delta, 1 - delta]), 0 if a parent is missing and 1 if a column of
+   the same term (a level of the same factor) is included (force.heredity;
+   got_parents() returns 1 only then, as the probabilities of the variables
+   sampled are in (0, 1)).  Without the 1, the levels of a factor were
+   included separately: on crabs (poisson, color * spine * width + weight)
+   21 of the 38 models of MCMC+BAS with the dependent tree violated the
+   constraints. */
+double node_prob_AMC(int *model, double *real_model, int level,
                             struct Var *vars, int n, SEXP Rparents,
                             double *marg_probs, double *Cov, double delta)
 {
-  if (has_heredity(Rparents) &&
-      got_parents(model, Rparents, level, vars, n) <= 0.0) return 0.0;
+  if (has_heredity(Rparents)) {
+    double pr = got_parents(model, Rparents, level, vars, n);
+    if (pr <= 0.0) return 0.0;
+    if (pr >= 1.0) return 1.0;
+  }
   return cond_prob(real_model, level, n, marg_probs, Cov, delta);
 }
 
@@ -297,16 +317,16 @@ static double node_prob_AMC(int *model, double *real_model, int level,
    (they were set once for all models, so that each model's path included
    the variables of the models before it) */
 void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
-                     struct Var *vars, int k, int p, int n, int kt, int *model,
-                     double *real_model, double *marg_probs, double *Cov,
-                     double delta, SEXP Rparents)
+                     struct Var *vars, int k, int p, int n, int first, int kt,
+                     int *model, double *real_model, double *marg_probs,
+                     double *Cov, double delta, SEXP Rparents)
 {
   int i, m, bit;
   double prone, pigamma, przero;
   SEXP model_m;
   struct Node *branch;
 
-  for (m = 0;  m <= kt; m++) {
+  for (m = first;  m <= kt; m++) {
     branch = tree;
     model_m = VECTOR_ELT(modelspace, m);
     memset(model, 0, p * sizeof(int));
@@ -442,6 +462,84 @@ void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
   for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
   *logZ = 0.0;
   (void) modeldim;
+}
+
+/* q under the independent tree of MCMC+BAS: the probability of including
+   vars[level] at a node is the one update_tree() gives the node,
+   got_parents(): the sampling probability vars[level].prob of the tree, or
+   with heredity constraints (force.heredity) 0 if a parent is missing and 1
+   if a level of the same factor is included, so that q is a distribution
+   over the models that satisfy the constraints.  q was the product of the
+   Bernoulli probabilities Rprobs, the marginal inclusion probabilities of
+   the models sampled, which are not those of the tree (they are 0 for a
+   variable not visited, where the tree has at least 0.025) and which
+   ignored the constraints: the models of the BAS stage that included such
+   a variable had q = 0 and were left out of BFPS, and with constraints q
+   summed to much less than 1 over the models allowed, so that BFPS
+   estimated a missing mass of about 1. */
+void compute_sampleprobs_modelspace_tree(SEXP modelspace, SEXP modeldim,
+                                         SEXP Rlogq, struct Var *vars,
+                                         int n, int p, int k, int *model,
+                                         SEXP Rparents)
+{
+  for (int m = 0; m < k; m++) {
+    SEXP model_m = VECTOR_ELT(modelspace, m);
+    memset(model, 0, p * sizeof(int));
+    for (int i = 0; i < INTEGER(modeldim)[m]; i++) model[INTEGER(model_m)[i]] = 1;
+    double logq = 0.0;
+    for (int i = 0; i < n; i++) {
+      double pr = got_parents(model, Rparents, i, vars, n);
+      logq += (model[vars[i].index] == 1) ? log(pr) : log1p(-pr);
+    }
+    REAL(Rlogq)[m] = logq;
+  }
+}
+
+/* the marginal probabilities P_q(gamma_j = 1) under the independent tree
+   with heredity constraints, by simulating nsim models from it (as
+   simulate_AMC_marginals()): the average of the probabilities at the nodes
+   over the draws.  'model' holds the variables that are not sampled. */
+void simulate_heredity_marginals(struct Var *vars, int n, int p,
+                                 SEXP Rparents, int nsim, int *model,
+                                 double *Pq)
+{
+  double *sumprob = (double *) R_alloc(p, sizeof(double));
+  memset(sumprob, 0, p * sizeof(double));
+  for (int s = 0; s < nsim; s++) {
+    for (int i = 0; i < n; i++) {
+      double pr = got_parents(model, Rparents, i, vars, n);
+      sumprob[vars[i].index] += pr;
+      model[vars[i].index] = withprob(pr);
+    }
+  }
+  for (int i = 0; i < n; i++) Pq[vars[i].index] = sumprob[vars[i].index] / (double) nsim;
+  for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
+}
+
+/* Bound simulated marginals of q by the sampled models: P_q(gamma_j = 1) is
+   sum_S q_i gamma_ij, known exactly, plus the probability of the models not
+   sampled that include j, which is between 0 and 1 - sum_S q.  Clamping the
+   simulated part to that interval removes its Monte Carlo error when all of
+   the models are sampled (then Pq is exact). */
+void bound_marginals_by_sample(SEXP modelspace, SEXP modeldim, double *logq,
+                               int k, int p, double *Pq)
+{
+  double *sqg = (double *) R_alloc(p, sizeof(double));
+  double sumq = 0.0;
+  memset(sqg, 0, p * sizeof(double));
+  for (int m = 0; m < k; m++) {
+    double q = exp(logq[m]);
+    int *model_m = INTEGER(VECTOR_ELT(modelspace, m));
+    sumq += q;
+    for (int i = 0; i < INTEGER(modeldim)[m]; i++) sqg[model_m[i]] += q;
+  }
+  double rest = fmax(0.0, 1.0 - sumq);
+  for (int j = 0; j < p; j++) {
+    double out = Pq[j] - sqg[j];
+    if (out < 0.0) out = 0.0;
+    if (out > rest) out = rest;
+    Pq[j] = sqg[j] + out;
+  }
 }
 
 void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars,

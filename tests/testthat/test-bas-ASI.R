@@ -28,12 +28,12 @@ test_that("ASI agrees with the enumeration", {
   }
 })
 
-test_that("ASI with the other priors on coefficients and renormalize", {
+test_that("ASI with the other priors on coefficients and normalize.ML", {
   data(Hald)
   ex <- bas.lm(Y ~ ., data = Hald, prior = "BIC", modelprior = uniform())
   set.seed(2)
   f <- bas.lm(Y ~ ., data = Hald, prior = "BIC", modelprior = uniform(),
-              method = "ASI", MCMC.iterations = 4000, renormalize = TRUE,
+              method = "ASI", MCMC.iterations = 4000, postprob.method = "normalize.ML",
               asi.control = list(nchains = 2, tau = 0.3))
   # only accepted models are stored: those visited carry almost all of the
   # posterior probability, and the renormalized estimates are close

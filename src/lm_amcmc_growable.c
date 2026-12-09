@@ -12,7 +12,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               SEXP Rbestmodel, SEXP plocal, SEXP BURNIN_Iterations,
               SEXP MCMC_Iterations, SEXP LAMBDA, SEXP DELTA,
               SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RIS, SEXP Rexpand, SEXP RnModelsMax,
-              SEXP TRAIN_Iterations)
+              SEXP TRAIN_Iterations, SEXP Rdrop)
 {
   /* the local MCMC: a burnin, whose models are kept but not counted, then
      the training iterations, which estimate the proposal; then the
@@ -656,6 +656,15 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	for (i = 0; i < nUnique; i++) {
 	  if (INTEGER(Rcounts)[i] == 0) REAL(sampleprobs)[i] = R_NegInf;
 	}
+	/* keep.first.stage = FALSE: the models visited only in the local MCMC
+	   (burnin and training; their counts are 0) are left out of the
+	   estimates (probability 0) and dropped in bas.lm(); a model of the
+	   local MCMC visited again by AMCMC is kept */
+	if (INTEGER(Rdrop)[0]) {
+	  for (i = 0; i < nUnique; i++) {
+	    if (INTEGER(Rcounts)[i] == 0) REAL(priorprobs)[i] = R_NegInf;
+	  }
+	}
 	// Compute marginal probabilities
 	mcurrent = nUnique;
   SEXP Rbma = R_NilValue, RlogC = R_NilValue, Rmissing = R_NilValue,
@@ -676,7 +685,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     compute_FPS_estimates(estimator, modelspace, modeldim, Rlogmarg, priorprobs,
                           REAL(sampleprobs), INTEGER(Rcounts), mcurrent, p, T,
                           REAL(RPq), REAL(modelprobs), bmaw, probs,
-                          REAL(RlogC), REAL(Rmissing), 0);
+                          REAL(RlogC), REAL(Rmissing));
   } else {
     compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
     compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);

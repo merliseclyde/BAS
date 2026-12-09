@@ -81,12 +81,34 @@ Things that are easy to get wrong:
   Every path that PROTECTs those three must either call it or `UNPROTECT(3)`.
 - Anything stored before the first check for growing the output vectors
   must fit in the initial size (ASI's chains: at least one slot per chain).
-- MCMC+BAS: the models from the MCMC stage (the first `n.Unique`) are a
-  **certainty stratum** for BFPS: in the sum over the sample, but not in
-  Basu's ratio, the mean of m / q (they are selected for large m).
-- AMCMC and MCMC+BAS: `burnin.iterations` is a burnin (models kept, not
-  counted); `train.iterations` trains the proposal.  `bas.glm`'s MCMC+BAS
-  still uses the old meaning (burnin = the whole MCMC stage); to do.
+- `postprob.method` (`R/postprob_method.R`, `.postprob.setup()`) replaces
+  `estimator` and `renormalize` (deprecated): MC.freq, normalize.ML, HT, HH,
+  Bayes_HT, BFPS_Basu.  `keep.first.stage`: the estimators with q never use
+  the first stage (it was not drawn from q).  Dropping is done in C by
+  setting the log prior of the first-stage models to -Inf (AMCMC: those
+  with freq 0); R drops them with `is.finite(logprior)`.  MCMC+BAS with
+  `keep.first.stage = FALSE` (`Rdrop`): the MCMC stage runs fully, then the
+  BAS stage draws `n.models` (`RnStage2`) from a **new** tree, so the output
+  is allocated for `n.models + burnin + train + 1` (at most 2^p).
+- AMCMC and MCMC+BAS (`bas.lm` and `bas.glm`): `burnin.iterations` is a
+  burnin (models kept, not counted); `train.iterations` (after the burnin,
+  counted every `thin`) trains the proposal or the tree.  `MCMC.iterations`
+  is not used by MCMC+BAS.  `n.Unique` is the number of models (dropped or kept) from the
+  MCMC stage.
+- `bas.glm` MCMC+BAS has `tree.prob`, `postprob.method = "BFPS_Basu"`, `lambda`,
+  `delta` and `thin` as in `bas.lm`; keep `glm_mcmcbas.c` and
+  `lm_mcmcbas.c` in step.  BFPS is refused with `Jeffreys()` (it drops the
+  null model after sampling).
+- `got_parents()` (heredity) returns 0 (a parent missing), 1 (a level of
+  the same factor included: must include) or the variable's probability.
+  Code that adds its own probabilities (`node_prob_AMC()`) must keep both
+  0 and 1.
+- q for BFPS must be the probabilities the tree actually sampled with:
+  `vars[i].prob` through `got_parents()` (independent tree,
+  `compute_sampleprobs_modelspace_tree()`), not `Rprobs`, the marginal
+  inclusion probabilities, which can be 0 for a variable the tree samples.
+  With heredity the marginals Pq are simulated and bounded by the sample
+  (`bound_marginals_by_sample()`).
 
 ## Benchmarks: `tools/benchmarks/` (in `.Rbuildignore`)
 
@@ -115,7 +137,7 @@ AMCMC is research in progress (the NSF proposal): adaptive independence MH
 with dependent Bernoulli proposals from Cholesky regressions, and
 finite-population (HT, Basu, BFPS) estimators for BMA.  Focus: the Bayesian
 estimators.  From the benchmarks so far: MCMC+BAS with
-`tree.prob = "dependent"` and `estimator = "BFPS"` is the most accurate per
+`tree.prob = "dependent"` and `postprob.method = "BFPS_Basu"` is the most accurate per
 model and usually per CPU second; it improves with longer training (about
 2 × n.models).  ASI is kept as close as possible to Griffin et al.'s Matlab
 code (`ASI_sampler.m`, Version 3.0), as a comparison with their published
@@ -127,7 +149,6 @@ Open threads:
 - ASI as the training stage of MCMC+BAS (an option).
 - A "dependent ASI": Griffin-style adaptive scaling of the dependent
   Bernoulli proposals from the start, then importance sampling.
-- `train.iterations` for `bas.glm` MCMC+BAS; rerun tier 1 with the new
-  meaning; tier 3.
+- Rerun tier 1 with the new meaning of `burnin.iterations`; tier 3.
 - `bas.glm` speed (Cholesky IRLS, warm starts, caching marginal likelihoods
   only); Firth regression for separation (issue #63).

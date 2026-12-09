@@ -44,7 +44,7 @@ test_that("formula and env issues with MPM",{
                        data = UScrime,
                        prior = "JZS",
                        initprobs = c(1, 0.5, 0.5, 0.5, 0.5),
-                       renormalize = TRUE)
+                       postprob.method = "normalize.ML")
   coef.mpm1 <- coef(crime.bic1, estimator = "MPM")
   
   form <- M ~ So + Ed + Po1 + Po2
@@ -52,7 +52,7 @@ test_that("formula and env issues with MPM",{
                        data = UScrime,
                        prior = "JZS",
                        initprobs = c(1, 0.5, 0.5, 0.5, 0.5),
-                       renormalize = TRUE)
+                       postprob.method = "normalize.ML")
   
   coef.mpm2 = coef(crime.bic2, estimator = "MPM")
   expect_equal(coef.mpm1, coef.mpm2)

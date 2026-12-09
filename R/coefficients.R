@@ -180,8 +180,8 @@ print.coef.bas <- function(x,
 }
 
 # the weights of the models for BMA estimates (coef(), predict()): with the
-# Bayes estimators from samples of models (estimator = "Bayes_HT",
-# "Bayes_Basu" or "BFPS" in bas.lm()) postprobs are the probabilities of
+# Bayes estimators from samples of models (postprob.method = "Bayes_HT" or
+# "BFPS_Basu" in bas.lm() and bas.glm()) postprobs are the probabilities of
 # the sampled models, which sum to one less the missing mass, and the BMA
 # weights (postprobs.bma) include the prediction for the models not sampled
 .bma.weights <- function(object) {
