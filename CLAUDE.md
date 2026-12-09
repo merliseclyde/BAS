@@ -130,9 +130,12 @@ Rscript tools/benchmarks/summarize.R --out=bench2
   `<out>/truth/`, so an interrupted run resumes.  Delete the tasks when the
   sampler code changes.  CPU times are wall clock: don't run other heavy work
   alongside.
-- `bfps-models.R`: the four `bfps.model`s (Basu/GS × q/pi) against
-  enumeration (UScrime, crabs with heredity, Pima), paired on the same
-  samples; results and the derivations in `tools/notes/BFPS.tex`.
+- `bfps-models.R`: the estimators from a sample of models (MC.freq of
+  MCMC, ASI and AMCMC; normalize.ML; HT, HH; the four `bfps.model`s for
+  AMCMC-IS and MCMC+BAS) against enumeration on the tier 1 cases, paired
+  on the same samples; PIPs, model probabilities (TV and RMSE, 0 for the
+  models not sampled), BMA fitted values, log C and the missing mass.
+  Results and the derivations in `tools/notes/BFPS.tex`.
 - `mcmcbas-length.R`: the experiment on the length of the MCMC stage of
   MCMC+BAS.  The report is `report.qmd` (Quarto for now; to move to .Rnw).
 - Compare at equal numbers of models **and** at equal CPU time.

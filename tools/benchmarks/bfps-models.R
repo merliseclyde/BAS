@@ -1,188 +1,314 @@
-# The super-population models of postprob.method = "BFPS" (bfps.model)
-# against the exact posterior by enumeration, for MCMC+BAS (sampling
-# without replacement from the independent or dependent tree) and AMCMC
-# with importance sampling (with replacement).  Each sampler is run once
-# per seed; the estimators are computed from the same sample with the R
-# reference .fps.estimates() (which agrees with the C to 1e-14), so that
-# the comparisons are paired.
+# The estimators of the posterior from a sample of models against the exact
+# posterior by enumeration (the tier 1 linear models of cases.R, p <= 20):
 #
-#   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=20 --cores=8
+#   MC.freq        the frequencies of a Markov chain: MCMC, ASI and AMCMC
+#                  (independence Metropolis-Hastings, no importance sampling)
+#   normalize.ML   the marginal likelihoods of the models visited, renormalized
+#                  (from the same runs; for MCMC+BAS, its default with the
+#                  models of the MCMC stage kept, on the same seed)
+#   HT, HH         AMCMC with importance sampling
+#   BFPS           the four super-population models (bfps.model), for AMCMC
+#                  with importance sampling and MCMC+BAS (independent and
+#                  dependent trees)
 #
-# Writes <out>/bfps-models.csv and <out>/bfps-models-table.tex.
+# Each sampler is run once per case, budget and seed; the estimators of a
+# sampler are computed from the same sample (the R reference
+# .fps.estimates() for HT, HH and BFPS, which agrees with the C to 1e-14),
+# so that they are paired.  The budgets are those of run.R: M = 2^p / 128,
+# 2^p / 32 and 2^p / 8 (at least 16).  MCMC, ASI and AMCMC run 2M
+# iterations after a burnin (M/4; ASI M/2, with 25 chains; AMCMC trains for
+# M/4); MCMC+BAS runs M training iterations after a burnin of M/4, then
+# samples M models.
+#
+# Metrics (the models not sampled have probability 0):
+#   pip_rmse     the marginal inclusion probabilities (not the intercept)
+#   tv           total variation distance of the model probabilities
+#   post_rmse    RMSE of the model probabilities over all 2^p models
+#   fit_rmse     a prediction task: the BMA fitted values against those of
+#                the exact posterior, RMSE / sd(y)
+#   dlogC        error of log C (estimators with q only)
+#   dmissing     error of the estimated probability of the models not
+#                sampled (estimators with q only)
+#   cpu          elapsed seconds of the call to bas.lm()
+#   n_models     distinct models with positive probability
+#
+#   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=10 \
+#     --cores=8 [--cases=UScrime,Boston] [--levels=1,2,3]
+#
+# Results are cached in <out>/tasks (delete them when the samplers change);
+# writes <out>/bfps-models.csv, <out>/bfps-models-summary.csv and
+# <out>/bfps-models-tables.tex.
 
 args <- commandArgs(trailingOnly = TRUE)
 opt <- function(name, default) {
   a <- grep(paste0("^--", name, "="), args, value = TRUE)
-  if (length(a)) sub(paste0("^--", name, "="), "", a) else default
+  if (length(a)) sub(paste0("^--", name, "="), "", a[1]) else default
 }
-lib <- opt("lib", NULL)
+lib <- opt("lib", NA)
 out <- opt("out", "bench-bfps")
-reps <- as.integer(opt("reps", "20"))
+reps <- as.integer(opt("reps", "10"))
 cores <- as.integer(opt("cores", "4"))
-library(BAS, lib.loc = lib)
+only_cases <- opt("cases", NA)
+levels <- as.integer(strsplit(opt("levels", "1,2,3"), ",")[[1]])
+if (!is.na(lib)) suppressMessages(library(BAS, lib.loc = lib)) else suppressMessages(library(BAS))
 library(parallel)
-dir.create(out, showWarnings = FALSE, recursive = TRUE)
+source(file.path("tools", "benchmarks", "cases.R"))
+dir.create(file.path(out, "tasks"), recursive = TRUE, showWarnings = FALSE)
+dir.create(file.path(out, "truth"), recursive = TRUE, showWarnings = FALSE)
 
+cases <- tier1_cases()
+if (!is.na(only_cases)) cases <- cases[strsplit(only_cases, ",")[[1]]]
 lse <- BAS:::.log.sum.exp
-key <- function(w) vapply(w, paste, "", collapse = ",")
 
-# the cases: data, model, the exact posterior, and the budgets
-data(UScrime, package = "MASS")
-UScrime[, -2] <- log(UScrime[, -2])
-data(Pima.tr, package = "MASS")
-data(crabs, package = "glmbb")
-cases <- list(
-  UScrime = list(
-    fit = function(...) bas.lm(y ~ ., data = UScrime, modelprior = uniform(), ...),
-    budgets = c(250, 500, 1000)),
-  crabs = list(
-    fit = function(...) bas.lm(log(satell + 1) ~ color * spine * width + weight,
-                               data = crabs, modelprior = uniform(),
-                               force.heredity = TRUE, ...),
-    budgets = c(15, 20, 30)),
-  Pima = list(
-    fit = function(...) bas.glm(type ~ ., data = Pima.tr, family = binomial(),
-                                betaprior = bic.prior(), modelprior = uniform(), ...),
-    budgets = c(20, 40, 80), glm = TRUE)
-)
-truth <- lapply(cases, function(cs) {
-  ex <- cs$fit(method = "BAS", n.models = 2^15)
-  lw <- ex$logmarg + ex$logprior
-  list(key = key(ex$which), post = exp(lw - lse(lw)), pip = ex$probne0,
-       logC = lse(lw))
-})
+# ---- helpers (as in run.R) --------------------------------------------------
+
+# models as integer bit masks of the predictors (the intercept dropped)
+model_masks <- function(which) {
+  idx <- unlist(which)
+  id <- rep(seq_along(which), lengths(which))
+  keep <- idx > 0
+  m <- numeric(length(which))
+  s <- rowsum(2^(idx[keep] - 1), id[keep], reorder = TRUE)
+  m[as.integer(rownames(s))] <- s[, 1]
+  m
+}
+
+# BMA posterior mean of the slopes with model weights w
+bma_slopes <- function(f, w) {
+  idx <- unlist(f$which)
+  b <- unlist(f$mle)
+  wt <- rep(w * f$shrinkage, lengths(f$which))
+  keep <- idx > 0
+  s <- rowsum(wt[keep] * b[keep], idx[keep])
+  beta <- numeric(f$n.vars - 1)
+  beta[as.integer(rownames(s))] <- s[, 1]
+  beta
+}
+
+centered_X <- function(case) {
+  X <- model.matrix(case$formula, case$data)[, -1, drop = FALSE]
+  sweep(X, 2, colMeans(X))
+}
+
+truth_for <- function(case) {
+  file <- file.path(out, "truth", paste0(case$name, ".rds"))
+  if (file.exists(file)) return(readRDS(file))
+  X <- centered_X(case)
+  p <- ncol(X)
+  ex <- bas.lm(case$formula, data = case$data, method = "BAS", n.models = 2^p)
+  stopifnot(ex$n.models == 2^p)
+  lw <- rep(-Inf, 2^p)
+  lw[model_masks(ex$which) + 1] <- ex$logmarg + ex$logprior
+  logC <- lse(lw)
+  post <- exp(lw - logC)
+  y <- model.response(model.frame(case$formula, case$data))
+  tr <- list(post = post, sum_post2 = sum(post^2), logC = logC,
+             pip = ex$probne0, fitted = drop(X %*% bma_slopes(ex, ex$postprobs)),
+             sdy = sd(y), p = p)
+  saveRDS(tr, file)
+  tr
+}
+
+budget_models <- function(p, level) max(16, round(2^p * c(1 / 128, 1 / 32, 1 / 8)[level]))
+
+# ---- the samplers ------------------------------------------------------------
+
+samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+
+run_sampler <- function(case, sampler, M, keep = FALSE) {
+  f <- case$formula
+  d <- case$data
+  burn <- max(1, M %/% 4)
+  tree <- if (sampler == "MCMC+BAS dep") "dependent" else "independent"
+  switch(sampler,
+    "MCMC" = bas.lm(f, data = d, method = "MCMC", MCMC.iterations = 2 * M,
+                    burnin.iterations = burn),
+    "ASI" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
+                   burnin.iterations = max(1, M %/% 2)),
+    "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                     burnin.iterations = burn, train.iterations = burn),
+    "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
+                        MCMC.iterations = 2 * M, burnin.iterations = burn,
+                        train.iterations = burn),
+    "MCMC+BAS ind" = , "MCMC+BAS dep" =
+      if (keep) {
+        bas.lm(f, data = d, method = "MCMC+BAS", tree.prob = tree, n.models = M,
+               burnin.iterations = burn, train.iterations = M)
+      } else {
+        bas.lm(f, data = d, method = "MCMC+BAS", tree.prob = tree, n.models = M,
+               burnin.iterations = burn, train.iterations = M,
+               postprob.method = "BFPS")
+      })
+}
 
 bfps.models <- list(Basu.q = c("Basu", "q"), GS.q = c("GS", "q"),
                     Basu.pi = c("Basu", "pi"), GS.pi = c("GS", "pi"))
 
-# the errors of one estimate
-score <- function(case, f, post, pip, logC, missing) {
-  tr <- truth[[case]]
-  k <- match(key(f$which), tr$key)
-  true.missing <- 1 - sum(tr$post[k][post > 0])
-  c(pip.rmse = sqrt(mean((pip - tr$pip)^2)),
+# the errors of an estimate: model probabilities post and BMA weights bma
+# (for the models of f), PIPs pip, log C and the missing mass (NA if the
+# estimator has none)
+score <- function(tr, X, f, post, bma, pip, logC = NA, missing = NA) {
+  idx <- model_masks(f$which) + 1
+  ok <- post > 0
+  pt <- tr$post[idx]
+  # distinct models only (MCMC+BAS kept may not repeat, but be safe)
+  d <- !duplicated(idx) & ok
+  err2 <- sum((post[d] - pt[d])^2) + tr$sum_post2 - sum(pt[d]^2)
+  c(pip_rmse = sqrt(mean((pip[-1] - tr$pip[-1])^2)),
+    tv = 0.5 * (sum(abs(post[d] - pt[d])) + 1 - sum(pt[d])),
+    post_rmse = sqrt(err2 / 2^tr$p),
+    fit_rmse = sqrt(mean((drop(X %*% bma_slopes(f, bma)) - tr$fitted)^2)) / tr$sdy,
     dlogC = logC - tr$logC,
-    dmissing = missing - true.missing,
-    n = sum(post > 0))
+    dmissing = if (is.na(missing)) NA else missing - (1 - sum(pt[d])),
+    n_models = sum(d))
 }
 
-estimates <- function(case, f, sampler, n.draws) {
+estimates <- function(tr, X, f, sampler, n.draws) {
   rows <- list()
-  add <- function(est, e) rows[[est]] <<- e
-  lw <- f$logmarg + f$logprior
-  if (sampler == "AMCMC") {
-    for (est in c("HT", "HH")) {
-      r <- BAS:::.fps.estimates(est, f$logmarg, f$logprior, log(f$sampleprobs),
-                                f$freq, f$which, f$n.vars, n.draws, f$Pq)
-      add(est, score(case, f, r$postprobs, r$probne0, r$logC, r$missing.mass))
-    }
+  if (sampler %in% c("MCMC", "ASI", "AMCMC")) {
+    w <- f$freq / sum(f$freq)
+    rows[["MC.freq"]] <- score(tr, X, f, w, w, f$probne0.MCMC)
+    rows[["normalize.ML"]] <- score(tr, X, f, f$postprobs.RN, f$postprobs.RN,
+                                    f$probne0.RN)
+    return(rows)
   }
-  for (m in names(bfps.models)) {
-    r <- BAS:::.fps.estimates("BFPS", f$logmarg, f$logprior, log(f$sampleprobs),
-                              f$freq, f$which, f$n.vars, n.draws, f$Pq,
-                              bfps.models[[m]][1], bfps.models[[m]][2])
-    add(paste0("BFPS ", m), score(case, f, r$postprobs, r$probne0, r$logC,
-                                  r$missing.mass))
+  ests <- c(if (sampler == "AMCMC-IS") list(HT = c("HT", "Basu", "q"),
+                                            HH = c("HH", "Basu", "q")),
+            lapply(bfps.models, function(m) c("BFPS", m)))
+  names(ests)[names(ests) %in% names(bfps.models)] <-
+    paste("BFPS", names(ests)[names(ests) %in% names(bfps.models)])
+  for (e in names(ests)) {
+    r <- BAS:::.fps.estimates(ests[[e]][1], f$logmarg, f$logprior,
+                              log(f$sampleprobs), f$freq, f$which, f$n.vars,
+                              n.draws, f$Pq, ests[[e]][2], ests[[e]][3])
+    bma <- if (is.null(r$postprobs.bma)) r$postprobs else r$postprobs.bma
+    rows[[e]] <- score(tr, X, f, r$postprobs, bma / sum(bma), r$probne0,
+                       r$logC, r$missing.mass)
   }
   rows
 }
 
-tasks <- do.call(rbind, lapply(names(cases), function(case)
-  do.call(rbind, lapply(cases[[case]]$budgets, function(b)
-    expand.grid(case = case, budget = b, seed = seq_len(reps),
-                sampler = c("MCMC+BAS ind", "MCMC+BAS dep", "AMCMC"),
-                stringsAsFactors = FALSE)))))
-# AMCMC is not available in bas.glm, and ignores force.heredity
-tasks <- tasks[!(tasks$case %in% c("Pima", "crabs") & tasks$sampler == "AMCMC"), ]
+tasks <- do.call(rbind, lapply(names(cases), function(cn) {
+  p <- ncol(centered_X(cases[[cn]]))
+  do.call(rbind, lapply(levels, function(l)
+    expand.grid(case = cn, level = l, M = budget_models(p, l), seed = seq_len(reps),
+                sampler = samplers, stringsAsFactors = FALSE)))
+}))
 
-run.task <- function(i) {
+run_task <- function(i) {
   t <- tasks[i, ]
+  file <- file.path(out, "tasks", sprintf("%s_%d_%s_%d.rds", t$case, t$level,
+                                          gsub("[^A-Za-z]", "", t$sampler), t$seed))
+  if (file.exists(file)) return(readRDS(file))
   cs <- cases[[t$case]]
+  tr <- truth_for(cs)
+  X <- centered_X(cs)
   set.seed(t$seed)
-  if (t$sampler == "AMCMC") {
-    # T draws with replacement: about as many distinct models as the
-    # budget of MCMC+BAS needs at least 2 to 4 times as many draws
-    n.draws <- 3L * t$budget
-    tm <- system.time(f <- cs$fit(method = "AMCMC", postprob.method = "HT",
-                                  MCMC.iterations = n.draws,
-                                  train.iterations = 2L * t$budget))[["elapsed"]]
-  } else {
-    n.draws <- 1
-    tm <- system.time(f <- cs$fit(method = "MCMC+BAS", postprob.method = "BFPS",
-                                  tree.prob = if (t$sampler == "MCMC+BAS dep") "dependent" else "independent",
-                                  n.models = t$budget,
-                                  train.iterations = 2L * t$budget))[["elapsed"]]
-  }
-  rows <- estimates(t$case, f, sub(" .*", "", t$sampler), n.draws)
-  # normalize.ML with the first stage kept (the default of MCMC+BAS) on
-  # the same seed
-  if (t$sampler != "AMCMC") {
+  tm <- system.time(f <- run_sampler(cs, t$sampler, t$M))[["elapsed"]]
+  n.draws <- if (t$sampler == "AMCMC-IS") 2 * t$M else 1
+  rows <- estimates(tr, X, f, t$sampler, n.draws)
+  cpu <- setNames(rep(tm, length(rows)), names(rows))
+  if (grepl("MCMC\\+BAS", t$sampler)) {
     set.seed(t$seed)
-    g <- cs$fit(method = "MCMC+BAS",
-                tree.prob = if (t$sampler == "MCMC+BAS dep") "dependent" else "independent",
-                n.models = t$budget, train.iterations = 2L * t$budget)
-    rows[["normalize.ML (kept)"]] <- score(t$case, g, g$postprobs, g$probne0,
-                                           lse(g$logmarg + g$logprior), 0)
+    tk <- system.time(g <- run_sampler(cs, t$sampler, t$M, keep = TRUE))[["elapsed"]]
+    rows[["normalize.ML, kept"]] <- score(tr, X, g, g$postprobs, g$postprobs, g$probne0)
+    cpu[["normalize.ML, kept"]] <- tk
   }
-  do.call(rbind, lapply(names(rows), function(e)
-    data.frame(t, estimator = e, t(rows[[e]]), sec = tm, row.names = NULL)))
+  res <- do.call(rbind, lapply(names(rows), function(e)
+    data.frame(t, estimator = e, t(rows[[e]]), cpu = cpu[[e]], row.names = NULL)))
+  saveRDS(res, file)
+  res
 }
-res <- do.call(rbind, mclapply(seq_len(nrow(tasks)), run.task, mc.cores = cores))
+
+# the truth first (enumeration of up to 2^20 models), then the tasks
+invisible(mclapply(cases, truth_for, mc.cores = min(cores, length(cases))))
+res <- do.call(rbind, mclapply(seq_len(nrow(tasks)), run_task, mc.cores = cores,
+                               mc.preschedule = FALSE))
 write.csv(res, file.path(out, "bfps-models.csv"), row.names = FALSE)
 
-# the summary: mean over the seeds of the RMSE of the PIPs, the RMSE of the
-# error of log C, and the mean error of the missing mass
-s <- aggregate(cbind(pip.rmse, dlogC2 = dlogC^2, dmissing, n, sec) ~
-                 case + budget + sampler + estimator, data = res, FUN = mean)
-s$logC.rmse <- sqrt(s$dlogC2)
-s <- s[order(s$case, s$sampler, s$budget, s$estimator), ]
+# ---- summaries ------------------------------------------------------------
+
+res$variant <- paste0(res$sampler, ": ", res$estimator)
+metrics <- c("pip_rmse", "tv", "post_rmse", "fit_rmse", "dmissing", "cpu", "n_models")
+s <- aggregate(res[, metrics], by = res[, c("case", "level", "M", "variant")],
+               FUN = mean, na.action = na.pass)
+s$logC_rmse <- aggregate(res$dlogC^2, by = res[, c("case", "level", "M", "variant")],
+                         FUN = mean, na.action = na.pass)$x^0.5
 write.csv(s, file.path(out, "bfps-models-summary.csv"), row.names = FALSE)
 
-# a LaTeX table per case: PIP RMSE / RMSE of log C
-est.order <- c("normalize.ML (kept)", "HT", "HH", "BFPS Basu.q", "BFPS GS.q",
-               "BFPS Basu.pi", "BFPS GS.pi")
-est.label <- c("normalize.ML (kept)" = "normalize.ML, kept", HT = "HT", HH = "HH",
-               "BFPS Basu.q" = "BFPS Basu, $q$", "BFPS GS.q" = "BFPS GS, $q$",
-               "BFPS Basu.pi" = "BFPS Basu, $\\tilde\\pi$", "BFPS GS.pi" = "BFPS GS, $\\tilde\\pi$")
-fmt <- function(x, d) formatC(x, format = "f", digits = d)
-lines <- character()
-for (case in names(cases)) {
-  sc <- s[s$case == case, ]
-  cols <- unique(sc[, c("sampler", "budget")])
-  cols <- cols[order(match(cols$sampler, c("MCMC+BAS ind", "MCMC+BAS dep", "AMCMC")), cols$budget), ]
-  lines <- c(lines, sprintf("%% %s", case),
-             sprintf("\\begin{tabular}{@{}l%s@{}}", strrep("r", nrow(cols))),
-             "\\toprule",
-             paste0(" & ", paste(sprintf("\\code{%s}", sub("MCMC\\+BAS ", "", cols$sampler)), collapse = " & "), " \\\\"),
-             paste0(" & ", paste(cols$budget, collapse = " & "), " \\\\"),
-             "\\midrule")
-  titles <- c(pip.rmse = "RMSE of the PIPs", logC.rmse = "RMSE of $\\log \\hat C$",
-              dmissing = "mean error of the missing mass")
-  for (metric in names(titles)) {
-    lines <- c(lines, sprintf("\\multicolumn{%d}{@{}l}{\\emph{%s}} \\\\", nrow(cols) + 1,
-                              titles[[metric]]))
-    for (e in est.order) {
-      v <- vapply(seq_len(nrow(cols)), function(i) {
-        r <- sc[sc$sampler == cols$sampler[i] & sc$budget == cols$budget[i] & sc$estimator == e, ]
-        if (nrow(r) == 0 || (metric != "pip.rmse" && e == "normalize.ML (kept)")) "--"
-        else fmt(r[[metric]], 3)
-      }, "")
-      if (all(v == "--")) next
-      lines <- c(lines, paste0(est.label[[e]], " & ", paste(v, collapse = " & "), " \\\\"))
-    }
-  }
-  nd <- vapply(seq_len(nrow(cols)), function(i) {
-    r <- sc[sc$sampler == cols$sampler[i] & sc$budget == cols$budget[i] & sc$estimator == "BFPS Basu.q", ]
-    fmt(r$n, 0)
-  }, "")
-  ts <- vapply(seq_len(nrow(cols)), function(i) {
-    r <- sc[sc$sampler == cols$sampler[i] & sc$budget == cols$budget[i] & sc$estimator == "BFPS Basu.q", ]
-    fmt(r$sec, 3)
-  }, "")
-  lines <- c(lines, "\\midrule", paste0("models in $\\Samp$ & ", paste(nd, collapse = " & "), " \\\\"),
-             paste0("seconds & ", paste(ts, collapse = " & "), " \\\\"),
-             "\\bottomrule", "\\end{tabular}", "")
+main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq", "MCMC: normalize.ML",
+          "AMCMC-IS: HT", "AMCMC-IS: HH", "AMCMC-IS: BFPS Basu.q", "AMCMC-IS: BFPS GS.pi",
+          "MCMC+BAS ind: normalize.ML, kept", "MCMC+BAS ind: BFPS Basu.q",
+          "MCMC+BAS ind: BFPS GS.pi", "MCMC+BAS dep: normalize.ML, kept",
+          "MCMC+BAS dep: BFPS Basu.q", "MCMC+BAS dep: BFPS GS.pi")
+label <- function(v) {
+  v <- sub("BFPS Basu.q", "BFPS Basu, $q$", v)
+  v <- sub("BFPS GS.pi", "BFPS GS, $\\\\tilde\\\\pi$", v)
+  v <- sub("MCMC\\+BAS ind", "MCMC+BAS ind", v)
+  v
 }
-writeLines(lines, file.path(out, "bfps-models-table.tex"))
-print(s[, c("case", "sampler", "budget", "estimator", "n", "pip.rmse", "logC.rmse", "dmissing", "sec")],
-      row.names = FALSE, digits = 3)
+fmt <- function(x, d = 3) ifelse(is.na(x), "--", formatC(x, format = "f", digits = d))
+case.names <- names(cases)
+lines <- character()
+
+# per case, at budget level 2: one table per metric
+for (metric in c("pip_rmse", "fit_rmse", "tv")) {
+  sm <- s[s$level == 2, ]
+  lines <- c(lines, sprintf("%% %s, budget level 2", metric),
+             sprintf("\\begin{tabular}{@{}l%s@{}}", strrep("r", length(case.names))),
+             "\\toprule",
+             paste0(" & ", paste(sprintf("\\rotatebox{60}{\\code{%s}}", case.names), collapse = " & "), " \\\\"),
+             "\\midrule")
+  for (v in main) {
+    vals <- vapply(case.names, function(cn) {
+      r <- sm[sm$case == cn & sm$variant == v, metric]
+      if (length(r)) fmt(r) else "--"
+    }, "")
+    lines <- c(lines, paste0(label(v), " & ", paste(vals, collapse = " & "), " \\\\"))
+  }
+  lines <- c(lines, "\\bottomrule", "\\end{tabular}", "")
+}
+
+# the geometric mean over the cases of the ratio to MCMC: MC.freq, by
+# budget level
+ratio <- function(metric, lev) {
+  sm <- s[s$level == lev, ]
+  base <- sm[sm$variant == "MCMC: MC.freq", c("case", metric)]
+  vapply(main, function(v) {
+    r <- merge(sm[sm$variant == v, c("case", metric)], base, by = "case")
+    x <- r[[2]] / r[[3]]
+    x <- x[is.finite(x) & x > 0]
+    if (length(x)) exp(mean(log(x))) else NA
+  }, 0)
+}
+lines <- c(lines, "% ratios to MCMC MC.freq, geometric means over the cases",
+           sprintf("\\begin{tabular}{@{}l%s@{}}", strrep("r", 3 * length(levels) + length(levels))),
+           "\\toprule",
+           paste0(" & ", paste(sprintf("\\multicolumn{%d}{c}{%s}", length(levels),
+                                       c("PIPs", "fitted values", "TV", "time")), collapse = " & "), " \\\\"),
+           paste0(" & ", paste(rep(paste(levels, collapse = " & "), 4), collapse = " & "), " \\\\"),
+           "\\midrule")
+R <- lapply(c("pip_rmse", "fit_rmse", "tv", "cpu"), function(m) sapply(levels, function(l) ratio(m, l)))
+for (i in seq_along(main)) {
+  vals <- unlist(lapply(R, function(r) fmt(r[i, ], 2)))
+  lines <- c(lines, paste0(label(main[i]), " & ", paste(vals, collapse = " & "), " \\\\"))
+}
+lines <- c(lines, "\\bottomrule", "\\end{tabular}", "")
+
+# log C and the missing mass for the estimators with q (level 2)
+qv <- main[grepl("HT|HH|BFPS", main)]
+for (metric in c("logC_rmse", "dmissing")) {
+  sm <- s[s$level == 2, ]
+  lines <- c(lines, sprintf("%% %s, budget level 2", metric),
+             sprintf("\\begin{tabular}{@{}l%s@{}}", strrep("r", length(case.names))),
+             "\\toprule",
+             paste0(" & ", paste(sprintf("\\rotatebox{60}{\\code{%s}}", case.names), collapse = " & "), " \\\\"),
+             "\\midrule")
+  for (v in qv) {
+    vals <- vapply(case.names, function(cn) fmt(sm[sm$case == cn & sm$variant == v, metric]), "")
+    lines <- c(lines, paste0(label(v), " & ", paste(vals, collapse = " & "), " \\\\"))
+  }
+  lines <- c(lines, "\\bottomrule", "\\end{tabular}", "")
+}
+writeLines(lines, file.path(out, "bfps-models-tables.tex"))
+cat("done:", nrow(res), "rows\n")

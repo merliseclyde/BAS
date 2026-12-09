@@ -3,7 +3,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb,amsthm}
-\usepackage{booktabs,array}
+\usepackage{booktabs,array,graphicx}
 \usepackage[hidelinks]{hyperref}
 
 \newtheorem{remark}{Remark}
@@ -443,174 +443,263 @@ BFPS exact when & every model of the support drawn &
 \section{Benchmarks}
 \label{sec:bench}
 
-Script: \code{tools/benchmarks/bfps-models.R} (20 seeds per setting).  The
-exact posterior is by enumeration, with a uniform prior on the models:
+Script: \code{tools/benchmarks/bfps-models.R}.  The cases are the eleven
+linear models of tier 1 of the benchmarks (\code{tools/benchmarks/cases.R},
+$p \le 20$): \code{bodyfat} ($p = 13$), \code{UScrime} (15), \code{Boston}
+(13), \code{diabetes} (10), \code{protein} (main effects of 8 factors),
+\code{ozone} (9 variables and their squares), 20 absorbances of
+\code{tecator}, and four simulations with $n = 100$, $p = 20$ (independent
+predictors with 5 signals; AR(1) predictors with correlation 0.9 and 3
+signals; no signal; 10 weak signals).  The priors are the defaults of
+\code{bas.lm()} (\code{prior = "JZS"}, \code{modelprior =
+beta.binomial(1, 1)}), and the exact posterior is by enumeration.
+
+The budgets are those of \code{run.R}: $M = 2^p/128$, $2^p/32$ and $2^p/8$
+(at least 16; levels 1, 2, 3).  MCMC, ASI (25 chains) and AMCMC run $2M$
+iterations after a burnin ($M/4$; $M/2$ for ASI; AMCMC trains its proposal
+for $M/4$ iterations); AMCMC-IS draws $2M$ models with replacement after the
+same training; MCMC+BAS runs $M$ training iterations after a burnin of
+$M/4$ and then samples $M$ models.  Each sampler is run once per case,
+budget and seed (10 seeds), and the estimators of a sampler are computed
+from the same sample, so that they are paired:
 \begin{itemize}
-\item \code{UScrime}: \code{bas.lm()}, $p = 15$, $2^{15}$ models; budgets of
-  250, 500 and 1000 models.
-\item \code{crabs}: \code{bas.lm()} with \code{force.heredity = TRUE},
-  for the model \code{log(satell + 1) \textasciitilde\ color * spine *
-  width + weight}, 38 models; budgets of 15, 20 and 30.
-\item \code{Pima.tr}: \code{bas.glm()}, logistic regression with
-  \code{bic.prior()}, $p = 7$, 128 models; budgets of 20, 40 and 80.
+\item \textbf{MC.freq}: the frequencies of the Markov chain (MCMC, ASI, and
+  AMCMC with its independence Metropolis--Hastings sampler), the current
+  standard;
+\item \textbf{normalize.ML}: the marginal likelihoods of the models
+  visited, renormalized (from the same runs); for MCMC+BAS, its default
+  with the models of the MCMC stage kept (\code{keep.first.stage = TRUE}),
+  on the same seed;
+\item \textbf{HT}, \textbf{HH}: AMCMC with importance sampling;
+\item \textbf{BFPS}: Basu with $q$ and GS with $\tilde\pi$ (the other two
+  models are in the results file: GS with $q$ agrees with Basu with $q$ to
+  three decimals, and Basu with $\tilde\pi$ is biased,
+  Remark~\ref{rem:basupi}), for AMCMC-IS and MCMC+BAS with the independent
+  (\code{ind}) and dependent (\code{dep}) trees.
 \end{itemize}
-MCMC+BAS (\code{ind}, \code{dep}: the tree) samples \code{n.models} = the
-budget in the BAS stage after \code{train.iterations} = $2 \times$ the
-budget.  AMCMC with importance sampling has the same training and
-$T = 3 \times$ the budget draws (\code{force.heredity} is not implemented
-for AMCMC, and \code{bas.glm()} has no AMCMC).  Each sampler is run once per
-seed, and every estimator is computed from the same sample, so that the
-comparisons between estimators are paired; ``normalize.ML, kept'' is the
-default of MCMC+BAS (first stage kept, \code{n.models} the total of the two
-stages) on the same seed.  The rows are the root mean square over the seeds
-of the error of the PIPs (averaged over the variables) and of $\log \hat C$,
-and the mean error of the estimated missing mass (estimate $-$ the true
-posterior probability of the models not sampled; positive is an
-overestimate).
+The metrics are the RMSE of the PIPs (not the intercept); the total
+variation distance of the model probabilities, with probability $0$ for the
+models not sampled; a prediction task, the RMSE of the BMA fitted values
+against those of the exact posterior, divided by the standard deviation of
+$Y$; and, for the estimators with $q$, the error of $\log\hat C$ and of the
+missing mass.  The RMSE of the model probabilities over all $2^p$ models is
+also in the results file (it follows the total variation).  Times are the
+elapsed seconds of \code{bas.lm()} (8 runs in parallel).
 
 \begin{table}[p]
 \centering
-\small
-\caption{\code{UScrime} ($2^{15}$ models).}
-\label{tab:uscrime}
-\begin{tabular}{@{}lrrrrrrrrr@{}}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Geometric means over the eleven cases of the error and the time of each estimator relative to MC.freq of MCMC with the same budget (levels 1, 2, 3).  Below 1 is better.}
+\label{tab:ratio}
+\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{MCMC+BAS \code{ind}} & \multicolumn{3}{c}{MCMC+BAS \code{dep}} & \multicolumn{3}{c}{AMCMC} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
- & 250 & 500 & 1000 & 250 & 500 & 1000 & 250 & 500 & 1000 \\
+ & \multicolumn{3}{c}{PIPs} & \multicolumn{3}{c}{fitted values} & \multicolumn{3}{c}{TV} & \multicolumn{3}{c}{time} \\
+ & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 \\
 \midrule
-\multicolumn{10}{@{}l}{\emph{RMSE of the PIPs}} \\
-normalize.ML, kept & 0.095 & 0.075 & 0.054 & 0.093 & 0.067 & 0.044 & -- & -- & -- \\
-HT & -- & -- & -- & -- & -- & -- & 0.053 & 0.026 & 0.013 \\
-HH & -- & -- & -- & -- & -- & -- & 0.055 & 0.027 & 0.015 \\
-BFPS Basu, $q$ & 0.058 & 0.028 & 0.017 & 0.062 & 0.022 & 0.012 & 0.048 & 0.021 & 0.011 \\
-BFPS GS, $q$ & 0.058 & 0.028 & 0.017 & 0.062 & 0.022 & 0.012 & 0.048 & 0.021 & 0.011 \\
-BFPS Basu, $\tilde\pi$ & 0.055 & 0.030 & 0.022 & 0.061 & 0.025 & 0.016 & 0.049 & 0.024 & 0.015 \\
-BFPS GS, $\tilde\pi$ & 0.064 & 0.032 & 0.020 & 0.068 & 0.025 & 0.014 & 0.052 & 0.026 & 0.014 \\
-\multicolumn{10}{@{}l}{\emph{RMSE of $\log \hat C$}} \\
-HT & -- & -- & -- & -- & -- & -- & 0.185 & 0.061 & 0.032 \\
-HH & -- & -- & -- & -- & -- & -- & 0.184 & 0.054 & 0.035 \\
-BFPS Basu, $q$ & 0.208 & 0.135 & 0.085 & 0.295 & 0.127 & 0.058 & 0.233 & 0.103 & 0.042 \\
-BFPS GS, $q$ & 0.208 & 0.135 & 0.085 & 0.295 & 0.127 & 0.058 & 0.232 & 0.103 & 0.042 \\
-BFPS Basu, $\tilde\pi$ & 0.134 & 0.087 & 0.159 & 0.225 & 0.111 & 0.209 & 0.124 & 0.137 & 0.220 \\
-BFPS GS, $\tilde\pi$ & 0.210 & 0.104 & 0.090 & 0.319 & 0.056 & 0.066 & 0.168 & 0.069 & 0.067 \\
-\multicolumn{10}{@{}l}{\emph{mean error of the missing mass}} \\
-HT & -- & -- & -- & -- & -- & -- & -0.037 & -0.019 & -0.002 \\
-HH & -- & -- & -- & -- & -- & -- & -0.036 & -0.015 & -0.004 \\
-BFPS Basu, $q$ & -0.058 & -0.064 & -0.051 & -0.076 & -0.072 & -0.037 & -0.086 & -0.054 & -0.024 \\
-BFPS GS, $q$ & -0.058 & -0.064 & -0.051 & -0.075 & -0.072 & -0.037 & -0.086 & -0.054 & -0.024 \\
-BFPS Basu, $\tilde\pi$ & 0.003 & 0.034 & 0.091 & 0.002 & 0.055 & 0.135 & -0.005 & 0.069 & 0.139 \\
-BFPS GS, $\tilde\pi$ & 0.027 & 0.036 & 0.045 & 0.006 & 0.011 & 0.031 & -0.000 & 0.026 & 0.040 \\
+MCMC: MC.freq & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+ASI: MC.freq & 0.44 & 0.59 & 0.77 & 0.31 & 0.48 & 0.69 & 0.69 & 0.74 & 0.79 & 4.77 & 5.81 & 8.81 \\
+AMCMC: MC.freq & 1.11 & 0.78 & 0.59 & 1.10 & 0.79 & 0.54 & 1.02 & 1.00 & 0.80 & 1.01 & 1.16 & 1.48 \\
+MCMC: normalize.ML & 1.13 & 1.07 & 1.23 & 0.84 & 0.94 & 1.07 & 0.74 & 0.55 & 0.42 & 1.00 & 1.00 & 1.00 \\
+AMCMC-IS: HT & 0.94 & 0.58 & 0.28 & 0.88 & 0.56 & 0.26 & 0.83 & 0.69 & 0.38 & 0.91 & 0.99 & 1.22 \\
+AMCMC-IS: HH & 0.99 & 0.67 & 0.43 & 0.94 & 0.67 & 0.39 & 0.93 & 0.86 & 0.64 & 0.91 & 0.99 & 1.22 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.90 & 0.60 & 0.32 & 0.97 & 0.74 & 0.44 & 0.52 & 0.44 & 0.23 & 0.91 & 0.99 & 1.22 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.94 & 0.65 & 0.46 & 0.92 & 0.67 & 0.45 & 0.49 & 0.43 & 0.23 & 0.91 & 0.99 & 1.22 \\
+MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.32 & 1.93 & 3.26 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.72 & 2.35 & 3.78 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.72 & 2.35 & 3.78 \\
+MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.39 & 2.05 & 3.53 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.33 & 0.17 & 0.08 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 2.18 & 2.75 & 4.20 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.34 & 0.20 & 0.11 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 2.18 & 2.75 & 4.20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{RMSE of the PIPs at budget level 2 ($M = 2^p/32$), mean over 10 seeds.}
+\label{tab:pip}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
 \midrule
-models in $\Samp$ & 250 & 500 & 1000 & 250 & 500 & 1000 & 372 & 663 & 1104 \\
-seconds & 0.030 & 0.048 & 0.083 & 0.036 & 0.055 & 0.091 & 0.031 & 0.048 & 0.078 \\
+MCMC: MC.freq & 0.077 & 0.061 & 0.057 & 0.220 & 0.078 & 0.014 & 0.021 & 0.005 & 0.008 & 0.004 & 0.014 \\
+ASI: MC.freq & 0.027 & 0.024 & 0.007 & 0.121 & 0.027 & 0.006 & 0.027 & 0.002 & 0.003 & 0.047 & 0.012 \\
+AMCMC: MC.freq & 0.095 & 0.107 & 0.082 & 0.434 & 0.110 & 0.008 & 0.023 & 0.002 & 0.004 & 0.001 & 0.004 \\
+MCMC: normalize.ML & 0.049 & 0.058 & 0.005 & 0.170 & 0.080 & 0.021 & 0.038 & 0.012 & 0.028 & 0.004 & 0.032 \\
+AMCMC-IS: HT & 0.078 & 0.078 & 0.065 & 0.451 & 0.099 & 0.007 & 0.018 & 0.001 & 0.003 & 0.000 & 0.003 \\
+AMCMC-IS: HH & 0.079 & 0.080 & 0.075 & 0.450 & 0.101 & 0.007 & 0.019 & 0.002 & 0.003 & 0.001 & 0.003 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.074 & 0.074 & 0.068 & 0.435 & 0.093 & 0.006 & 0.018 & 0.001 & 0.004 & 0.001 & 0.003 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.080 & 0.079 & 0.071 & 0.434 & 0.097 & 0.007 & 0.018 & 0.002 & 0.004 & 0.000 & 0.003 \\
+MCMC+BAS ind: normalize.ML, kept & 0.026 & 0.069 & 0.000 & 0.190 & 0.055 & 0.009 & 0.048 & 0.003 & 0.015 & 0.001 & 0.036 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.017 & 0.032 & 0.000 & 0.141 & 0.035 & 0.004 & 0.034 & 0.001 & 0.004 & 0.000 & 0.028 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.014 & 0.038 & 0.000 & 0.145 & 0.032 & 0.003 & 0.036 & 0.000 & 0.002 & 0.000 & 0.025 \\
+MCMC+BAS dep: normalize.ML, kept & 0.027 & 0.042 & 0.001 & 0.205 & 0.053 & 0.005 & 0.032 & 0.001 & 0.012 & 0.001 & 0.023 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.016 & 0.017 & 0.001 & 0.204 & 0.031 & 0.002 & 0.012 & 0.000 & 0.004 & 0.000 & 0.002 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.016 & 0.019 & 0.001 & 0.203 & 0.040 & 0.003 & 0.013 & 0.000 & 0.003 & 0.000 & 0.003 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Prediction: RMSE of the BMA fitted values against those of the exact posterior, divided by $\mathrm{sd}(Y)$, at budget level 2.}
+\label{tab:fit}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+MCMC: MC.freq & 0.020 & 0.023 & 0.007 & 0.057 & 0.020 & 0.004 & 0.002 & 0.001 & 0.004 & 0.004 & 0.006 \\
+ASI: MC.freq & 0.006 & 0.011 & 0.001 & 0.013 & 0.006 & 0.002 & 0.002 & 0.000 & 0.001 & 0.021 & 0.004 \\
+AMCMC: MC.freq & 0.024 & 0.039 & 0.013 & 0.151 & 0.031 & 0.002 & 0.003 & 0.000 & 0.001 & 0.001 & 0.002 \\
+MCMC: normalize.ML & 0.010 & 0.027 & 0.001 & 0.023 & 0.020 & 0.005 & 0.003 & 0.002 & 0.008 & 0.003 & 0.011 \\
+AMCMC-IS: HT & 0.022 & 0.024 & 0.011 & 0.142 & 0.028 & 0.002 & 0.002 & 0.000 & 0.001 & 0.000 & 0.001 \\
+AMCMC-IS: HH & 0.021 & 0.025 & 0.011 & 0.142 & 0.029 & 0.002 & 0.002 & 0.000 & 0.001 & 0.001 & 0.002 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.022 & 0.023 & 0.011 & 0.142 & 0.029 & 0.002 & 0.003 & 0.000 & 0.002 & 0.001 & 0.004 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.022 & 0.025 & 0.011 & 0.142 & 0.028 & 0.002 & 0.002 & 0.000 & 0.001 & 0.000 & 0.002 \\
+MCMC+BAS ind: normalize.ML, kept & 0.005 & 0.027 & 0.000 & 0.025 & 0.014 & 0.002 & 0.003 & 0.001 & 0.005 & 0.001 & 0.013 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.004 & 0.016 & 0.000 & 0.023 & 0.010 & 0.001 & 0.004 & 0.000 & 0.002 & 0.000 & 0.010 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.003 & 0.016 & 0.000 & 0.026 & 0.008 & 0.001 & 0.004 & 0.000 & 0.001 & 0.000 & 0.009 \\
+MCMC+BAS dep: normalize.ML, kept & 0.005 & 0.021 & 0.000 & 0.037 & 0.012 & 0.001 & 0.002 & 0.000 & 0.003 & 0.000 & 0.009 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.004 & 0.011 & 0.000 & 0.037 & 0.008 & 0.000 & 0.001 & 0.000 & 0.001 & 0.000 & 0.003 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.003 & 0.010 & 0.000 & 0.037 & 0.009 & 0.000 & 0.001 & 0.000 & 0.001 & 0.000 & 0.001 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Total variation distance of the model probabilities (probability 0 for the models not sampled) at budget level 2.}
+\label{tab:tv}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+MCMC: MC.freq & 0.454 & 0.606 & 0.202 & 0.700 & 0.507 & 0.224 & 0.500 & 0.127 & 0.299 & 0.049 & 0.501 \\
+ASI: MC.freq & 0.272 & 0.550 & 0.051 & 0.480 & 0.304 & 0.146 & 0.552 & 0.075 & 0.248 & 0.086 & 0.513 \\
+AMCMC: MC.freq & 0.504 & 0.753 & 0.372 & 0.979 & 0.592 & 0.171 & 0.542 & 0.088 & 0.242 & 0.028 & 0.431 \\
+MCMC: normalize.ML & 0.270 & 0.496 & 0.033 & 0.659 & 0.357 & 0.112 & 0.341 & 0.053 & 0.178 & 0.019 & 0.373 \\
+AMCMC-IS: HT & 0.426 & 0.646 & 0.280 & 0.979 & 0.497 & 0.107 & 0.375 & 0.044 & 0.146 & 0.013 & 0.298 \\
+AMCMC-IS: HH & 0.444 & 0.665 & 0.327 & 0.979 & 0.529 & 0.146 & 0.433 & 0.076 & 0.206 & 0.021 & 0.372 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.318 & 0.413 & 0.239 & 0.738 & 0.378 & 0.061 & 0.219 & 0.023 & 0.079 & 0.007 & 0.152 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.294 & 0.358 & 0.232 & 0.697 & 0.348 & 0.060 & 0.197 & 0.026 & 0.084 & 0.007 & 0.169 \\
+MCMC+BAS ind: normalize.ML, kept & 0.095 & 0.402 & 0.001 & 0.583 & 0.172 & 0.030 & 0.337 & 0.008 & 0.072 & 0.002 & 0.283 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.076 & 0.267 & 0.000 & 0.451 & 0.137 & 0.023 & 0.299 & 0.006 & 0.047 & 0.002 & 0.217 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.062 & 0.240 & 0.000 & 0.417 & 0.124 & 0.019 & 0.291 & 0.005 & 0.044 & 0.001 & 0.218 \\
+MCMC+BAS dep: normalize.ML, kept & 0.118 & 0.298 & 0.002 & 0.646 & 0.200 & 0.019 & 0.227 & 0.004 & 0.059 & 0.002 & 0.235 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.084 & 0.175 & 0.002 & 0.616 & 0.131 & 0.012 & 0.163 & 0.002 & 0.037 & 0.001 & 0.124 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.070 & 0.161 & 0.002 & 0.619 & 0.125 & 0.012 & 0.144 & 0.002 & 0.035 & 0.001 & 0.136 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{The estimators with $q$ at budget level 2: RMSE of $\log \hat C$ (top) and mean error of the estimated missing mass (bottom; positive is an overestimate).}
+\label{tab:logc}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+AMCMC-IS: HT & 0.448 & 0.298 & 1.645 & 8.292 & 0.499 & 0.018 & 0.043 & 0.002 & 0.010 & 0.001 & 0.006 \\
+AMCMC-IS: HH & 0.450 & 0.302 & 1.621 & 8.472 & 0.492 & 0.021 & 0.046 & 0.002 & 0.010 & 0.002 & 0.005 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.446 & 0.433 & 1.669 & 8.372 & 0.525 & 0.026 & 0.100 & 0.003 & 0.018 & 0.003 & 0.012 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.465 & 0.230 & 1.644 & 8.135 & 0.454 & 0.026 & 0.037 & 0.010 & 0.030 & 0.002 & 0.061 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.059 & 0.158 & 0.000 & 0.776 & 0.109 & 0.015 & 0.100 & 0.003 & 0.023 & 0.001 & 0.082 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.032 & 0.078 & 0.000 & 0.709 & 0.098 & 0.008 & 0.104 & 0.002 & 0.016 & 0.001 & 0.125 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.060 & 0.073 & 0.003 & 2.207 & 0.092 & 0.005 & 0.076 & 0.000 & 0.017 & 0.000 & 0.012 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.033 & 0.055 & 0.003 & 2.215 & 0.140 & 0.004 & 0.035 & 0.001 & 0.012 & 0.000 & 0.046 \\
 \bottomrule
 \end{tabular}
 
 \bigskip
-\caption{\code{crabs} with heredity (38 models).}
-\label{tab:crabs}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{MCMC+BAS \code{ind}} & \multicolumn{3}{c}{MCMC+BAS \code{dep}} \\
-\cmidrule(lr){2-4}\cmidrule(l){5-7}
- & 15 & 20 & 30 & 15 & 20 & 30 \\
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
 \midrule
-\multicolumn{7}{@{}l}{\emph{RMSE of the PIPs}} \\
-normalize.ML, kept & 0.000 & 0.000 & 0.000 & 0.000 & 0.000 & 0.000 \\
-BFPS Basu, $q$ & 0.044 & 0.024 & 0.000 & 0.000 & 0.000 & 0.000 \\
-BFPS GS, $q$ & 0.043 & 0.024 & 0.000 & 0.000 & 0.000 & 0.000 \\
-BFPS Basu, $\tilde\pi$ & 0.050 & 0.028 & 0.006 & 0.013 & 0.009 & 0.004 \\
-BFPS GS, $\tilde\pi$ & 0.044 & 0.024 & 0.000 & 0.000 & 0.000 & 0.000 \\
-\multicolumn{7}{@{}l}{\emph{RMSE of $\log \hat C$}} \\
-BFPS Basu, $q$ & 0.637 & 0.486 & 0.000 & 0.000 & 0.000 & 0.000 \\
-BFPS GS, $q$ & 0.638 & 0.486 & 0.000 & 0.000 & 0.000 & 0.000 \\
-BFPS Basu, $\tilde\pi$ & 0.661 & 0.509 & 0.101 & 0.101 & 0.091 & 0.053 \\
-BFPS GS, $\tilde\pi$ & 0.634 & 0.488 & 0.000 & 0.000 & 0.000 & 0.000 \\
-\multicolumn{7}{@{}l}{\emph{mean error of the missing mass}} \\
-BFPS Basu, $q$ & 0.097 & 0.048 & 0.000 & 0.000 & -0.000 & 0.000 \\
-BFPS GS, $q$ & 0.092 & 0.044 & 0.000 & 0.000 & -0.000 & 0.000 \\
-BFPS Basu, $\tilde\pi$ & 0.226 & 0.196 & 0.090 & 0.093 & 0.080 & 0.051 \\
-BFPS GS, $\tilde\pi$ & 0.099 & 0.016 & 0.000 & 0.000 & 0.000 & 0.000 \\
-\midrule
-models in $\Samp$ & 15 & 20 & 30 & 15 & 20 & 30 \\
-seconds & 0.030 & 0.030 & 0.029 & 0.031 & 0.031 & 0.031 \\
+AMCMC-IS: HT & -0.124 & -0.100 & -0.170 & -0.476 & -0.208 & -0.001 & -0.024 & 0.001 & 0.001 & -0.001 & 0.002 \\
+AMCMC-IS: HH & -0.133 & -0.102 & -0.160 & -0.593 & -0.213 & -0.000 & -0.027 & 0.001 & 0.000 & -0.001 & 0.001 \\
+AMCMC-IS: BFPS Basu, $q$ & -0.173 & -0.184 & -0.157 & -0.497 & -0.260 & -0.017 & -0.064 & -0.000 & -0.012 & -0.002 & -0.006 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & -0.087 & -0.056 & -0.148 & -0.415 & -0.168 & 0.016 & 0.018 & 0.010 & 0.024 & 0.001 & 0.041 \\
+MCMC+BAS ind: BFPS Basu, $q$ & -0.053 & -0.085 & 0.000 & -0.350 & -0.086 & -0.015 & -0.036 & -0.003 & -0.022 & -0.001 & -0.038 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & -0.012 & 0.013 & 0.000 & -0.273 & -0.027 & 0.006 & 0.025 & 0.002 & 0.014 & 0.000 & 0.051 \\
+MCMC+BAS dep: BFPS Basu, $q$ & -0.051 & -0.048 & -0.001 & -0.573 & -0.052 & -0.004 & -0.057 & -0.000 & -0.016 & -0.000 & -0.009 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & -0.018 & 0.018 & -0.001 & -0.579 & 0.017 & 0.004 & 0.014 & 0.001 & 0.011 & 0.000 & 0.034 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{table}[t]
-\centering
-\small
-\caption{\code{Pima.tr}, \code{bas.glm()} (128 models).}
-\label{tab:pima}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
- & \multicolumn{3}{c}{MCMC+BAS \code{ind}} & \multicolumn{3}{c}{MCMC+BAS \code{dep}} \\
-\cmidrule(lr){2-4}\cmidrule(l){5-7}
- & 20 & 40 & 80 & 20 & 40 & 80 \\
-\midrule
-\multicolumn{7}{@{}l}{\emph{RMSE of the PIPs}} \\
-normalize.ML, kept & 0.074 & 0.017 & 0.002 & 0.074 & 0.015 & 0.002 \\
-BFPS Basu, $q$ & 0.034 & 0.010 & 0.001 & 0.031 & 0.009 & 0.001 \\
-BFPS GS, $q$ & 0.035 & 0.010 & 0.001 & 0.032 & 0.009 & 0.001 \\
-BFPS Basu, $\tilde\pi$ & 0.036 & 0.018 & 0.012 & 0.036 & 0.021 & 0.026 \\
-BFPS GS, $\tilde\pi$ & 0.045 & 0.017 & 0.002 & 0.040 & 0.010 & 0.002 \\
-\multicolumn{7}{@{}l}{\emph{RMSE of $\log \hat C$}} \\
-BFPS Basu, $q$ & 0.069 & 0.018 & 0.002 & 0.087 & 0.023 & 0.003 \\
-BFPS GS, $q$ & 0.069 & 0.018 & 0.002 & 0.087 & 0.023 & 0.003 \\
-BFPS Basu, $\tilde\pi$ & 0.193 & 0.214 & 0.131 & 0.165 & 0.181 & 0.115 \\
-BFPS GS, $\tilde\pi$ & 0.107 & 0.048 & 0.003 & 0.110 & 0.017 & 0.005 \\
-\multicolumn{7}{@{}l}{\emph{mean error of the missing mass}} \\
-BFPS Basu, $q$ & -0.030 & 0.001 & 0.000 & -0.055 & -0.019 & -0.001 \\
-BFPS GS, $q$ & -0.028 & 0.002 & 0.000 & -0.054 & -0.019 & -0.001 \\
-BFPS Basu, $\tilde\pi$ & 0.137 & 0.182 & 0.122 & 0.122 & 0.156 & 0.107 \\
-BFPS GS, $\tilde\pi$ & 0.037 & 0.035 & 0.002 & -0.005 & -0.003 & 0.002 \\
-\midrule
-models in $\Samp$ & 20 & 40 & 80 & 20 & 40 & 80 \\
-seconds & 0.008 & 0.010 & 0.013 & 0.010 & 0.011 & 0.014 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{Equal time.}  MCMC+BAS takes 2 to 4 times as long as MCMC with
+the same budget (Table~\ref{tab:ratio}: it fits $M$ models in the BAS stage
+after $M$ training iterations, and the dependent tree simulates its
+marginals).  Against MC.freq of MCMC with four times the budget (the next
+level), which takes about as long (time ratio 0.97 and 1.27), MCMC+BAS
+with the dependent tree and BFPS (Basu, $q$) has 0.70 and 0.37 of the PIP
+error, 0.79 and 0.41 of the error of the fitted values (GS, $\tilde\pi$:
+0.62 and 0.33), and 0.44 and 0.18 of the total variation (geometric means
+over the cases, levels 1 and 2 against 2 and 3).  Against AMCMC's MC.freq
+with four times the budget (time ratio 0.84 and 0.86) the PIP error ratios
+are 0.89 and 0.63; against ASI with four times the budget, which takes 6
+to 7 times as long, 1.19 and 0.48.  AMCMC-IS takes about the time of MCMC,
+so its comparison at equal time is the one at equal budget.
 
 \paragraph{Findings.}
 \begin{enumerate}
-\item \emph{Ghosh and Sinha's weights with $x = q$ change nothing}: GS and
-  Basu with $q$ agree to the third decimal in every setting, as every
-  $q_i \ll 1$.
-\item \emph{Basu's model with $\tilde\pi$ is biased}, as
-  Remark~\ref{rem:basupi} predicts: it overestimates the missing mass, and
-  the bias grows with the budget (\code{UScrime}: $+0.003$, $+0.034$,
-  $+0.091$ with the independent tree; Pima: $+0.11$ to $+0.18$).  It is kept
-  for comparison only.
-\item \emph{Basu with $q$ (the default) gives the best PIPs}, or ties for
-  them, in every setting but the smallest \code{UScrime} budget, where
-  Basu with $\tilde\pi$ is lower by $0.001$ to $0.003$.  It
-  \emph{underestimates} the missing mass (\code{UScrime}: $-0.04$ to
-  $-0.09$).
-\item \emph{GS with $\tilde\pi$ (the HT form) gives the least biased
-  missing mass} in most settings (\code{UScrime} \code{dep}: $+0.006$,
-  $+0.011$, $+0.031$; Pima \code{dep}: within $0.005$), and the best
-  $\log\hat C$ at 500 models on \code{UScrime} (0.056 against 0.127 with
-  the dependent tree), but its PIPs are 5 to 30\% worse than Basu's with
-  $q$ at the small budgets.  The two models err in opposite directions on
-  the missing mass.
-\item \emph{With replacement}, the design-based HT and HH estimate
-  $\log C$ best at the larger budgets (0.032 and 0.035 against 0.042 for
-  Basu with $q$ at $T = 3000$), while BFPS Basu with $q$ has the best PIPs
-  (0.011 against 0.013 for HT).
-\item \emph{Against normalize.ML with the first stage kept}, BFPS (Basu,
-  $q$) has a third to a half of the PIP error on \code{UScrime} (0.017
-  against 0.054 at 1000 models, independent tree) and on Pima at 20
-  models.  On \code{crabs}, renormalizing the models of both stages is
-  exact at every budget: the MCMC stage finds the models with nearly all
-  of the posterior mass, which BFPS does not use.  With the independent
-  tree and 15 or 20 models, BFPS overestimates the missing mass by 0.05 to
-  0.10; the dependent tree, which concentrates $q$ on the models of high
-  posterior probability, is exact at 15 models.
-\item The estimators cost nothing beyond the sample: they are computed from
-  the same models, and solving \eqref{eq:tau} is a one-dimensional
-  bisection.
+\item \emph{The new estimators beat the Monte Carlo frequencies.}
+  MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has, relative to
+  MC.freq of MCMC with the same budget, 0.33, 0.17 and 0.08 of the PIP
+  error, 0.32, 0.17 and 0.06 of the error of the fitted values, and 0.28,
+  0.11 and 0.02 of the total variation, at budget levels 1, 2 and 3; it is
+  also ahead at equal time (above).  Its advantage grows with the budget:
+  without replacement, $\sum_\Samp q$ approaches one and the part of
+  \eqref{eq:C} that the model predicts shrinks.
+\item \emph{Of the Monte Carlo frequencies,} ASI's are the best (PIP error
+  0.44 to 0.77 of MCMC's) at 5 to 9 times the time; AMCMC's are worse than
+  MCMC's at the smallest budget (1.11) and better at the largest (0.59).
+  Renormalizing the models that MCMC visited improves the total variation
+  (0.74 to 0.42) but not the PIPs (1.07 to 1.23).
+\item \emph{BFPS against normalize.ML on the same sampler.}  For MCMC+BAS,
+  BFPS (using only the models of the BAS stage) improves on renormalizing
+  the models of both stages, its previous default: PIP error 0.33 against
+  0.80 (dependent tree) and 0.55 against 0.71 (independent) at level 1, and
+  0.08 against 0.12 and 0.20 against 0.27 at level 3.
+\item \emph{AMCMC with importance sampling} costs about as much as MCMC.
+  HT has 0.94, 0.58 and 0.28 of MCMC's PIP error; BFPS on the same draws
+  has similar PIP errors but the best total variation of the
+  importance-sampling estimators (0.52, 0.44 and 0.23 for Basu with $q$,
+  against 0.83, 0.69 and 0.38 for HT), as it puts $m_i/\hat C$ on the
+  sampled models rather than a ratio estimate.  Sampling without
+  replacement (MCMC+BAS) is better than with replacement at every budget,
+  at 2 to 3 times the time.
+\item \emph{The dependent tree} is better than the independent one at
+  every budget for the PIPs and the fitted values (Table~\ref{tab:ratio}),
+  for 10 to 25\% more time.
+\item \emph{Basu with $q$ and GS with $\tilde\pi$} have similar errors:
+  with the dependent tree Basu with $q$ has the smaller PIP error (0.33,
+  0.17, 0.08 against 0.34, 0.20, 0.11), with the independent tree GS with
+  $\tilde\pi$ (0.50, 0.23, 0.14 against 0.55, 0.29, 0.20); GS with
+  $\tilde\pi$ is slightly better on the fitted values (dependent tree:
+  0.25, 0.14, 0.05 against 0.32, 0.17, 0.06).  As before, Basu with $q$ underestimates
+  the missing mass in nearly every case, while GS with $\tilde\pi$ errs in
+  either direction and usually by less (Table~\ref{tab:logc}).
+\item \emph{Exceptions.}  On \code{diabetes} ($p = 10$) the budgets are
+  16, 32 and 128 models, so that AMCMC trains for 4 to 32 iterations and
+  MCMC+BAS for 16 to 128: no estimator does well at level 2 (PIP errors
+  0.12 to 0.45; $\log \hat C$ off by about 8 with importance sampling), and
+  ASI's frequencies and renormalization are best; the estimators with $q$
+  need enough training to learn $q$.  On \code{protein} at level 2 ASI's
+  frequencies are best; on \code{sim\_null} (a flat posterior) ASI is the
+  worst (PIP error 0.047, against at most 0.004 for the others).  On
+  \code{Boston} the posterior is concentrated, and MCMC+BAS is nearly
+  exact with every estimator (PIP error at most 0.001).
 \end{enumerate}
 
 \section*{Code}
