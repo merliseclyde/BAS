@@ -21,7 +21,16 @@
 # q is the product of the mu's: the sampler starts as ASI and learns the
 # dependence as S_t grows.  R_t is updated by a rank-1 update (as dch1up)
 # after each iteration; the order (by |logit mu|) is changed, and R
-# refactored, at t = 2^k.
+# refactored, at t = 2^k (until reorder_until).
+#
+# Options for the study of the shrinkage and of zeta (R/run-adaptive-study3.R):
+#   forget = TRUE : at each t = 2^k >= 16, halve the weight of the draws so
+#                   far (S and t halved, the mean kept), so that the early
+#                   draws, from before convergence, are forgotten
+#                   geometrically;
+#   zmax          : zeta ~ U(0, zmax) with zeta_rule = "uniform";
+#   trace = m     : record zeta, the acceptance probability and whether the
+#                   independence proposal was used, every m iterations.
 
 chol1up <- function(R, u) {
   # R'R + u u', R upper triangular (Givens rotations, as dch1up.f)
@@ -61,7 +70,9 @@ adaptive_sampler <- function(tg, iter, dependent = TRUE,
                              eps = 0.05, delta = 0.025, kappa = 0.001,
                              n_prior = 100, c0 = n_prior / 4, mu0 = 0.5, n0 = 1,
                              burn = iter %/% 10, shrink = c("fixed", "lw"),
-                             x = NULL, init = NULL, adapt = TRUE) {
+                             x = NULL, init = NULL, adapt = TRUE,
+                             forget = FALSE, reorder_until = Inf, zmax = 1,
+                             trace = 0) {
   zeta_rule <- match.arg(zeta_rule)
   shrink <- match.arg(shrink)
   sum4 <- 0                                 # sum of |d|^4, for Ledoit-Wolf
@@ -79,12 +90,14 @@ adaptive_sampler <- function(tg, iter, dependent = TRUE,
   lz <- 0                                   # logit zeta
   freq <- numeric(2^p)
   nacc <- 0
+  tr <- if (trace > 0) matrix(NA_real_, iter %/% trace, 4,
+                              dimnames = list(NULL, c("iter", "zeta", "alpha", "indep"))) else NULL
   for (it in seq_len(iter)) {
     mu <- pmin(pmax((n0 * mu0 + t * gbar) / (n0 + t), kappa), 1 - kappa)
     Rq <- if (dependent) R else diag(1, p)  # off-diagonal 0: product q
     a <- cond_all(x, mu, Rq, ord, delta)
     indep <- runif(1) < eps
-    zeta <- if (zeta_rule == "uniform") runif(1) else plogis(lz)
+    zeta <- if (zeta_rule == "uniform") runif(1, 0, zmax) else plogis(lz)
     # draw the proposal y, one variable at a time, coupled with x
     y <- x
     z <- numeric(p)
@@ -113,6 +126,7 @@ adaptive_sampler <- function(tg, iter, dependent = TRUE,
       x <- y
       nacc <- nacc + 1
     }
+    if (trace > 0 && it %% trace == 0) tr[it %/% trace, ] <- c(it, zeta, alpha, indep)
     if (zeta_rule == "tau" && !indep)
       lz <- min(max(lz + it^-0.6 * (alpha - tau), -7), 7)
     if (it > burn) freq[sum(x * w2) + 1] <- freq[sum(x * w2) + 1] + 1
@@ -125,16 +139,17 @@ adaptive_sampler <- function(tg, iter, dependent = TRUE,
     S <- S + tcrossprod(u)
     sum4 <- sum4 + sum(u^2)^2
     R <- chol1up(R, u[ord])
-    if (t >= 16 && bitwAnd(t, t - 1) == 0) {
+    if (it >= 16 && bitwAnd(it, it - 1) == 0) {
+      if (forget) { S <- S / 2; t <- t / 2; sum4 <- sum4 / 4 }
       if (shrink == "lw") c0 <- lw_ridge(S, sum4, t)
       mu <- pmin(pmax((n0 * mu0 + t * gbar) / (n0 + t), kappa), 1 - kappa)
-      ord <- order(-abs(qlogis(mu)))
+      if (it <= reorder_until) ord <- order(-abs(qlogis(mu)))
       R <- chol(diag(c0, p)[ord, ord] + S[ord, ord])
     }
   }
   freq <- freq / sum(freq)
   list(freq = freq, pip = drop(crossprod(tg$G, freq)), acc = nacc / iter,
-       zeta = if (zeta_rule == "tau") plogis(lz) else NA)
+       zeta = if (zeta_rule == "tau") plogis(lz) else NA, trace = tr)
 }
 
 # Ledoit and Wolf's (2004) shrinkage of the covariance S / t toward m I
