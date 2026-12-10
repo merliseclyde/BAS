@@ -16,8 +16,9 @@
 # .fps.estimates() for HT, HH and BFPS, which agrees with the C to 1e-14),
 # so that they are paired.  The budgets are those of run.R: M = 2^p / 128,
 # 2^p / 32 and 2^p / 8 (at least 16).  MCMC, ASI and AMCMC run 2M
-# iterations after a burnin (M/4; ASI M/2, with 25 chains; AMCMC trains for
-# M/4); MCMC+BAS runs M training iterations after a burnin of M/4, then
+# iterations after a burnin (M/4; ASI M/2, with 25 chains; AMCMC a burnin of
+# M/4 and M/4 training iterations, adaptive and not counted, and AMCMC-IS
+# draws from the q frozen after them); MCMC+BAS runs M training iterations after a burnin of M/4, then
 # samples M models.
 #
 # Metrics (the models not sampled have probability 0):
@@ -31,9 +32,10 @@
 #                sampled (estimators with q only)
 #   cpu          elapsed seconds of the call to bas.lm()
 #
-# AMCMC n0=cp: AMCMC with the prior of the covariance of the indicators
-# worth c p observations (lambda = p + 1 + c p; the default, lambda = p + 2,
-# is worth one), MC.freq and normalize.ML only.
+# AMCMC n0=cp: AMCMC (the coupled adaptive sampler) with the prior of the
+# covariance of the indicators worth c p observations (lambda = p + 1 + c p;
+# the default, lambda = 65 p + 1, is worth 64 p), MC.freq and normalize.ML
+# only.  AMCMC no-forget: the default without forgetting the early draws.
 #   n_models     distinct models with positive probability
 #
 #   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=10 \
@@ -118,10 +120,11 @@ budget_models <- function(p, level) max(16, round(2^p * c(1 / 128, 1 / 32, 1 / 8
 
 # ---- the samplers ------------------------------------------------------------
 
-samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=4p", "AMCMC n0=16p",
-              "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
+              "AMCMC no-forget", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) samplers <- intersect(samplers, strsplit(only_samplers, ",")[[1]])
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
+is_amcmc_chain <- function(sampler) sampler == "AMCMC no-forget" || is_amcmc_n0(sampler)
 
 run_sampler <- function(case, sampler, M, keep = FALSE) {
   f <- case$formula
@@ -143,6 +146,9 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
                    burnin.iterations = max(1, M %/% 2)),
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                      burnin.iterations = burn, train.iterations = burn),
+    "AMCMC no-forget" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                               burnin.iterations = burn, train.iterations = burn,
+                               amcmc.control = list(forget = FALSE)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
                         MCMC.iterations = 2 * M, burnin.iterations = burn,
                         train.iterations = burn),
@@ -181,7 +187,7 @@ score <- function(tr, X, f, post, bma, pip, logC = NA, missing = NA) {
 
 estimates <- function(tr, X, f, sampler, n.draws) {
   rows <- list()
-  if (sampler %in% c("MCMC", "ASI", "AMCMC") || is_amcmc_n0(sampler)) {
+  if (sampler %in% c("MCMC", "ASI", "AMCMC") || is_amcmc_chain(sampler)) {
     w <- f$freq / sum(f$freq)
     rows[["MC.freq"]] <- score(tr, X, f, w, w, f$probne0.MCMC)
     rows[["normalize.ML"]] <- score(tr, X, f, f$postprobs.RN, f$postprobs.RN,
@@ -253,7 +259,8 @@ s$logC_rmse <- aggregate(res$dlogC^2, by = res[, c("case", "level", "M", "varian
 write.csv(s, file.path(out, "bfps-models-summary.csv"), row.names = FALSE)
 
 main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq",
-          "AMCMC n0=p: MC.freq", "AMCMC n0=4p: MC.freq", "AMCMC n0=16p: MC.freq",
+          "AMCMC n0=p: MC.freq", "AMCMC n0=16p: MC.freq", "AMCMC n0=256p: MC.freq",
+          "AMCMC no-forget: MC.freq",
           "MCMC: normalize.ML",
           "AMCMC-IS: HT", "AMCMC-IS: HH", "AMCMC-IS: BFPS Basu.q", "AMCMC-IS: BFPS GS.pi",
           "MCMC+BAS ind: normalize.ML, kept", "MCMC+BAS ind: BFPS Basu.q",

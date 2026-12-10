@@ -7,22 +7,16 @@
 
 #include "bas.h"
 
+/* the posterior mean under an inverse-Wishart prior of the covariance of
+   the indicators, from SSgam (sums of gamma gamma^T over m draws) and their
+   means marg_probs, left in Cov as the inverse of its upper Cholesky factor
+   (for cond_prob()) */
 void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, 
-                 double lambda, int n, int m, int print) {
+                 double lambda, int n, int m) {
   double alpha, one=1.0;
-  int matsize=n*n, inc=1, i,j,info=1;
+  int matsize=n*n, inc=1, info=1;
   
   memcpy(Cov, SSgam, sizeof(double)*matsize);
-  if (print == 1) {
-    Rprintf("SS: %d iterations\n", m);
-    
-    for (j=0; j < n; j++ ){
-      Rprintf("%d  %f  ", j, marg_probs[j]);
-      for(i = 0; i < n; i++){
-        Rprintf("%f ", Cov[i*n + j]);}
-      Rprintf("\n");
-    }
-  }
   alpha  = -(double) m;
   // Compute SSgam - m prob prob^T  = SS_n
   F77_NAME(dsyr)("U", &n,  &alpha, &marg_probs[0], &inc,  &Cov[0], &n FCONE);
@@ -33,35 +27,15 @@ void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_prob
   // divide SS_0 + SS by (m + lambda - n - 1) to get posterior expectation of Sigma
   F77_NAME(dscal)(&matsize,  &alpha,  &Cov[0], &inc);
   
-  if (print == 1) {
-    Rprintf("Cov:\n");
-    
-    for (j=0; j < n; j++ ){
-      for(i = 0; i < n; i++){
-        Rprintf("%f ", Cov[i*n + j]);}
-      Rprintf("\n");
-    }
-  }
   // compute the cholesky of Cov = U^T U
   F77_NAME(dpotrf)("U", &n,  &Cov[0], &n, &info FCONE);
   if (info != 0)
-    error("the estimated covariance of the variable indicators in AMCMC is not "
+    error("the estimated covariance of the variable indicators is not "
           "positive definite (LAPACK dpotrf info = %d); try a larger lambda", info);
-  // compute the inverse of Cholesky factor U.inv. 
+  // compute the inverse of Cholesky factor U.inv (its diagonal is positive,
+  // so dtrtri does not fail)
   F77_NAME(dtrtri)("U","N", &n, &Cov[0], &n, &info FCONE FCONE);
-  if (info != 0)
-    error("the Cholesky factor in AMCMC is singular (LAPACK dtrtri info = %d)", info);
-  // verified correct 3/15/2024
-  if (print == 1) {
-    Rprintf("inverse of Chol(Cov(SSgam)):\n");
-    for (j=0; j < n; j++ ){
-      for(i = 0; i < n; i++){
-        Rprintf("%f ", Cov[i*n + j]);}
-      Rprintf("\n");
-    } 
-  }
 }
-
 
 double cond_prob(double *model, int j, int n, double *mean, double *u_inv , double delta) {
   double  prob;
@@ -72,17 +46,132 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
   // E[Y] = betas (Ybar)
   // E[Y_j | Y_<j ]   =  Ybar_j + betas(Y<j - Ybar<j)
   prob = mean[j]; 
-  //  Rprintf("%f\n", prob);
   for (i = 0; i < j; i++) {
     prob += - u_inv[j*n + i]*(model[i] - mean[i])/u_inv[j*n+j];
-   // Rprintf("j %d model %f beta %f mean %f \n", j, model[i], -u_inv[j*n + i]/u_inv[j*n + j], mean[i]);
   }
-  // Rprintf("\n%f ", prob);
   /* bounded away from 0 and 1 (delta < prob < 1 - delta), so that the
      proposal does not degenerate and its importance weights stay bounded;
      only values <= 0 or >= 1 were truncated before */
   if (prob < delta) prob = delta;
   if (prob > 1.0 - delta) prob = 1.0 -  delta;
-  //    Rprintf("%f \n", prob);
   return(prob);
+}
+
+/* ------------------------------------------------------------------------
+   The coupled adaptive dependent-Bernoulli proposal of AMCMC (Algorithm 2
+   of the AMCMC paper, tools/papers/amcmc).  The n uncertain variables are
+   indexed in the order of vars (the tree); the proposal factorizes in the
+   order ord (ord[k] is the index of the k-th variable).  A = k I + S, S
+   the centred sums of squares of the states so far (in vars order), has
+   the upper Cholesky factor R (R^T R = A[ord, ord], column-major), so that
+   the conditional inclusion probability of the k-th variable given those
+   before it is mu + the fitted value of the ridge regression of the
+   indicator on those before it, found by forward substitution with R:
+     m_k = sum_{i<k} R[i, k] z_i,   z_i = (x_i - mu_i - m_i) / R[i, i],
+   bounded to [delta, 1 - delta].
+   ------------------------------------------------------------------------ */
+
+/* conditionals of the state x (vars order) in the order ord: pr[k] */
+void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
+                      int n, double delta, double *pr, double *z) {
+  for (int k = 0; k < n; k++) {
+    int j = ord[k];
+    double m = 0.0;
+    for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
+    double pk = mu[j] + m;
+    if (pk < delta) pk = delta;
+    if (pk > 1.0 - delta) pk = 1.0 - delta;
+    pr[k] = pk;
+    z[k] = (x[j] - mu[j] - m) / R[k*n + k];
+  }
+}
+
+/* draw y from the coupled kernel K_q^{J_zeta}(x, .) (the line segment
+   between the comonotone and antithetic couplings of the conditionals at x
+   and at y), or from q itself (indep = 1); a holds the conditionals of x
+   (amc_conditionals()).  Returns log q(y) - log q(x), the log of the ratio
+   of the proposal in the acceptance probability min(1, w(y)/w(x)),
+   w = pi/q, of every coupled proposal. */
+double amc_propose(const double *x, double *y, const double *mu, const double *R,
+                   const int *ord, int n, double delta, double zeta, int indep,
+                   const double *a, double *z) {
+  double lq = 0.0;
+  for (int k = 0; k < n; k++) {
+    int j = ord[k];
+    double m = 0.0;
+    for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
+    double b = mu[j] + m;
+    if (b < delta) b = delta;
+    if (b > 1.0 - delta) b = 1.0 - delta;
+    double ak = a[k];
+    if (indep) {
+      y[j] = (unif_rand() < b) ? 1.0 : 0.0;
+    } else {
+      /* P(x = 1, y = 0) and P(x = 0, y = 1) under J_zeta(a, b) */
+      double j10 = (1.0 - zeta) * fmax2(0.0, ak - b) + zeta * fmin2(ak, 1.0 - b);
+      double j01 = (1.0 - zeta) * fmax2(0.0, b - ak) + zeta * fmin2(1.0 - ak, b);
+      if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
+      else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
+    }
+    z[k] = (y[j] - mu[j] - m) / R[k*n + k];
+    lq += (y[j] == 1.0) ? log(b) : log1p(-b);
+    lq -= (x[j] == 1.0) ? log(ak) : log1p(-ak);
+  }
+  return lq;
+}
+
+/* R = chol(k I + S[ord, ord]) (upper; S full, vars order); k > 0 and S
+   is positive semidefinite, so the factorization does not fail */
+void amc_refactor(double *R, const double *S, const int *ord, int n, double k) {
+  int info = 0;
+  for (int c = 0; c < n; c++) {
+    for (int r = 0; r < n; r++) {
+      R[c*n + r] = (r <= c) ? S[ord[c]*n + ord[r]] : 0.0;
+    }
+    R[c*n + c] += k;
+  }
+  F77_NAME(dpotrf)("U", &n, R, &n, &info FCONE);
+}
+
+/* the order of the proposal: the most certain variables (largest
+   |logit mu|) first */
+void amc_order(const double *mu, int *ord, int n, double *work) {
+  for (int j = 0; j < n; j++) {
+    work[j] = fabs(log(mu[j]) - log1p(-mu[j]));
+    ord[j] = j;
+  }
+  revsort(work, ord, n);
+}
+
+/* add the state x to the moments: the mean gbar and the centred sums of
+   squares S (Welford), and the rank-1 update R^T R + u u^T of the Cholesky
+   factor, u = sqrt((t-1)/t) (x - gbar_{t-1}) in the order ord (dch1up from
+   qrupdate, Givens rotations, O(n^2)) */
+void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
+                const int *ord, int n, double *u, double *uo, double *w) {
+  *t += 1.0;
+  double c = sqrt((*t - 1.0) / *t);
+  for (int j = 0; j < n; j++) {
+    double d = x[j] - gbar[j];
+    gbar[j] += d / *t;
+    u[j] = c * d;
+  }
+  for (int jc = 0; jc < n; jc++)
+    for (int jr = 0; jr < n; jr++) S[jc*n + jr] += u[jr] * u[jc];
+  for (int k = 0; k < n; k++) uo[k] = u[ord[k]];
+  F77_NAME(dch1up)(&n, R, &n, uo, w);
+}
+
+/* the frozen proposal for importance sampling, in vars order for
+   GetNextModel_AMC() / cond_prob(): Cov is the inverse of the upper Cholesky
+   factor of k I + S (cond_prob() is invariant to its scale); k I + S is
+   positive definite, so neither LAPACK call fails */
+void amc_freeze(double *Cov, const double *S, int n, double k) {
+  int info = 0;
+  for (int c = 0; c < n; c++) {
+    for (int r = 0; r < n; r++) Cov[c*n + r] = (r <= c) ? S[c*n + r] : 0.0;
+    Cov[c*n + c] += k;
+  }
+  F77_NAME(dpotrf)("U", &n, Cov, &n, &info FCONE);
+  F77_NAME(dtrtri)("U", "N", &n, Cov, &n, &info FCONE FCONE);
 }

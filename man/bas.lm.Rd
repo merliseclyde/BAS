@@ -38,6 +38,7 @@ bas.lm(
   bfps.model = NULL,
   tree.prob = c("independent", "dependent"),
   asi.control = list(),
+  amcmc.control = list(),
   FPS = NULL,
   force.heredity = FALSE,
   pivot = TRUE,
@@ -204,13 +205,22 @@ Ghosh and Littman (2010).
 calculate marginal inclusion probabilities and then samples without
 replacement as in BAS.  For BAS, the sampling probabilities can be updated
 as more models are sampled. (see update below).
-\item  "AMCMC" uses an adaptive proposal 
-based on factoring the proposal distribution as a product conditional probabilities
-estimated from the past draws. If 
-`importance.sampling = FALSE` this uses an adaptive independent Metropolis-Hasting
-algorithm, with if `importance.sampling = TRUE`  uses importance sampling 
-combined with Horwitz-Thompson estimates of posterior model and inclusion
-probabilities.
+\item  "AMCMC" an adaptive Metropolis-Hastings sampler whose proposal
+is a dependent Bernoulli distribution: a product of conditional inclusion
+probabilities, each the ridge regression of an indicator on those before
+it, from the mean and covariance of the indicators of the models visited
+so far (updated by rank-one updates of their Cholesky factor).  It starts
+as a product of independent Bernoulli proposals and learns the
+dependence as it runs.  The proposal is coupled with the current model:
+with \code{amcmc.control$zeta = 1} (the default) each indicator is
+changed with the largest probability that keeps its conditional
+distribution, the dependent analogue of the informed proposal of Griffin
+et al. (2021), and with probability \code{amcmc.control$eps} a model is
+drawn from the proposal independently of the current one.  With
+`importance.sampling = TRUE` the adaptation stops after the burnin and
+training iterations and the \code{MCMC.iterations} models are drawn
+independently from the proposal (importance sampling), with the
+estimators of \code{postprob.method}.
 \item "ASI" the adaptively scaled individual adaptation sampler of Griffin,
 Latuszynski and Steel (2021), following their Matlab code: each of several
 chains, which start from models drawn with the prior inclusion
@@ -259,7 +269,7 @@ median probability model.}
 \item{prob.local}{A future option to allow sampling of models "near" the
 median probability model.  Not used at this time.}
 
-\item{prob.rw}{For any of the MCMC methods, probability of using the
+\item{prob.rw}{For "MCMC" and "MCMC+BAS", probability of using the
 random-walk Metropolis proposal; otherwise use a random "flip" move
 to propose swap a variable that is excluded with a variable in the model.}
 
@@ -278,8 +288,9 @@ MCMC stage after the burnin, which estimate the inclusion probabilities
 (and for \code{tree.prob = "dependent"} the covariance of the indicators)
 from which the BAS stage samples; the default is \code{n.models}, and 0
 (with the independent tree) skips the MCMC stage.  For "AMCMC", the number
-of iterations of the local MCMC after the burnin that estimate the
-proposal; the default is p*25.  Ignored with the other methods.  With
+of adaptive iterations after the burnin and before the
+\code{MCMC.iterations}, not counted in the frequencies (with importance
+sampling, the last that adapt the proposal); the default is p*25.  Ignored with the other methods.  With
 \code{postprob.method = "BFPS"} in benchmarks with p from 10 to 20 the error of
 the inclusion probabilities fell by a factor of 3 to 10 from
 \code{n.models / 2} to \code{2 * n.models} training iterations, with
@@ -292,9 +303,17 @@ default is p*1000 if not set by the user.  With
 likelihoods of the models visited, as with
 \code{postprob.method = "normalize.ML"}.}
 
-\item{lambda}{Parameter in the AMCMC algorithm to insure positive definite 
-covariance of gammas for adaptive conditional probabilities prior based on prior degrees of freedom pseudo
-in Inverse-Wishart.  Default is set to p + 2.}
+\item{lambda}{the degrees of freedom of the inverse-Wishart prior of the
+covariance of the indicators, for "AMCMC" and for "MCMC+BAS" with
+\code{tree.prob = "dependent"}; the prior scale is
+\eqn{(\lambda - n - 1)/4} times the identity, worth
+\eqn{\lambda - n - 1} observations of a Bernoulli(1/2), with \eqn{n} the
+number of variables sampled, so that \code{lambda} must be greater than
+\eqn{n + 1}.  The prior shrinks the regressions of the proposal toward
+independence (ridge regressions with ridge \eqn{(\lambda - n - 1)/4}).
+The default is \eqn{65 n + 1} for "AMCMC" (a prior weight of
+\eqn{64 n} observations: a weak prior lets a dependence learned from the
+first models visited reinforce itself) and \eqn{n + 2} for "MCMC+BAS".}
 
 \item{delta}{truncation parameter to prevent sampling probabilities to
 degenerate to 0 or 1 prior to enumeration for sampling without replacement.
@@ -441,6 +460,19 @@ beta-binomial(1, 1) or uniform priors) and many chains, a chain that
 starts at a large model can be trapped there: the proposal drops most of
 its variables at once, and the correction for the reverse move rejects
 it; "initial" avoids this.  Ignored with the other methods.}
+
+\item{amcmc.control}{a list of settings for \code{method = "AMCMC"}:
+\code{zeta}, in [0, 1], the weight of the antithetic coupling of the
+proposal with the current model (default 1; smaller values make smaller
+moves); \code{eps}, the probability of a model drawn from the proposal
+independently of the current model (default 0.05; 1 is the adaptive
+independence sampler); \code{forget}, whether to halve the weight of the
+models visited so far at iterations 16, 32, 64, ..., so that the
+proposal forgets the start of the chain (default TRUE); and
+\code{reorder}, the fraction of the adaptive iterations in which the
+variables of the proposal are reordered, the most certain first (default
+0.1; the adaptation must eventually stop reordering).  Ignored with the
+other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
 \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for

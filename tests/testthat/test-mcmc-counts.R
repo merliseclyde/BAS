@@ -30,7 +30,9 @@ test_that("bas.lm MCMC and AMCMC frequencies agree with the chain", {
                 burnin.iterations = 1000, MCMC.iterations = 4000,
                 thin = thin)
     expect_equal(pip_from_freq(a), a$probne0.MCMC, tolerance = 1e-12)
-    expect_equal(sum(a$freq), kept_iterations(1000, 4000, thin))
+    # AMCMC counts every thin-th iteration from the first after the burnin
+    # and training iterations
+    expect_equal(sum(a$freq), kept_iterations(0, 4000, thin))
   }
 })
 
@@ -91,17 +93,15 @@ test_that("AMCMC importance sampling recovers the probabilities", {
   expect_true(all(is$freq > 0))
 })
 
-test_that("AMCMC stops when the estimated covariance is not positive definite", {
+test_that("AMCMC needs lambda > n + 1", {
   data(Hald)
   set.seed(6)
-  # lambda < n + 1 gives a negative prior scale for the inverse Wishart,
-  # which with a short burnin (some indicators never change) is not
-  # positive definite; this was not checked, and the proposal used the
-  # values left by the failed Cholesky decomposition
+  # lambda <= n + 1 gives a prior scale (lambda - n - 1)/4 <= 0 for the
+  # inverse Wishart, and the factorization of the covariance could fail
   expect_error(
     bas.lm(Y ~ ., data = Hald, method = "AMCMC", lambda = 1,
            burnin.iterations = 5, MCMC.iterations = 50),
-    "positive definite")
+    "lambda > n \\+ 1")
 })
 
 test_that("bas.glm keeps deviance and intercept with the models kept", {

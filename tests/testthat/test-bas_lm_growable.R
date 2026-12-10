@@ -46,24 +46,21 @@ test_that("growing the vectors does not change the MCMC samplers", {
   }
 })
 
-test_that("the local MCMC of AMCMC is the MCMC sampler", {
+test_that("AMCMC output does not depend on the initial size of the output", {
+  # the output vectors grow by expand when more models are visited; the
+  # chain (and so the result) is the same
   data(UScrime, package = "MASS")
   UScrime[, -2] <- log(UScrime[, -2])
-  set.seed(42)
-  crime.mcmc <- bas.lm(y ~ ., data = UScrime, n.models = 2^16, prior = "BIC",
-                       method = "MCMC", MCMC.iterations = 0,
-                       burnin.iterations = 100000)
-  for (nm in c(crime.mcmc$n.models, 100)) {
+  fit <- function(nm) {
     set.seed(42)
-    crime.amcmc <- bas.lm(y ~ ., data = UScrime, prior = "BIC", n.models = nm,
-                          method = "AMCMC", importance.sampling = FALSE,
-                          MCMC.iterations = 0, burnin.iterations = 0,
-                          train.iterations = 100000)
-    expect_equal(crime.amcmc$n.models, crime.mcmc$n.models)
-    expect_equal(crime.amcmc$logmarg, crime.mcmc$logmarg)
-    expect_equal(crime.amcmc$freq, crime.mcmc$freq)
-    expect_equal(crime.amcmc$size, crime.mcmc$size)
-    expect_equal(crime.amcmc$probne0, crime.mcmc$probne0)
+    bas.lm(y ~ ., data = UScrime, prior = "BIC", n.models = nm, method = "AMCMC",
+           burnin.iterations = 500, train.iterations = 500, MCMC.iterations = 5000)
+  }
+  big <- fit(2^15)
+  small <- fit(100)
+  expect_gt(big$n.models, 100)
+  for (comp in c("n.models", "logmarg", "freq", "size", "probne0", "probne0.MCMC")) {
+    expect_equal(small[[comp]], big[[comp]])
   }
 })
 

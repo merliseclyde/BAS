@@ -331,7 +331,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	     the inverse of its Cholesky factor, for cond_prob()); also needed for
 	     q when the MCMC stage fills all of the models */
 	  for (i = 0; i < n; i++) marg_probs[i] = REAL(MCMCprobs)[vars[i].index];
-	  update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples, 0);
+	  update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples);
 	}
 	/* the first model of the BAS stage whose probability update_tree()
 	   removes from the tree (0: also those of the MCMC stage) */
@@ -413,7 +413,7 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	        F77_NAME(dsyr)("U", &n, &wi, &real_model[0], &inc, &SSpool[0], &n FCONE);
 	      }
 	      for (i = 0; i < n; i++) marg_probs[i] /= ntot;
-	      update_Cov(Cov, priorCov, SSpool, marg_probs, lambda, n, (int) ntot, 0);
+	      update_Cov(Cov, priorCov, SSpool, marg_probs, lambda, n, (int) ntot);
 	      update_tree_AMC(modelspace, tree, modeldim, vars, nModels, p, n, first2, mcurrent,
 	                      modelwork, real_model, marg_probs, Cov, delta, Rparents);
 	    }

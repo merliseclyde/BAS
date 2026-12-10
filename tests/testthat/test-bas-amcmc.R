@@ -1,20 +1,104 @@
 context("AMCMC bas.lm")
 
-# Issue #91 remove calls to SETLENGTH by adding GROWABLE vectors
-test_that("AMCMC VS MCMC with no adaptation", {
+# AMCMC is the adaptive Metropolis-Hastings sampler with the coupled
+# dependent-Bernoulli proposal (src/lm_amcmc_growable.c, amcmc-funs.c);
+# the reference is the posterior by enumeration.
+
+crime <- function() {
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  UScrime
+}
+
+test_that("AMCMC estimates the inclusion probabilities of UScrime", {
+  d <- crime()
+  exact <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  rmse <- function(f) sqrt(mean((f$probne0 - exact$probne0)^2))
+  set.seed(1)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000)
+  expect_lt(rmse(f), 0.015)
+  expect_equal(sum(f$freq), 20000)
+  # the estimates are the frequencies after burnin and training
+  expect_equal(f$probne0, f$probne0.MCMC)
+  # each setting of the proposal: zeta < 1, the independence sampler, no
+  # forgetting, no reordering
+  for (ctrl in list(list(zeta = 0.5), list(eps = 1), list(eps = 0),
+                    list(forget = FALSE), list(reorder = 0))) {
+    set.seed(2)
+    g <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
+                amcmc.control = ctrl)
+    expect_lt(rmse(g), 0.03)
+  }
+  # importance sampling from the proposal frozen after the training
+  set.seed(3)
+  h <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
+              importance.sampling = TRUE)
+  expect_lt(rmse(h), 0.03)
+  expect_true(all(h$sampleprobs[h$freq > 0] > 0))
+})
+
+test_that("weak shrinkage of the covariance is worse (self-reinforcement)", {
+  d <- crime()
+  exact <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  err <- function(lambda) {
+    mean(sapply(1:3, function(s) {
+      set.seed(s)
+      f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 10000,
+                  lambda = lambda)
+      sqrt(mean((f$probne0 - exact$probne0)^2))
+    }))
+  }
+  # the default lambda = 65 n + 1 against lambda = n + 2 (prior worth one
+  # observation), n = 15
+  expect_lt(err(NULL), err(17))
+})
+
+test_that("AMCMC with all variables fixed", {
   data(Hald)
-  set.seed(42)
-  hald.mcmc = bas.lm(Y ~ ., prior = "JZS", modelprior = uniform(),
-                     data = Hald, method = "MCMC",  burnin.iteration = 200, MCMC.iterations = 0)
-  set.seed(42)
-  hald.amcmc = bas.lm(Y ~ ., prior = "JZS", modelprior = uniform(),
-                      data = Hald, method = "AMCMC", burnin.iteration = 200, MCMC.iterations = 0)
-  expect_equal(hald.amcmc$postprobs.MCMC, hald.mcmc$postprobs.MCMC)
-  expect_equal(hald.amcmc$postprobs.MCMC, hald.mcmc$postprobs.MCMC)
-  expect_equal(hald.amcmc$n.models, hald.mcmc$n.models)
-  expect_equal(hald.amcmc$logmarg, hald.mcmc$logmarg)
-  expect_equal(hald.amcmc$freq, hald.mcmc$freq)
-  # the same models visited, so the same renormalized probabilities
-  expect_equal(hald.amcmc$postprobs, hald.mcmc$postprobs)
-  
+  set.seed(4)
+  f <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", initprobs = c(1, 1, 0, 1, 1),
+              burnin.iterations = 10, MCMC.iterations = 100)
+  expect_equal(f$n.models, 1)
+  expect_equal(sum(f$freq), 100)
+})
+
+test_that("amcmc.control is checked", {
+  data(Hald)
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC", amcmc.control = 1),
+               "must be a list")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(tau = 1)), "unknown components")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(zeta = 2)), "zeta must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(eps = -1)), "eps must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(reorder = NA)), "reorder must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(forget = "yes")), "forget must be")
+  expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
+                        amcmc.control = list(zeta = 0.5)),
+                 "only used with method = \"AMCMC\"")
+})
+
+test_that("AMCMC rejects proposals with prior probability 0", {
+  data(Hald)
+  set.seed(1)
+  # at most two of the four variables: the larger models proposed are
+  # rejected
+  f <- bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+              modelprior = tr.beta.binomial(1, 1, 2), MCMC.iterations = 2000)
+  expect_true(all(f$size[f$freq > 0] <= 3))
+  expect_equal(sum(f$freq), 2000)
+})
+
+test_that("MCMC+BAS stops when the estimated covariance is not positive definite", {
+  data(Hald)
+  set.seed(6)
+  # lambda < n + 1 gives a negative prior scale for the inverse Wishart of
+  # the dependent tree
+  expect_error(
+    bas.lm(Y ~ ., data = Hald, method = "MCMC+BAS", tree.prob = "dependent",
+           lambda = 1, burnin.iterations = 0, train.iterations = 5, n.models = 10),
+    "positive definite")
 })

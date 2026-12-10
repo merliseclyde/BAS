@@ -435,7 +435,20 @@ void chol2se(double *qr, double *se, double *cov, double *covwork, int p, int n)
 void QR2cov(double *qr, double *cov, double *covwork, int p, int n);
 #endif
 
-void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, double lambda, int n, int m, int print);
+void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, double lambda, int n, int m);
+/* the coupled adaptive dependent-Bernoulli proposal of AMCMC (amcmc-funs.c) */
+void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
+                      int n, double delta, double *pr, double *z);
+double amc_propose(const double *x, double *y, const double *mu, const double *R,
+                   const int *ord, int n, double delta, double zeta, int indep,
+                   const double *a, double *z);
+void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
+void amc_order(const double *mu, int *ord, int n, double *work);
+void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
+                const int *ord, int n, double *u, double *uo, double *w);
+void amc_freeze(double *Cov, const double *S, int n, double k);
+/* rank-1 update of a Cholesky factor, R^T R + u u^T (dch1up.f, qrupdate) */
+void F77_NAME(dch1up)(int *n, double *R, int *ldr, double *u, double *w);
 double cond_prob(double *model, int j, int n, double *mean, double *beta_matrix , double delta) ;
 
 void insert_model_tree(struct Node *tree, struct Var *vars,  int n, int *model, int num_models);

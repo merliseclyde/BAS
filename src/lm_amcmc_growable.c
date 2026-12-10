@@ -9,14 +9,16 @@
 // [[register]]
 SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior, SEXP Rupdate,
-              SEXP Rbestmodel, SEXP plocal, SEXP BURNIN_Iterations,
+              SEXP Rbestmodel, SEXP Rcontrol, SEXP BURNIN_Iterations,
               SEXP MCMC_Iterations, SEXP LAMBDA, SEXP DELTA,
               SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RIS, SEXP Rexpand, SEXP RnModelsMax,
               SEXP TRAIN_Iterations, SEXP Rdrop)
 {
-  /* the local MCMC: a burnin, whose models are kept but not counted, then
-     the training iterations, which estimate the proposal; then the
-     MCMC_Iterations of AMCMC */
+  /* AMCMC: the adaptive Metropolis-Hastings sampler with the coupled
+     dependent-Bernoulli proposal (Algorithm 2 of the AMCMC paper,
+     tools/papers/amcmc), which starts as a product proposal and learns the
+     dependence between the indicators; a burnin and training iterations,
+     whose models are kept but not counted, then the MCMC_Iterations */
   int burn = INTEGER(BURNIN_Iterations)[0], ntrain = INTEGER(TRAIN_Iterations)[0];
   int Bt = burn + ntrain;
 
@@ -26,8 +28,6 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   int *counts;
   
   double expand = REAL(Rexpand)[0]; // increase to grow vectors 
-  
- // Rprintf("running AMCMC_GROWABLE with %d\n", nModels0);
   
   // allocate return objects
   int nProtected = 0;
@@ -119,378 +119,215 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   
   setAttrib(ANS, R_NamesSymbol, ANS_names);
   
- // Rprintf("Done Allocating Space for %d Models AMCMC\n", nModels) ;
-  
   int pivot = LOGICAL(Rpivot)[0];
   double tol = REAL(Rtol)[0];
-  
-	SEXP RXwork = PROTECT(duplicate(X)); nProtected++;
-	SEXP RYwork = PROTECT(duplicate(Y)); nProtected++;
-	
-	// Rprintf("Allocating Space for %d Models AMCMC\n", nModels) ;
-	double *Xwork, *Ywork,*wts, *probs, shrinkage_m,
-		mse_m, MH=0.0, logprior_m = 0.0,
-		R2_m, RSquareFull, logmarg_m, postold, postnew;
 
-	double *SSgam, *Cov, *priorCov, *marg_probs, one=1.0, wt = 1.0;
-	int i,j, m, n, pmodel_old, *model_m, *bestmodel, rank_m;
-	int mcurrent, n_sure, inc=1;
-	int print = 1;
-  /* 0 for the independent Metropolis-Hastings sampler; otherwise importance
+  SEXP RXwork = PROTECT(duplicate(X)); nProtected++;
+  SEXP RYwork = PROTECT(duplicate(Y)); nProtected++;
+
+  double *Xwork, *Ywork, *wts, *probs, shrinkage_m,
+    mse_m, MH = 0.0, logprior_m = 0.0,
+    R2_m, RSquareFull, logmarg_m, postold, postnew;
+
+  double *Cov = NULL, *marg_probs;
+  int i, m, n, pmodel_old, *model_m, *bestmodel, rank_m;
+  int mcurrent, n_sure;
+  /* 0 for the adaptive Metropolis-Hastings sampler; otherwise importance
      sampling with the estimator 1 HT, 2 HH, 4 - 7 BFPS (see
-     compute_FPS_estimates()) */
+     compute_FPS_estimates()) after the burnin and training, from the
+     proposal frozen at their end */
   int estimator = INTEGER(RIS)[0];
   bool IS = estimator > 0;
   /* sums over the draws after burnin of the conditional probabilities of
-     the proposal, whose means estimate its marginals P_q(gamma_j = 1);
-     allocated before the sampling after burnin */
+     the frozen proposal, whose means estimate its marginals
+     P_q(gamma_j = 1) (importance sampling) */
   double *Pq = NULL;
-  
-//	Rprintf("AMCMC\n") ;
-	
-	//get dimsensions of all variables
-	int nobs = LENGTH(Y);
-	int p = INTEGER(getAttrib(X,R_DimSymbol))[1];
-	double lambda=REAL(LAMBDA)[0];
-	double delta = REAL(DELTA)[0];
-	double alpha = REAL(Ralpha)[0];
-	int thin = INTEGER(Rthin)[0];
 
-  
-  
-	Ywork = REAL(RYwork);
-	Xwork = REAL(RXwork);
-	wts = REAL(Rweights);
+  //get dimensions of all variables
+  int nobs = LENGTH(Y);
+  int p = INTEGER(getAttrib(X,R_DimSymbol))[1];
+  double lambda = REAL(LAMBDA)[0];
+  double delta = REAL(DELTA)[0];
+  double alpha = REAL(Ralpha)[0];
+  int thin = INTEGER(Rthin)[0];
+  int nMCMC = INTEGER(MCMC_Iterations)[0];
+  /* the settings of the coupled proposal (amcmc.control in bas.lm):
+     zeta, the weight of the antithetic coupling; eps, the probability of a
+     draw from q itself (the independence proposal); forget, halve the
+     weight of the draws so far at t = 2^m; reorder, the fraction of the
+     adaptive iterations in which the variables are reordered */
+  double zeta = REAL(Rcontrol)[0], eps = REAL(Rcontrol)[1];
+  int forget = (int) REAL(Rcontrol)[2];
+  double reorder = REAL(Rcontrol)[3];
 
+  Ywork = REAL(RYwork);
+  Xwork = REAL(RXwork);
+  wts = REAL(Rweights);
 
-	double *XtXwork, *XtYwork,*XtX, *XtY, yty,SSY;
-	PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
+  double *XtXwork, *XtYwork,*XtX, *XtY, yty,SSY;
+  PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
 
+  struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
+  probs =  REAL(Rprobs);
+  n = sortvars(vars, probs, p);
 
-	struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
-	probs =  REAL(Rprobs);
-	n = sortvars(vars, probs, p);
-	
-	for (i =n; i <p; i++) REAL(MCMCprobs)[vars[i].index] = probs[vars[i].index];
-	for (i =0; i <n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
-	
-	int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
+  for (i =n; i <p; i++) REAL(MCMCprobs)[vars[i].index] = probs[vars[i].index];
+  for (i =0; i <n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
 
-	if (lambda == 0.0) {
-	  lambda = (double) n + 2.0; // default vague df see Hoff page 110 
-	}
+  int noInclusionIs1 = no_prior_inclusion_is_1(p, probs);
 
-	//  allocate working model and fill in the sure things
-	int *model = ivecalloc(p);
-	memset(model, 0, p * sizeof(int));
+  /* the inverse-Wishart prior of the covariance of the indicators: lambda
+     degrees of freedom and scale k I with k = (lambda - n - 1) / 4, worth
+     n0 = lambda - n - 1 observations of a Bernoulli(1/2); the default
+     n0 = 64 n (the ridge of the regressions of the proposal is k) */
+  if (lambda == 0.0) lambda = 65.0 * (double) n + 1.0;
+  double kridge = 0.25 * (lambda - (double) n - 1.0);
+  if (n > 0 && !(kridge > 0.0))
+    error("AMCMC needs lambda > n + 1 = %d, the number of variables sampled plus one",
+          n + 1);
 
-	for (i = n, n_sure = 0; i < p; i++)  {
-		model[vars[i].index] = (int) vars[i].prob;
-		if (model[vars[i].index] == 1) ++n_sure;
-	}
+  //  allocate working model and fill in the sure things
+  int *model = ivecalloc(p);
+  memset(model, 0, p * sizeof(int));
 
-	SEXP Rse_m = NULL, Rcoef_m = NULL, Rmodel_m=NULL;
-	RSquareFull = CalculateRSquareFull(XtY, XtX, XtXwork, XtYwork, Rcoef_m, Rse_m, p, nobs, yty, SSY);
+  for (i = n, n_sure = 0; i < p; i++)  {
+    model[vars[i].index] = (int) vars[i].prob;
+    if (model[vars[i].index] == 1) ++n_sure;
+  }
 
-	
-	/* create gamma gamma' matrix */
-	SSgam  = (double *) R_alloc(n * n, sizeof(double));
-	Cov  = (double *) R_alloc(n * n, sizeof(double));
-	priorCov  = (double *) R_alloc(n * n, sizeof(double));
-	marg_probs = (double *) R_alloc(n, sizeof(double));
-	
-	memset(SSgam, 0.0, n*n*sizeof(double));
-	memset(Cov, 0.0, n*n*sizeof(double));
-	memset(priorCov, 0.0, n*n*sizeof(double));
-	memset(marg_probs, 0.0, n*sizeof(double));
-	
-	for (j=0; j < n; j++) {
-	  for (i = 0; i < n; i++) {
-	    // set SS_0 = .5 * .5 * (lambda - n - 1) as prior SS under Wishart
-	    // vague lambda = n + 2. Hoff p. 110
-	    if (j == i)  priorCov[j*n + i] = 0.25*(lambda - (double) n - 1.0);   
-	  }
-	}
-	
-	GetRNGstate();
+  SEXP Rse_m = NULL, Rcoef_m = NULL, Rmodel_m=NULL;
+  RSquareFull = CalculateRSquareFull(XtY, XtX, XtXwork, XtYwork, Rcoef_m, Rse_m, p, nobs, yty, SSY);
 
-	NODEPTR tree, branch;
-	tree = make_node(-1.0);
-	//  Rprintf("For m=0, Initialize Tree with initial Model\n");
+  /* the moments of the indicators (vars order) and the proposal */
+  int nn = (n > 0) ? n : 1;
+  double tmom = 0.0;
+  double *gbar = (double *) R_alloc(nn, sizeof(double));
+  double *SS = (double *) R_alloc(nn * nn, sizeof(double));
+  double *Rf = (double *) R_alloc(nn * nn, sizeof(double));
+  double *mu = (double *) R_alloc(nn, sizeof(double));
+  double *mu0 = (double *) R_alloc(nn, sizeof(double));
+  double *acur = (double *) R_alloc(nn, sizeof(double));
+  double *zw = (double *) R_alloc(nn, sizeof(double));
+  double *uw = (double *) R_alloc(nn, sizeof(double));
+  double *uo = (double *) R_alloc(nn, sizeof(double));
+  double *ww = (double *) R_alloc(nn, sizeof(double));
+  double *xcur = (double *) R_alloc(nn, sizeof(double));
+  double *yprop = (double *) R_alloc(nn, sizeof(double));
+  int *ord = (int *) R_alloc(nn, sizeof(int));
+  marg_probs = (double *) R_alloc(nn, sizeof(double));
+  memset(gbar, 0, nn * sizeof(double));
+  memset(SS, 0, nn * nn * sizeof(double));
+  /* the mean of the proposal: the running mean, shrunk to the initial
+     inclusion probabilities with the weight of one draw, and kept in
+     [kappa, 1 - kappa] */
+  const double n_pi = 1.0, kappa = 0.001;
+  for (i = 0; i < n; i++) {
+    mu0[i] = vars[i].prob;
+    ord[i] = i;
+  }
+  /* q_0 = the product of the prior means: R = sqrt(k) I */
+  if (n > 0) amc_refactor(Rf, SS, ord, n, kridge);
 
-	m = 0;
-	bestmodel = INTEGER(Rbestmodel);
-	INTEGER(modeldim)[m] = n_sure;
+  GetRNGstate();
 
-	// Rprintf("Create Tree\n");
-	branch = tree;
-	CreateTree(branch, vars, bestmodel, model, n, m, modeldim, Rparents);
+  NODEPTR tree, branch;
+  tree = make_node(-1.0);
 
-	int pmodel = INTEGER(modeldim)[m];
-	PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
-	memset(INTEGER(Rmodel_m), 0, pmodel * sizeof(int));
-	PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
-	PROTECT(Rse_m = NEW_NUMERIC(pmodel));
+  m = 0;
+  bestmodel = INTEGER(Rbestmodel);
+  INTEGER(modeldim)[m] = n_sure;
 
-	model_m = GetModel_m(Rmodel_m, model, p);
-	//evaluate logmarg_m and shrinkage
+  branch = tree;
+  CreateTree(branch, vars, bestmodel, model, n, m, modeldim, Rparents);
 
-	R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel,
-                 p, nobs, m, &mse_m, &rank_m, pivot, tol);
-	INTEGER(rank)[0] = rank_m;
+  int pmodel = INTEGER(modeldim)[m];
+  PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
+  memset(INTEGER(Rmodel_m), 0, pmodel * sizeof(int));
+  PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
+  PROTECT(Rse_m = NEW_NUMERIC(pmodel));
 
-	gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m,
-               &shrinkage_m);
+  model_m = GetModel_m(Rmodel_m, model, p);
 
+  R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel,
+                  p, nobs, m, &mse_m, &rank_m, pivot, tol);
+  INTEGER(rank)[0] = rank_m;
 
-	logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-	if (logprior_m == R_NegInf)  error("initial model has 0 prior probabilty\n");
-	SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
+  gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m,
+                &shrinkage_m);
+
+  logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+  if (logprior_m == R_NegInf)  error("initial model has 0 prior probabilty\n");
+  SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
               Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2, m);
 
-	int nUnique=0, newmodel=0, nsamples=0;
-	double *real_model = vecalloc(n);
-	int *modelold = ivecalloc(p);
-	int old_loc = 0;
-	int new_loc;
-	pmodel_old = pmodel;
-	nUnique=1;
-	INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
-	postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
-	memcpy(modelold, model, sizeof(int)*p);
-	m = 0;
-	int *varin= ivecalloc(p);
-	int *varout= ivecalloc(p);
-	double problocal = REAL(plocal)[0];
-	
-//	Rprintf("using MCMC sampling - initialize\n");
-	
-	while (m < Bt) {
+  int nUnique = 0, newmodel = 0, nsamples = 0;
+  double *real_model = vecalloc(nn);
+  int *modelold = ivecalloc(p);
+  int old_loc = 0;
+  int new_loc;
+  pmodel_old = pmodel;
+  nUnique = 1;
+  INTEGER(Rcounts)[0] = 0;  /* counted when the chain is at it on a kept iteration */
+  postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
+  memcpy(modelold, model, sizeof(int)*p);
+  for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
 
-	  memcpy(model, modelold, sizeof(int)*p);
-		pmodel =  n_sure;
+  /* the iterations: the burnin and the training (models kept, not counted)
+     and the MCMC_Iterations, all adaptive; with importance sampling the
+     adaptation stops after the training and the MCMC_Iterations are drawn
+     independently from the frozen proposal */
 
-		MH = GetNextModelCandidate(pmodel_old, n, n_sure, model, vars, problocal,
-                             varin, varout, Rparents);
+  int total = Bt + nMCMC;
+  int nadapt = IS ? Bt : total;           /* the adaptive iterations */
+  double reorder_until = reorder * (double) nadapt;
+  double lqdiff = 0.0, pigammaold = 0.0, pigammanew = 0.0;
+  if (IS) thin = 1;  // every draw of importance sampling is kept
+  m = 0;
 
-		branch = tree;
-		newmodel= 0;
-		for (i = 0; i< n; i++) {
-		  int bit =  model[vars[i].index];
-		  if (bit == 1) {
-		    if (branch->one != NULL) branch = branch->one;
-		    else newmodel = 1;
-		  } else {
-		    if (branch->zero != NULL)  branch = branch->zero;
-		    else newmodel = 1;
-		  }
-		  pmodel  += bit;
-		}
+  while (m < total) {
+    bool frozen = IS && m >= Bt;
 
-		if (!has_heredity(Rparents) && (pmodel == n_sure || pmodel == n + n_sure)) {
-		  MH = 1.0/(1.0 - problocal);
-		}
+    if (frozen && m == Bt) {
+      /* freeze the proposal: the conditionals in vars order from k I + S,
+         for GetNextModel_AMC() and cond_prob() */
+      Cov = (double *) R_alloc(nn * nn, sizeof(double));
+      if (n > 0) amc_freeze(Cov, SS, n, kridge);
+      for (i = 0; i < n; i++) {
+        marg_probs[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
+        marg_probs[i] = fmin2(fmax2(marg_probs[i], kappa), 1.0 - kappa);
+      }
+      pigammaold = 0.0;
+      for (i = 0; i < n; i++) {
+        real_model[i] = xcur[i];
+        double cp = cond_prob(real_model, i, n, marg_probs, Cov, delta);
+        pigammaold += (xcur[i] == 1.0) ? log(cp) : log1p(-cp);
+      }
+      /* log q of the current model, if the first draws are rejected */
+      if (old_loc >= 0) REAL(sampleprobs)[old_loc] = pigammaold;
+      Pq = (double *) R_alloc(p, sizeof(double));
+      memset(Pq, 0, p * sizeof(double));
+    }
 
-		if (newmodel == 1) {
-		  logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-		  if (logprior_m == R_NegInf) {
-		    MH *= 0.0;
-		  }
-		  else {
-		    new_loc = nUnique;
-		    PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
-		    PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
-		    PROTECT(Rse_m = NEW_NUMERIC(pmodel));
-		    model_m = GetModel_m(Rmodel_m, model, p);
-
-		    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
-                      &rank_m, pivot, tol);
-		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
-
-		    postnew = logmarg_m + logprior_m;
-		    MH *= exp(postnew - postold);
-		  }}
-		else {
-		  new_loc = branch->where;
-		  postnew =  REAL(Rlogmarg)[new_loc] +
-		             REAL(priorprobs)[new_loc];
-		  MH *=  exp(postnew - postold);
-		}
-
-		//    Rprintf("MH new %lf old %lf\n", postnew, postold);
-		if (unif_rand() < MH) {
-		  if (newmodel == 1) {
-		    if (m < burn || ((m - burn) % thin) == 0 )  {
-
-		    new_loc = nUnique;
-		    insert_model_tree(tree, vars, n, model, nUnique);
-		    INTEGER(modeldim)[nUnique] = pmodel;
-		    INTEGER(rank)[nUnique] = rank_m;
-		    INTEGER(Rcounts)[nUnique] = 0;
-        
-		    //record model data
-//		    SetModel2(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs, nUnique);
-		    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
-                    Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
-
-		    ++nUnique;
-		    }
-		    else {
-          /* thinned out: stored if the chain is still at it when it is
-             counted (below) */
-          UNPROTECT(3);
-          new_loc = -1;
-        }
-		  }
-
-		  old_loc = new_loc;
-		  postold = postnew;
-		  pmodel_old = pmodel;
-		  memcpy(modelold, model, sizeof(int)*p);
-
-		} else  {
-		  if (newmodel == 1 && R_FINITE(logprior_m)) UNPROTECT(3);
-		}
-
-		if ( m >= burn && ((m - burn) % thin) == 0) {
-
-		  if (old_loc < 0) {
-		    /* the chain is at a model accepted on an iteration that was thinned
-		       out: store it now, so that its count is not lost */
-		    PROTECT(Rmodel_m = allocVector(INTSXP, pmodel_old));
-		    PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
-		    PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
-		    model_m = GetModel_m(Rmodel_m, modelold, p);
-		    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
-		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
-		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
-		                  &logmarg_m, &shrinkage_m);
-		    logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
-		    insert_model_tree(tree, vars, n, modelold, nUnique);
-		    INTEGER(modeldim)[nUnique] = pmodel_old;
-		    INTEGER(rank)[nUnique] = rank_m;
-		    INTEGER(Rcounts)[nUnique] = 0;
-		    SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
-		                Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m, beta, se, modelspace, mse, R2, nUnique);
-		    old_loc = nUnique;
-		    ++nUnique;
-		  }
-		  INTEGER(Rcounts)[old_loc] += 1;
-
-		  for (i = 0; i < n; i++) {
-		    // store in tree order //
-        real_model[i] = (double) modelold[vars[i].index];
-		    REAL(MCMCprobs)[vars[i].index] += (double) modelold[vars[i].index];
-		  }
-		  
-		  // Update SSgam = gamma gamma^T + SSgam 
-		  // use Upper Triangular
-		  F77_NAME(dsyr)("U", &n,  &one, &real_model[0], &inc,  &SSgam[0], &n FCONE);
-		  nsamples++;
-		}
-		if (nUnique >= nModels && m < Bt + 1){
-		  // expand nModels and grow result vectors
-		  nModels = grow_nModels(nModels, expand, nModelsMax, nUnique,
-		                        INTEGER(MCMC_Iterations)[0] + Bt - m - 1);
-		  
-		  // Rprintf("Grow vectors:  Number of unique models %d; nModels is now %d\n", nUnique, nModels); // Need to use growable vector here
-		  
-		  modelspace = resizeVector(modelspace, nModels);
-		  SET_VECTOR_ELT(ANS, 1, modelspace);
-		  
-		  Rlogmarg = resizeVector(Rlogmarg, nModels);
-		  SET_VECTOR_ELT(ANS, 2, Rlogmarg);
-		  
-		  modelprobs = resizeVector(modelprobs, nModels);
-		  SET_VECTOR_ELT(ANS, 3, modelprobs);
-		  
-		  priorprobs = 	resizeVector(priorprobs, nModels);
-		  SET_VECTOR_ELT(ANS, 4, priorprobs);
-		  
-		  sampleprobs = resizeVector(sampleprobs, nModels);
-		  SET_VECTOR_ELT(ANS, 5, sampleprobs);
-		  
-		  mse = resizeVector(mse, nModels);
-		  SET_VECTOR_ELT(ANS, 6, mse);
-		  
-		  beta = resizeVector(beta, nModels);
-		  SET_VECTOR_ELT(ANS, 7, beta);
-		  
-		  se = resizeVector(se, nModels);
-		  SET_VECTOR_ELT(ANS, 8, se);
-		  
-		  shrinkage = resizeVector(shrinkage, nModels);
-		  SET_VECTOR_ELT(ANS, 9, shrinkage);
-		  
-		  modeldim = resizeVector(modeldim, nModels);
-		  SET_VECTOR_ELT(ANS, 10, modeldim);
-		  
-		  R2 = resizeVector(R2, nModels);
-		  SET_VECTOR_ELT(ANS, 11, R2);
-		  
-		  rank = resizeVector(rank, nModels);
-		  SET_VECTOR_ELT(ANS, 12, rank);
-		  
-		  Rcounts = resizeVector(Rcounts, nModels);
-		  SET_VECTOR_ELT(ANS, 13, Rcounts);
-		}
-		
-		m++;
-	}
-	
-	// Compute marginal probabilities  
-	mcurrent = nUnique;
-	compute_modelprobs(modelprobs, Rlogmarg, priorprobs,mcurrent);
-	compute_margprobs(modelspace, modeldim, modelprobs, probs, mcurrent, p);        
-	for (i = 0; i < n; i++) {
-	  marg_probs[i] = wt*(REAL(MCMCprobs)[vars[i].index]/ (double) nsamples) + 
-	    (1.0 - wt)* probs[vars[i].index];
-	}	
-	print=0;
-	update_Cov(Cov, priorCov, SSgam, marg_probs, lambda, n, nsamples, print);
-
-	/* the local MCMC (burnin and training) is not counted in the frequencies of the models or of the variables */
-	for (i = 0; i < n; i++) REAL(MCMCprobs)[vars[i].index] = 0.0;
-	for (i = 0; i < nUnique; i++) INTEGER(Rcounts)[i] = 0;
-	nsamples = 0;
-	
-	// Global-Proposal
-	// Initialize post old proposal
-	double pigammaold = 0.0, pigammanew= 0.0;
-	for (i = 0; i < n; i++) {
-	  if (modelold[vars[i].index] == 1 ){	
-	    real_model[i] = 1.0;
-	    pigammaold += log(cond_prob(real_model,i, n, marg_probs,Cov, delta));
-	  }
-	  else {
-	    real_model[i] = 0.0;
-	    pigammaold += log1p(-cond_prob(real_model,i, n, marg_probs,Cov, delta));
-	  }
-	}
-	/* pigammaold and pigammanew are log q, as q underflows for large p */
-	
-	/* update_tree_AMC(modelspace, tree, modeldim, vars, k,p,n,mcurrent, model, real_model, 
-	                marg_probs, Cov, delta, NULL);
-	*/
-  // now use AMCMC
-  
-  // Rprintf("Now start AMCMC with %d nUnique models out of %d at it %d\n", nUnique, nModels, m);
-  Pq = (double *) R_alloc(p, sizeof(double));
-  memset(Pq, 0, p * sizeof(double));
-  if (IS) thin = 1; // no need to thin
-  
-  while (m < (Bt + INTEGER(MCMC_Iterations)[0])) {
-    
     memcpy(model, modelold, sizeof(int)*p);
-    pmodel =  n_sure;
+    pmodel = n_sure;
+
+    if (frozen) {
+      pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents,
+                                    real_model, marg_probs, Cov, delta, Pq);
+    } else if (n > 0) {
+      for (i = 0; i < n; i++) {
+        mu[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
+        mu[i] = fmin2(fmax2(mu[i], kappa), 1.0 - kappa);
+      }
+      amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
+      int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
+      lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, zeta, indep, acur, zw);
+      for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
+    }
+
     branch = tree;
-    
-    pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents, 
-                     real_model, marg_probs, Cov, delta, Pq);
-    if (print == 1) Rprintf("pigammanew %lf\n", pigammanew);
-    branch = tree;
-    newmodel= 0;
-    for (i = 0; i< n; i++) {
+    newmodel = 0;
+    for (i = 0; i < n; i++) {
       int bit =  model[vars[i].index];
       if (bit == 1) {
         if (branch->one != NULL) branch = branch->one;
@@ -501,11 +338,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       }
       pmodel  += bit;
     }
-    
-    MH = 1.0;   // if using IS set MH to 1 to alwas accept
+
     if (newmodel == 1) {
       logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
-      if (logprior_m == R_NegInf || !R_FINITE(pigammanew)) {
+      if (logprior_m == R_NegInf || (frozen && !R_FINITE(pigammanew))) {
         MH = 0.0;
       }
       else {
@@ -514,35 +350,32 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
         PROTECT(Rse_m = NEW_NUMERIC(pmodel));
         model_m = GetModel_m(Rmodel_m, model, p);
-        
+
         R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
                         &rank_m, pivot, tol);
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
-        
+
         postnew = logmarg_m + logprior_m;
-        if (!IS) MH = exp(postnew - postold + pigammaold - pigammanew);
+        /* importance sampling keeps every draw */
+        MH = frozen ? 1.0 : exp(postnew - postold - lqdiff);
       }}
     else {
       new_loc = branch->where;
-      postnew =  REAL(Rlogmarg)[new_loc] +
-        REAL(priorprobs)[new_loc];
-      if (!IS) MH =  exp(postnew - postold + pigammaold - pigammanew);
+      postnew =  REAL(Rlogmarg)[new_loc] + REAL(priorprobs)[new_loc];
+      MH = frozen ? 1.0 : exp(postnew - postold - lqdiff);
     }
-    
-    if (print == 1) Rprintf("MH new %lf old %lf\n", postnew, postold);
+
+    bool counted = (m >= Bt) && (((m - Bt) % thin) == 0);
     if (unif_rand() < MH) {
       if (newmodel == 1) {
-        if ((m % thin) == 0 )  {
-          
+        if (m < Bt || counted) {
           new_loc = nUnique;
           insert_model_tree(tree, vars, n, model, nUnique);
           INTEGER(modeldim)[nUnique] = pmodel;
           INTEGER(rank)[nUnique] = rank_m;
           INTEGER(Rcounts)[nUnique] = 0;
-          
           SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
                       Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2,nUnique);
-          
           ++nUnique;
         }
         else {
@@ -552,19 +385,18 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
           new_loc = -1;
         }
       }
-      
       old_loc = new_loc;
       postold = postnew;
-      pigammaold = pigammanew;
+      if (frozen) pigammaold = pigammanew;
       pmodel_old = pmodel;
       memcpy(modelold, model, sizeof(int)*p);
-      
+      for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
     } else  {
-      if (newmodel == 1 && R_FINITE(logprior_m) && R_FINITE(pigammanew)) UNPROTECT(3);
+      if (newmodel == 1 && R_FINITE(logprior_m) && !(frozen && !R_FINITE(pigammanew)))
+        UNPROTECT(3);
     }
-    
-    if ( (m % thin) == 0) {
-      
+
+    if (counted) {
       if (old_loc < 0) {
         /* the chain is at a model accepted on an iteration that was thinned
            out: store it now, so that its count is not lost */
@@ -587,61 +419,77 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         ++nUnique;
       }
       INTEGER(Rcounts)[old_loc] += 1;
-      REAL(sampleprobs)[old_loc] = pigammaold;
-      for (i = 0; i < n; i++) {
-        real_model[i] = (double) modelold[vars[i].index];
-        REAL(MCMCprobs)[vars[i].index] += (double) modelold[vars[i].index];
+      /* log q of the model counted: the frozen proposal with importance
+         sampling (for the estimators that use q); the current proposal
+         otherwise */
+      if (frozen) {
+        REAL(sampleprobs)[old_loc] = pigammaold;
+      } else if (n > 0) {
+        amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
+        double lq = 0.0;
+        for (int k = 0; k < n; k++) lq += (xcur[ord[k]] == 1.0) ? log(acur[k]) : log1p(-acur[k]);
+        REAL(sampleprobs)[old_loc] = lq;
+      } else {
+        REAL(sampleprobs)[old_loc] = 0.0;
       }
+      for (i = 0; i < n; i++) REAL(MCMCprobs)[vars[i].index] += xcur[i];
       nsamples++;
     }
-    
-    if (nUnique >= nModels && m < (INTEGER(MCMC_Iterations)[0] + Bt + 1)){
+
+    /* adapt: the moments and the rank-1 update of the factor; at
+       t = 2^m >= 16 forget half the weight of the draws so far, reorder
+       (in the first part of the run) and refactor */
+    if (!frozen && n > 0) {
+      amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww);
+      int it = m + 1;
+      if (it >= 16 && (it & (it - 1)) == 0) {
+        if (forget) {
+          tmom /= 2.0;
+          for (i = 0; i < n * n; i++) SS[i] /= 2.0;
+        }
+        if ((double) it <= reorder_until) {
+          for (i = 0; i < n; i++) {
+            mu[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
+            mu[i] = fmin2(fmax2(mu[i], kappa), 1.0 - kappa);
+          }
+          amc_order(mu, ord, n, uw);
+        }
+        amc_refactor(Rf, SS, ord, n, kridge);
+      }
+    }
+
+    if (nUnique >= nModels && m < total + 1){
       // expand nModels and grow result vectors
-      nModels = grow_nModels(nModels, expand, nModelsMax, nUnique,
-                             INTEGER(MCMC_Iterations)[0] + Bt - m - 1);
-      
-      // Rprintf("Grow vectors:  Number of unique models %d; nModels is now %d\n", nUnique, nModels); // Need to use growable vector here
-      
+      nModels = grow_nModels(nModels, expand, nModelsMax, nUnique, total - m - 1);
+
       modelspace = resizeVector(modelspace, nModels);
       SET_VECTOR_ELT(ANS, 1, modelspace);
-      
       Rlogmarg = resizeVector(Rlogmarg, nModels);
       SET_VECTOR_ELT(ANS, 2, Rlogmarg);
-      
       modelprobs = resizeVector(modelprobs, nModels);
       SET_VECTOR_ELT(ANS, 3, modelprobs);
-      
       priorprobs = 	resizeVector(priorprobs, nModels);
       SET_VECTOR_ELT(ANS, 4, priorprobs);
-      
       sampleprobs = resizeVector(sampleprobs, nModels);
       SET_VECTOR_ELT(ANS, 5, sampleprobs);
-      
       mse = resizeVector(mse, nModels);
       SET_VECTOR_ELT(ANS, 6, mse);
-      
       beta = resizeVector(beta, nModels);
       SET_VECTOR_ELT(ANS, 7, beta);
-      
       se = resizeVector(se, nModels);
       SET_VECTOR_ELT(ANS, 8, se);
-      
       shrinkage = resizeVector(shrinkage, nModels);
       SET_VECTOR_ELT(ANS, 9, shrinkage);
-      
       modeldim = resizeVector(modeldim, nModels);
       SET_VECTOR_ELT(ANS, 10, modeldim);
-      
       R2 = resizeVector(R2, nModels);
       SET_VECTOR_ELT(ANS, 11, R2);
-      
       rank = resizeVector(rank, nModels);
       SET_VECTOR_ELT(ANS, 12, rank);
-      
       Rcounts = resizeVector(Rcounts, nModels);
       SET_VECTOR_ELT(ANS, 13, Rcounts);
     }
-    
+
     m++;
   }
 	// Now wrap up
@@ -701,7 +549,6 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	INTEGER(NumUnique)[0] = nUnique;
 	SET_VECTOR_ELT(ANS, 0, Rprobs);
 	
-//	Rprintf("Decreasing nModels %d to number of unique models accepted %d \n", nModels, nUnique);
 	if (nUnique < nModels) {
 	  SET_VECTOR_ELT(ANS, 1, resizeVector(modelspace, nUnique));
 	  SET_VECTOR_ELT(ANS, 2, resizeVector(Rlogmarg, nUnique));
@@ -721,7 +568,6 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
 	PutRNGstate();
     UNPROTECT(nProtected);
-    //	Rprintf("Return\n");
 	return(ANS);
 }
 
