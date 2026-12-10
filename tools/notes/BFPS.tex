@@ -530,12 +530,12 @@ AMCMC-IS: HT & 0.94 & 0.58 & 0.28 & 0.88 & 0.56 & 0.26 & 0.83 & 0.69 & 0.38 & 0.
 AMCMC-IS: HH & 0.99 & 0.67 & 0.43 & 0.94 & 0.67 & 0.39 & 0.93 & 0.86 & 0.64 & 0.91 & 1.00 & 1.20 \\
 AMCMC-IS: BFPS Basu, $q$ & 0.90 & 0.60 & 0.32 & 0.97 & 0.74 & 0.44 & 0.52 & 0.44 & 0.23 & 0.91 & 1.00 & 1.20 \\
 AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.94 & 0.65 & 0.46 & 0.92 & 0.67 & 0.45 & 0.49 & 0.43 & 0.23 & 0.91 & 1.00 & 1.20 \\
-MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.28 & 1.91 & 3.23 \\
-MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.72 & 2.37 & 3.86 \\
-MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.72 & 2.37 & 3.86 \\
-MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.35 & 2.01 & 3.45 \\
-MCMC+BAS dep: BFPS Basu, $q$ & 0.31 & 0.14 & 0.05 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 1.93 & 2.57 & 4.17 \\
-MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.29 & 0.14 & 0.05 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 1.93 & 2.57 & 4.17 \\
+MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.30 & 1.92 & 3.26 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.74 & 2.43 & 3.95 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.74 & 2.43 & 3.95 \\
+MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.38 & 2.07 & 3.61 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.31 & 0.14 & 0.05 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 1.98 & 2.68 & 4.37 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.29 & 0.14 & 0.05 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 1.98 & 2.68 & 4.37 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -665,15 +665,41 @@ MCMC+BAS dep: BFPS GS, $\tilde\pi$ & -0.018 & 0.018 & -0.001 & -0.579 & 0.017 & 
 \paragraph{Equal time.}  MCMC+BAS takes 2 to 4 times as long as MCMC with
 the same budget (Table~\ref{tab:ratio}: it fits $M$ models in the BAS stage
 after $M$ training iterations).  Against MC.freq of MCMC with four times
-the budget (the next level), which takes about as long (time ratio 0.87
-and 1.20), MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has 0.65
+the budget (the next level), which takes about as long (time ratio 0.89
+and 1.25), MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has 0.65
 and 0.30 of the PIP error (GS, $\tilde\pi$: 0.61 and 0.32), 0.79 and 0.41 of the error of the fitted values (GS, $\tilde\pi$:
 0.62 and 0.33), and 0.44 and 0.18 of the total variation (geometric means
 over the cases, levels 1 and 2 against 2 and 3).  Against AMCMC's MC.freq
-with four times the budget (time ratio 0.76 and 0.83) the PIP error ratios
+with four times the budget (time ratio 0.78 and 0.86) the PIP error ratios
 are 0.83 and 0.51; against ASI with four times the budget, which takes 7
 times as long, 1.11 and 0.39.  AMCMC-IS takes about the time of MCMC,
 so its comparison at equal time is the one at equal budget.
+
+\paragraph{The prior weight of AMCMC's covariance.}  AMCMC's prior for
+the covariance of the indicators is inverse Wishart with
+$\lambda = n_v + 2$ and scale $0.25(\lambda - n_v - 1)I$: worth one
+observation.  In an R prototype of an adaptive version that learns the
+covariance from its own draws (\code{tools/papers/amcmc}), that weight lets
+a dependence learned from the first few states reinforce itself, and a
+weight of $16p$ to $64p$ was much better.  In \code{bas.lm()}'s two-stage
+AMCMC, whose first stage is a random walk that does not use the learned
+proposal, the effect is small: with $\lambda = p + 1 + n_0$,
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+& \multicolumn{3}{c}{PIPs} & \multicolumn{3}{c}{fitted values}\\
+AMCMC, MC.freq, relative to ASI & 1 & 2 & 3 & 1 & 2 & 3\\\midrule
+$n_0 = 1$ (default) & 2.49 & 1.33 & 0.76 & 3.52 & 1.66 & 0.78\\
+$n_0 = p$ & 2.44 & 1.34 & 0.75 & 3.48 & 1.66 & 0.76\\
+$n_0 = 4p$ & 2.32 & 1.16 & 0.69 & 3.25 & 1.27 & 0.69\\
+$n_0 = 16p$ & 2.54 & 1.20 & 0.67 & 3.49 & 1.38 & 0.66\\\bottomrule
+\end{tabular}
+\end{center}
+(geometric means over the cases of the ratio to ASI's MC.freq, budget
+levels 1 to 3; the time is unchanged).  $n_0 = 4p$ is the best or close to
+it at every level, but AMCMC's losses at the small budgets, on the
+concentrated posteriors (\code{Boston}, \code{bodyfat}, \code{protein},
+\code{UScrime}, \code{diabetes}), come from its short training stage
+($M/4$ iterations), not from the prior.
 
 \paragraph{Findings.}
 \begin{enumerate}

@@ -1,0 +1,883 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{latexsym}
+%\usepackage{eucal}
+\usepackage{fullpage}
+%\usepackage{draftwatermark}
+\usepackage[backend= biber,
+    style=authoryear,
+    date=year,
+    natbib=true,
+    maxbibnames=99,
+    url=false, 
+    doi=true,
+    uniquename=false,
+    uniquelist=true,
+    eprint=false,
+    giveninits=true
+]{biblatex}
+\pagestyle{empty}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref,url}
+
+\DeclareNameAlias{sortname}{family-given}
+\DeclareMathAlphabet\mathbfcal{OMS}{cmsy}{b}{n}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+
+\input{macros-25}
+
+\addbibresource{description-25.bib}
+%  References
+%<<biber, eval= TRUE, include= FALSE, cache= FALSE, echo= FALSE>>=
+%system (paste ("biber --nodieonerror", sub ("\\.Rnw$", "", current_input())))
+%@    
+
+%  References
+<<biber, eval= TRUE, include= FALSE, cache= FALSE, echo= FALSE>>=
+system (paste ("biber --nodieonerror", sub ("\\.Rnw$", "", current_input())))
+@  
+
+\begin{document}
+
+  
+
+% TODO   can have parameter that penalizes when p != r
+
+%  two variable  hypergoemetric and integral representations
+%  http://www.iosrjournals.org/iosr-jm/papers/Vol8-issue5/I0856773.pdf?id=7984
+% 
+% http://dlmf.nist.gov/16.5    integrals of pFq
+% Fuquene Perez Pericchi (2012) connections to robust in slides
+% scaled beta2 is equivalent to the hyper-g/n  and another example of
+% the robust prior.
+% http://bayesian.org/sites/default/files/Perez-discussion.pdf
+
+
+
+% Rockova spike and slab -
+% http://stat.wharton.upenn.edu/~vrockova/rockova2015.pdf   (uses beta-prime)
+% Castillo and van der Vaert
+% https://projecteuclid.org/euclid.aos/1351602537
+% https://projecteuclid.org/euclid.aos/1438606851
+
+% hahn:carv:2015 decision theory (model selection & shrinkage) π(φ) =
+% 0 for ||φ||0 > M for a given constant M, model selection priors
+% offer a tremendous practical benefit: one never has to invert a
+% matrix larger than M × M , rather than the p × p dimen- sional
+% inversions required of a shrinkage prior approach. Simi- larly, only
+% vectors up to size M need to be saved in memory and operated
+% upon. In extremely large problems, with thousands of variables,
+% setting M = O(√p) or M = O(log p) saves considerable computational
+% effort (Hans, Dobra, and West 2007). According to personal
+% communications with researchers at Google, this approach is
+% routinely applied to large-scale Internet data. Should M be chosen
+% too small, little can be said; if M truly represents one’s
+% computational budget, the best model of size M will have to do. Dropping constant terms, one arrives at the “decoupled shrinkage and selection” (DSS) loss function:
+% L(γ ) = λ||γ ||0 + n−1||Xβ ̄ − Xγ ||2.
+% Muller CLyde Parmi  sampling based on posterior utility:   SAMSI
+% optimization program  (synergy with students and postdocs)
+
+
+% ma:2015 We propose a sequential Monte Carlo method for achieving
+% effective unbiased Bayesian model averaging in high-dimensional
+% problems, using proposal distributions constructed using local
+% information propagation. The method—called LIPS for local
+% information propagation based sampling  BAS/LIPS hybrid
+
+% Wu:2015 design (Box) hierarchy and variable selection and optimal design
+% of next observations  (prediction and extimation)
+
+% berger variance components  (random effects gams and testing
+% sequential) normal and glm's 
+
+\noindent
+{\Large \bf PROJECT DESCRIPTION}
+
+\section*{Overview}
+
+
+Model selection permeates scientific inquiry, whether it is used to
+ test a theory represented by one of a set of carefully studied
+ models, or to reduce attention from many speculative models to
+ a single useful model. It is now routine to entertain an increasingly large
+collection of models, denoted by $\bfM = \{\M_1,\ldots,\M_K\}$, where each model
+$\Mk$ indexes a family of distributions $\{p(\Y \mid \tk, \Mk)\}$ for
+the data $\Y = (y_1, \ldots, y_n)^\prime$ with model specific
+parameter vectors $\tk \in \bfT_k$. 
+Faced with model uncertainty, the ideal Bayesian
+solution is to assign a prior probability distribution 
+to the parameters of each model $p(\tk \mid\Mk)$, and a prior probability $p(\Mk)$ to
+each model, which embeds the separate models within one large
+hierarchical mixture model \citep{drap:1995}\footnote{For this proposal, we assume that this 
+class of models is large enough that 
+it includes the true generating model so that probabilities of models are well defined 
+under the $\M$-closed perspective rather than generalization to the $\M$-closed and $\M$-open perspectives 
+\citep[Chapter 6,][]{bern:smit:1994} and \citep{clar:2003, clyd:iver:2013}.}.
+Bayes theorem and
+marginalization over $\tk$ leads to a posterior distribution over
+models
+\begin{align}
+ \label{eq:post1}
+ p(\Mk \mid\Y) & = \frac {p(\Y \mid\Mk)p(\Mk)} {\sum_k p(\Y \mid
+   \Mk)p(\Mk)} \\
+\text{  where  } \quad
+ p(\Y \mid \Mk) & = \int p(\Y \mid\tk , \Mk)p(\tk  \mid\Mk) d\tk 
+\label{eq:mlik1}
+ \end{align}
+ is proportional to the marginal likelihood of $\Mk$ and is the normalizing constant for $p(\tk \mid \Mk, \Y)$. 
+
+ The Bayesian approach provides a formalism
+ through its decision-theoretic framework for selecting the ``best''
+ model or constructing optimal decisions for the decision problem(s). 
+ Posterior probabilities of  hypotheses or models in (\ref{eq:post1}) often provide better calibration of
+ the evidence for a hypothesis than p-values, and are more informative for 
+ decision making \citep{benj:etal:2018}, 
+ particularly given the issues of reproducibility highlighted by \citet{ioan:2005}. 
+ In problems where the data do not
+ unequivocally support a single model or there is not a clear rationale for selection, 
+ it may be preferable to report
+ the full posterior distribution over models given by (\ref{eq:post1})
+ or a set of high posterior probability or ``utility'' of models along with
+ their probabilities to convey model uncertainty.  Bayesian model
+ averaging (BMA), as an alternative to Bayesian model selection (BMS) is 
+ a model ensemble method that
+ incorporates rather than ignores model uncertainty, leading to
+ improved predictive performance in a wide variety of
+ contexts/applications \citep{hoet:madi:raft:voli:1999,clyd:geor:2004}.
+ Under BMA, the distribution 
+ of some quantity of interest $\D$,
+\begin{equation}
+  \label{eq:delta-BMA}
+  p(\D \mid \Y) = \sum_{\g \in \G} p(\D \mid \Y, \Mg) p(\Mg \mid \Y)
+\end{equation}
+ is obtained by ``averaging'' the posterior distribution of $\D$ under each model $\Mg$ over the posterior distribution of models, with expectations 
+ \begin{equation}
+  \label{eq:Edelta-BMA}
+  \E[\D \mid \Y] = \sum_{\g \in \G} \E[\D \mid \Y, \Mg] p(\Mg \mid \Y)
+\end{equation}
+obtained as weighted averages with weights given by the posterior model probabilities.  
+
+ A complication is that the normalizing constant of the
+ posterior distribution in (\ref{eq:post1}) is unavailable for model spaces that prohibit enumeration or  
+ for sampling models/prior distributions that preclude
+ analytic evaluation or accurate approximation of (\ref{eq:mlik1}).  
+ With the advent of Markov Chain
+ Monte Carlo (MCMC) and related methods since the late 80's, there has been a revolution in Bayesian computation and Bayesian model selection
+ permitting Bayesian methods for BMS/BMA to scale to thousands (and more) variables  
+ \citep[see][for historical overviews, examples and
+ references]{hoet:madi:raft:voli:1999,clyd:geor:2004}.
+MCMC and related methods to sample from the posterior distribution in (\ref{eq:post1}) may be roughly broken down into two groups:1) methods that sample from the finite dimensional space on $\bfM$ in problems where $p(\tk  \mid \Mk, \Y)$
+ and $p(\Y \mid \Mk)$ or accurate approximations are available, for example linear models and 
+ generalized linear models under certain classes of prior distributions that facilitate analytic or accurate approximations to the marginal likelihoods in (\ref{eq:mlik1}) \citep{lian:etal:2008,bove:held:2011,baya:etal:2012,
+ li:clyd:2018}
+ and 2)   trans-dimensional samplers such as reversible jump MCMC 
+\citep{gree:1995, gods:2001,broo:etal:2003,gagn:2021} and methods that sample from the joint posterior on $\tk$ 
+and $\bfM$ in problems where the dimension of $\tk$ varies across models and $p(\tk \mid \Mk, \Y)$ is unavailable.
+The finite dimensional problem of sampling from $\G$ may be viewed as a special cased of the trans-dimensional problem \citep{clyd:1999,gods:2001,clyd:geor:2004}, however, in both cases, the posterior probabilities of models is approximated by relative frequencies of models in the MCMC output.
+
+ 
+ 
+
+Monte Carlo (MC) methods were criticized by \citet{ohag:1987} as being fundamentally un-Bayesian and unsound,
+as they rely on the relative frequencies of models in the sample and ancillary information; 
+a similar criticism has been raised for ergodic averages from MCMC
+and related methods that also use MC frequencies to estimate posterior model probabilities. 
+% BETTER segue to finite population sampling needed
+With MC/MCMC sampling from $\bfM$, the marginal likelihoods in (\ref{eq:mlik1}) are typically ignored in estimating posterior probabilities and other quantities.  If one views sampling from the model space from the perspective of sampling from a
+finite (although large) population, alternative estimators for population quantities that do not depend on relative frequencies are possible.  Indeed importance sampling, often used in Bayesian analysis, and Probability Proportional to Size Sampling with Replacement (PPS-SWR) from the Finite Population Sampling (FPS) perspective are equivalent. 
+Estimators such as the Horvitz-Thompson \citep{horv:thom:1952} from the FPS literature are admissible  \citep{goda:josh:1965} dominating estimators based on relative frequencies, such as the
+Hansen-Hurwitz estimator \citep{hans:hurw:1943} (which is equivalent to the standard importance sampling estimator). 
+Despite the similarities to FPS, developing admissible FPS estimators for BMS/BMA faces several challenges.  Constructing an efficient importance sampling
+distribution for proposing models in high dimensions is difficulty, with results often sensitive to the choice of
+distribution  \citep{hest:1995} leading to unstable estimates. \citet{basu:1971}, in his famous circus example for
+measuring the total weight of the owner's elephants, had a similar objection regarding frequentist methods in finite
+population sampling related to sensitivity to the choice of sampling probabilities of 
+units.  Ideally in both importance sampling and FPS, the proposal distribution should be close to the posterior distribution in (\ref{eq:post1}) to obtain efficient estimators.
+
+MCMC methods may be viewed as generating a dependent PPS-SWR sample from the posterior distribution, using rejection of proposed models so that the sampled models are representative of the posterior distribution.
+However, since the
+probability that the model is included in the sample is unknown, FPS estimators based on sufficient statistics are not
+amenable. Recent developments in Adaptive MCMC methods \citep{andr:thom:2008,robe:rose:2004} for binary variables   utilize a sequence of adaptive distributions represented as a product independent Bernoulli distributions, are scalable to high dimensional problems and show significant improvements compared to local MCMC proposals \citep{grif:wan:2021,grif:latu:stee:2021,stae:etal:2024}. In principle, this adaptive proposal distribution could be used in importance sampling or PPS sampling with replacement, however, products of independent Bernoulli distributions  do not capture the dependence structure, except in special cases, resulting in estimators with large variances.    
+
+
+
+To address these issues, we propose to
+\begin{enumerate}
+ 
+ \item  Develop novel Adaptive Monte Carlo proposals for sampling from dependent binary model spaces. Such proposals should capture the dependence structure in the model space and ideally converge to the target posterior distribution improving their suitability  for both MCMC or PPS sampling with or without replacement.
+ \item  Develop  adaptive Bayesian Finite Population Sampling methods for PPS sampling with or without replacement for binary model spaces  leading to more efficient and admissible estimators for BMA to account for model uncertainty.
+\item  Establish theoretical properties of the proposed methods, including convergence and optimality properties.
+\end{enumerate}
+ 
+While both adaptive Monte Carlo algorithms and Bayesian Finite Population sampling have rich but separate histories, the novelty in the proposed research is to bring these threads of research together to improve estimation in BMA/BMS.
+We will focus on methods for linear and generalized linear models, and extend the methods to more complex  mixed effects models and other problems where RJ-MCMC is employed.  In addition to supporting theory, the proposed research will be supported by a series of simulation studies and real-world examples to demonstrate the utility of the methods. Supporting software will be made available on CRAN and GitHub and integrated into courses in Statistical Science at the undergraduate and graduate level.
+
+
+\section*{Background}
+
+Variable selection is one of the most fundamental and pervasive model selection problems
+ in statistics, where each
+model corresponds to a subset of explanatory variables or predictors $\X_1, \ldots \X_p$   with applications in almost all fields of scientific inquiry \citep{geor:2000,mill:2001}.  Many of the fundamental
+ developments in variable selection, both Bayesian and non-Bayesian,
+ have occurred in the context of the normal linear model, in large
+ part because its analytic tractability greatly facilitates insight
+ and computational reduction, and because it provides a first order
+ approximation to more complex relationships.
+ The canonical setup for Bayesian variable selection (BVS) and Bayesian Model Averaging (BMA)
+ in the normal linear
+ model may be expressed as
+   \begin{equation}
+     \label{eq:regression}
+   \Y = \one_n \beta_0 + \Xg \bg + \eps     \quad \quad \eps
+   \sim \N(\zero, \sigma^2 \I_n)
+   \end{equation}
+   where $\beta_0$ is the intercept, $\g$ is a $p$-dimensional vector
+   of indicators variables with $\gamma_j = 1$ meaning that $\X_j$ is
+   included in the design matrix $\Xg$ under model $\Mg$ and with
+   $\gamma_j = 0$ indicating that $\X_j$ is excluded, and $\bg$ is the
+   $\pg \equiv \sum_{j=1}^p \gamma_j$ dimensional vector of regression
+   coefficients.  The linear model provides the foundation for many
+   semi-parametric regression methods, such as smoothing splines,
+   wavelets, kernel regression, generalized additive models and mixed effects models.  
+   For the large $p$ setting, the choice of prior distributions becomes
+   all the more important in terms of ``regularization'' of the
+   likelihood.  While approaches such as the LASSO \citep{tibs:1996, tibs:2011} or other penalized
+   likelihood methods \citep{fan:li:2001} may permit selection of variables or features in
+   a model, the Bayesian paradigm provides a natural probabilistic
+   framework that simultaneously addresses both model and parameter
+   uncertainty, often with excellent frequentist properties
+   \citep{porw:raft:2022}.
+
+
+
+ An important generalization of the variable
+ selection problem is to the class of generalized linear models (GLMs),
+ see \citet{mccu:neld:1989}, which allow for any exponential family
+ distribution for $\Y$, such as the
+ Bernoulli/binomial, multinomial and Poisson families, which are more
+ appropriate when $\Y$ is discrete.  When there is  uncertainty about
+ which predictors to include, each GLM model  relates
+ the conditional mean of $\E(\Y \mid \X, \g)$  via a link
+ function $g$, 
+ \begin{equation}
+   \label{eq:linear-pred}
+ g(\E(\Y \mid\X, \g )) = \eg = \one \beta_0 + \Xg \bg  
+ \end{equation}
+ to the linear predictor $\eg$ 
+\citep{geor:mccu:tsay:1995,
+ raft:1996,
+ clyd:1999, 
+ ibra:chen:mace:1999,
+ chen:ibra:yian:1999,
+ ibra:chen:ryan:2000,
+ chen:ibra:shao:weis:2003,dell:fors:1999,ntzo:fors:dell:2000,wake:benn:1996}.
+
+
+
+  Despite the simplicity of the Bayesian framework described above,
+  implementation of the Bayesian approach to model uncertainty entails
+  two major challenges:  prior specification and posterior calculation.
+  Although specifying prior distributions
+  in a subjective fashion is an attractive ideal, elicitation is often
+  difficult even in small dimensional problems and generally
+  unfeasible for applications involving high dimensional model spaces.
+  Prior choice for $\bg$ is of critical importance; prior
+  hyperparameters may have a tremendous impact on marginal likelihoods
+  and hence posterior inference \citep{berg:peri:2001} with much of
+  recent research in BVS/BMA focused on objective priors \citep{clyd:geor:2004,berg:peri:2001,
+  lian:etal:2008,bove:held:2011,baya:etal:2012,rock:geor:2018,fous:etal:2018,li:clyd:2018,porw:rodr:2024}  
+  with increasing emphasis on problems with many more predictors than
+  the number of observations \citep{cast:vaar:2012,cast:etal:2015,yang:wain:jord:2016}.
+
+
+  
+  In linear models, \citet{zell:1986}'s $g$-prior is one of the most popular 
+  conventional prior for normal regression
+  models \citep{smit:kohn:1996, fern:ley:stee:2001}, with the most common
+   given by
+\begin{equation} \label{g-prior}
+\b_{\g} \mid \sigma^2, g  \sim  \N(0, g(\Xg^T \Xg)^{-1} \sigma^2), \quad
+p(\beta_0, \sigma^2)  \propto 1/\sigma^2
+\end{equation}
+where $\Xg$ is assumed to be orthogonal to $\one_n$.
+One of the key attractions of $g$-priors is that the marginal
+density $p(\Y \mid \M_{\g}, g)$ has a closed form given in the full
+rank case by
+\[ p(\Y \mid \M_{\g}) = C (1+g)^{(n-1-\pg)/2} \big [ 1 + g(1 -
+R^2_{\g} \big]^{-(n-1)/2}, \] where $C$ is a constant common to all
+models not depending on either $\Mg$ or $g$, $\pg = |\g|$ denotes the
+number of predictors in the model $\M_{\g}$ and $R^2_{\g}$ denotes the ordinary
+coefficient of variation for model $\Mg$.  As this depends only on $\Y$ and $\Xg$ through $R^2_{\g}$, the marginal likelihood is invariant to linear transformations within a model and is 
+computationally attractive as it does not involve the determinant of the posterior precision. 
+Mixtures of $g$-prior resolve some of the
+undesirable properties with a fixed $g$ such as the well-known Jeffreys–Lindley paradox \citep{jeff:1935,lind:1957,bart:1957} where seemingly non-informative prior choices can lead to paradoxical informative posterior probabilities on hypotheses, and the
+``information paradox'' \citep[see][for
+discussion]{lian:etal:2008,berg:peri:2001,baya:etal:2012}. These mixtures of $g$ priors allow $g$ to adapt to the data and include the hyper-$g$ and hyper-$g/n$ priors introduced by \citet{lian:etal:2008} and related priors of \citet{stra:1971,stra:1973} and \citet{cui:geor:2008},  The Cauchy
+prior on $\bg$ of \citet{zell:siow:1980} and Robust prior of \citet{baya:etal:2012}.
+\citet{baya:etal:2012} provide a list of
+desiderata that BVS priors should have, with heavy tailed distributions such as the hyper-$g/n$, Zellner-Siow
+and Robust  priors satisfying these desiderata. 
+
+
+There have been several
+variations on how to develop $g$-priors in generalized linear models
+\citep{copa:1983,copa:1997,chen:ibra:shao:2000,hans:yu:2003,chen:ibra:shao:weis:2003,chen_ibrahim_2003,wang:geor:2007,bove:held:2011,hans:etal:2014}
+and \citet{fous:etal:2018} that lead to tractable marginal likelihood approximations to avoid RJ-MCMC and sample directly from the finite model space.  The key idea is to use an inner product based on the observed Fisher information to define $g$-priors that respect the local geometry of the model.
+In the linear model the covariance of $\bg$ is proportional to the
+inverse of the Fisher information matrix.  However in GLMs the
+observed Fisher information depends on the data and 
+the unknown parameters.  Using an inner-product based on the observed
+Fisher information $\J(\eghat)$, \citet{li:clyd:2018} define  $g$ priors for the
+parameters $\beta_0$ and $\bg$ as
+\begin{align}
+  \label{eq:mixture-glm}
+\bg \mid g, \g & \sim \N\left(0, g (\Xg^T(\I - \P_1)^T\J(\hat{\eg}) (I
+                 - \P_1)\Xg)^{-1}\right) \\
+p(\beta_0 \mid \g, \bg) & \propto 1
+\end{align}
+where $\I - \P_1$ is an orthogonal projection defined on the inner
+product space of $\bbR^n$  with
+inner product $\langle \x, \y \rangle_{\J} = \x^T \J(\eghat) \y$ for $\x$,
+$\y \in \bbR^n$ where $\J$ is the observed Fisher information
+\citep{kass:1989}. This respects the local
+geometry of the model and permits derivation of closed-form
+approximate marginal likelihoods that facilitate theoretical
+evaluation.  Using a Laplace approximation with a  second
+order Taylor's series
+expansion of the log-likelihood and integrating  $\beta_0$  and $\bg$
+with the priors in
+(\ref{eq:mixture-glm}), we obtain  an
+$O(n^{-1})$ approximation to the  marginal likelihood \citep{tier:etal:1989}
+ \begin{equation}
+  \label{eq:marg-lik-glm} C \,
+  \Lik(\hat{\beta}_0, \bghat)
+%  (2\pi)^{\frac{1}{2}}
+ \left[ \J_{\beta_0}(\hat{\beta}_0) \right]^{-\frac{1}{2}}
+  (1+g)^{-\frac{\pg}{2}} e^{ -\frac{W_{\g}}{2(1+g)} }
+\end{equation}
+where the first term is the maximized likelihood under model $\g$,
+$W_{\g}$ is the Wald statistic
+$W = \bg^T\Xg^T(\I - \P_1)^T(\J(\eghat)) (\I - \P_1) \Xg \bg)$,
+$\J_{\beta_0}(\hat{\beta}_0) = \one_n^T \J(\eg) \one_n$ is the Fisher
+information for $\beta_0$ evaluated at the MLE, and C is a constant
+common to all models.  Reparameterizing in terms of
+$\kappa = 1/(1+g)$, the approximate marginal likelihood includes the
+kernel $\kappa^{\pg/2}\exp(-\kappa W_{\g} /2)$, motivating
+  \citet{li:clyd:2018} to use a generalization of the Compound Confluent
+Hypergeometric (CCH) distribution of \citet{gordy:1998a} as a prior distribution on $1/(1 + g)$.
+Integrating the terms from the Laplace approximation with the CCH
+priors on $\kappa$, the resulting nested integrated Laplace
+approximation \citep{rue:mart:chop:2009} may be expressed in terms of
+the $\Phi_1$ function or other special functions for special cases of 
+the hyperparameters.  Likewise posterior moments of $\kappa$ are
+readily available allowing computational tractability for BVS or BMA.
+
+\citet{li:clyd:2018} show that the Compound Confluent Hypergeometric
+distribution  provides a unifying prior distribution for priors
+on $1/(1 + g)$ in mixtures of $g$-priors in GLMs and includes the hyper-$g$
+and hyper-$g/n$ \citet{lian:etal:2008}, Robust prior
+\citep{baya:etal:2012}, the intrinsic prior \citep{woma:etal:2014,case:more:2006},  
+Beta-Prime \citep{maru:geor:2011}, and
+truncated Gamma \citep{wang:geor:2007, cui:geor:2008, bove:held:2011}
+as special cases.   \citet{li:clyd:2018} provide
+recommendations on the hyper-parameters in order to obtain posterior
+consistency for the fixed $p < n$ case and satisfy other properties.  
+
+
+ 
+
+
+% end glm
+The last decade has seen a rapid rise in theoretical results
+showing the optimality of Bayesian Model Selection for the $p > n$
+case.  \citet{cast:vaar:2012,cast:etal:2015} show that independent
+spike (a point mass at zero) and slab priors (Double Exponential) or
+continuous versions such as the ``Spike \& Slab LASSO or SS-LASSO
+\citep{rock:2018, rock:geor:2018} have optimal rates for posterior
+contraction for the $p > n$ case in contrast to the LASSO
+under less restrictive conditions on the design
+matrix.  To broaden the applicability of Bayesian variable selection
+for high-dimensional linear regression contexts,
+\citet{rock:geor:2014} develop EMVS, a deterministic alternative to
+stochastic search based on an EM algorithm using continuous spike and
+slab priors to identify the posterior mode, and develop a continuous
+SS-LASSO \citep{rock:geor:2018} which also has rate-optimal
+contraction properties \citep{rock:2018}.  \citet{yang:wain:jord:2016}
+show that Zellner's $g$ prior also has excellent computational and
+theoretical properties in the large $p$ setting  where the
+Bayesian approach succeeds in identifying the correct model with high
+probability, while the LASSO fails to perform correct variable
+selection.  Prior distributions on models, however, play a critical
+role in controlling false discoveries
+\citep{wils:iver:clyd:schm:schi:2010,scot:berg:2010, ley:stee:2012}
+and posterior consistency, particularly for the situation where
+$p > n$ \citep{cast:etal:2015, yang:wain:jord:2016}. 
+Prior distributions on models  also have a tremendous impact on the efficiency of algorithms
+that are used for BVS or BMA in high-dimensional settings;
+\citet{yang:wain:jord:2016,hahn:carv:2015} show that BVS with
+sparsity-inducing priors on models can be highly efficient in high dimensions as
+exploring lower rank models does not require inversion of large
+$p \times p$ matrices. 
+
+Despite these theoretical findings, many researchers believe that BMA is not competitive with penalized likelihood methods for high-dimensional problems in terms of computational ease and speed. 
+Recently, \citet{porw:raft:2022} conducted a large scale simulation study
+comparing 21 of the most popular variable selection methods, including LASSO \citep{tibs:1996,tibs:2011},
+Elastic Net \citep{zou:hast:2005}, Smoothly Clipped Absolute Deviation (SCAD) \citep{fan:li:2001}, Horseshoe \citep{carv:pols:scot:2010}, EMVS \citep{rock:geor:2014}, the spike and slab LASSO \citep{rock:geor:2018}, and BMA using  non-local priors (NLP) \citep{john:ross:2012, ross:tele:2017}, g-priors and mixtures of g-priors on a range of real-world data sets with  $p$ ranging from $14$ to over $3,000$, and $n$ ranging from $40$ to over $31,000$ with both $p<n$ and $p \ge n$ present. They found that three of the adaptive Bayesian Model Averaging methods using $g = \sqrt{n}$, the model specific Empirical Bayes estimate of $g$ (EB-local) 
+\citep{hans:yu:2001,hans:yu:2003, lian:etal:2008} and hyper-g \citep{lian:etal:2008} priors performed the best across all of the statistical tasks using the implementations in {\tt BAS v1.5.5} \citep{bas:2024}; of note the implementations of BMA under the g-prior with $g=\sqrt{n}$ and EB-local were among the top three of the 21 methods in terms of computational cost, performing on par with the LASSO.   
+While the results of \citet{porw:raft:2022} provide evidence that BMA can be competitive with penalized likelihood methods in a number of real world examples with arbitrary design matrices, a potential limitation for generalizing these results is that data generating mechanism used in the simulation studies appears to involve a
+pre-processing step to reduce the number of predictor variables  to $30$ for the examples where $p > 30$. While this greatly reduces the model space, a concern is that this pre-processing step may have reduced the complexity of the model space and made the problem more amenable to BMA. 
+
+
+
+
+
+
+
+
+\section*{Research Plan}
+
+The remarkable results of \citet{cast:etal:2015} showing optimal
+contraction of posterior distributions under mixtures of point-mass and continuous prior distributions for coefficients, highlights the need to develop efficient computational algorithms and methodology for Bayesian Model Averaging and Bayesian Variable Selection in both finite and trans-dimensional settings. We describe the proposed research plan for the objectives outlined earlier.
+
+
+
+\subsection*{Adaptive Independent Metropolis-Hasting Algorithms for BMA/BVS}
+  One of the most common proposal distributions for MCMC for sampling from $\G$  in BMA/BVS is that a new model is proposed by a``local'' add-delete-swap proposal for $\gamma_j$ \citep{brow:etal:1998, chip:geor:mccu:2001,clyd:ghos:litt:2011} which changes at most two variables in $\g$ at each step. 
+A key feature of many of the latest generation of Monte Carlo
+algorithms is the ability to adapt proposal distributions based on
+past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}. \citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
+rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency.  
+
+
+\citet{grif:latu:stee:2021} consider posteriors $p(\g \mid \Y) \equiv \pi(\g)$ of the form
+\begin{equation}
+  \label{eq:target}
+  \pi(\g) \prod_{j=1}^p \pi_j^{\gamma_j} (1 - \pi_j)^{1 - \gamma_j}
+\end{equation}
+with proposal distributions to propose a move from model $\g$ to model $\gamma^{\prime}$ of a similar product form
+\begin{equation}
+  \label{eq:prop}
+  q_{\mathbf{A}, \mathbf{D}}(\g, \g^{\prime}) = \prod_{j=1}^p q_{A_j, D_j}(\gamma_j, \gamma_j^{\prime})
+\end{equation}
+where $q_{A_j, D_j}(\gamma_j = 0, \gamma_j^\prime = 1) = A_j$ (add) and $q_{A_j, D_j}(\gamma_j = 1, \gamma_j^\prime = 0) = D_j$ (delete) are potential tuning parameters. 
+For any proposal that satisfies 
+\begin{equation}
+\label{eq:AD}
+\frac{A_j}{D_j} = \frac{\pi_j}{1 - \pi_j}
+\end{equation}
+the acceptance ratio for the Metropolis-Hastings algorithm 
+$$\alpha(\g, \g^{\prime})  = \min 
+                      \left\{1, \frac{\pi(\g)^{\prime}) q_{\mathbf{A},\mathbf{D}}(\g ,\g^{\prime})}
+                                    {\pi(\g) q_{\mathbf{A},\mathbf{D}}(\g^{\prime}, \g)} \right\}$$
+is always one.  They consider two proposals that satisfy (\ref{eq:AD}): an independent Bernoulli proposal with $A_j = (1 - D_j) = \pi_j$  and an informed proposal with $A_j = \min(1, \frac{\pi_j}{1 - \pi_j})$ and $D_j = \min(1, \frac{1 - \pi_j}{\pi_j})$.   Of the two, they show that the informed proposal has maximal expected squared jumping distance  and is optimal in terms of Peskun ordering \citep{pesk:1973} for the class of linear functionals of $\g$ having smaller asymptotic variance for the functional.    As the $\pi_j$ are unknown, they propose an adaptive algorithm to estimate the $\pi_j$ in $A_j$ and $D_j$ using current  estimates of the posterior inclusion probabilities $\hat{\pi}_j = \frac{1}{T}\sum_{t = 1}^T \gamma_j$ over the samples up to iteration $T$. Further calibration is needed as the target posterior in practice does not have a product form, but the examples illustrate that algorithm is efficient in the presence of multicollinearity and high-dimensional model spaces, with speed-ups of 4 times over standard MCMC algorithms.
+While optimal for posterior distributions of the form (\ref{eq:target}), the independent Bernoulli proposal does not capture dependence in the posterior distribution for general posteriors, suggesting instability for its use with FPS estimators under PPS-SWR. 
+
+
+
+
+
+
+
+\subsection*{Proposed Research}
+
+
+We propose to construct a sequence of dependent Bernoulli distributions that are adaptively learned in an Independent Metropolis-Hastings algorithm as a global proposal. 
+Any probability mass function for $\g$ may be decomposed as a sequence of conditional
+and marginal distributions of the form $\pi(\g) = \prod_{j = 1}^p
+\pi(\gamma_j \mid \g_{<j}) $ where the notation $\g_{< j}$ indicates the
+subset of inclusion indicators $\{\gamma_k\}$ for $k < j$; for $j =
+1$, $\pi(\gamma_1 \mid \g_{<1})$ is the marginal distribution of
+$\gamma_1$. Because the $\gamma_j$ are binary, we may re-express this
+as 
+ \begin{equation}
+   \label{eq:prop-bin}
+ \pi(\g \mid \bfrho) = \prod_{j=1}^p(\rho_{j \mid <j})^{\gamma_j}{(1-\rho_{j
+     \mid <j})}^{1-\gamma_j}.
+ \end{equation}
+ This defines a binary tree, where $\gamma_1$ defines the head node,
+ and each $\gamma_j = 0$ and $\gamma_j = 1$ define left and right
+ branches with branch probabilities $\rho_{j \mid <j} \equiv
+ \Pr(\gamma_j = 1 \mid \g_{<j})$ with $\rho_{1 \mid < 1} \equiv \rho_1$,
+ the marginal probability.  If the $\gamma_j$ are all independent {\it a posteriori}, this is equivalent to the target posterior distribution in \citet{grif:latu:stee:2021}.
+ While sampling from the
+ product of conditional Bernoulli distributions is trivial and the same order as in \citet{grif:latu:stee:2021}, determining all conditional probabilities in the tree requires $p(p+1)/2$ parameters.  \citet{scha:chop:2013} consider a Sequential Monte Carlo (SMC) algorithm to learn the $\rho_{j \mid <j}$ adaptively using a sequence of logistic regressions. This has the ideal dependence structure for PPS sampling, however, the logistic regressions at the lower nodes may be unstable due to separation or quasi-separation, particularly in high-dimensional problems.
+ 
+ We propose two alternative adaptive algorithms to learn/approximate the posterior
+ probabilities $\{\rho_{j \mid <j}\}$ as a global independent proposal to sample from
+ (\ref{eq:prop-bin}) that should be more stable and computationally efficient than the SMC approach of \citet{scha:chop:2013}, while capturing the dependence structure in the posterior distribution.
+ 
+\subsection*{Recursive Regressions via Cholesky Decompositions}
+ 
+As $\Pr(\gamma_j = 1 \mid \g_{<j}) = \E[\gamma_j = 1 \mid \g_{<j}]$, we consider an approximate model to estimate $\E[\gamma_j = 1 \mid \g_{<j}]$ by $\g \sim \N(\bfpi, \bfSigma_{\g})$ where $\bfpi = \E[\g]$, $\bfSigma_{\g} = \Cov[\g]$ to estimate the joint proposal in (\ref{eq:prop-bin}) thru a sequence of recursive regression models.  
+Using a modified Cholesky decomposition, the covariance may be expressed as $\bfSigma_{\g} = \bfL \bfD \bfL^T$ where $\bfL$ is a lower triangular matrix with ones on the diagonal and zeroes above the diaganol and $\bfD$ is a diagonal matrix.  Under the Gaussian model, we may express the distribution using a sequence of recursive regressions \citep{werm:1980} for $\gamma_j$ on $\gamma_{<j}$ 
+\begin{align*}
+ \gamma_1 & = \pi_1 + \epsilon_1 \\
+ \gamma_2  & = \pi_2 + \beta_{2 1} (\gamma_1 - \pi_1) + \epsilon_2 \\
+ \gamma_3 & = \pi_3 + \beta_{3 1} (\gamma_1 -
+    \pi_1) + \beta_{3 2} (\gamma_2 -
+    \pi_2) + \epsilon_3 \\
+& \vdots \\
+\gamma_p & = \pi_p + \beta_{p 1} (\gamma_1 -
+    \pi_1)  \ldots + \beta_{p-1 \,  p-1} (\gamma_{p-1} -
+    \pi_{p-1})+  \epsilon_p 
+\end{align*}
+or in vector notation
+\begin{equation}
+  \label{eq:recursive-regression}
+  \g = \bfpi + \bfB(\g - \bfpi) + \eps
+\end{equation}
+where $\bfB = (\I_p - \bfL^{-1})$ is a $p \times p$ lower triangular matrix with zeros on the diagonal and $\eps \sim \N(\zero_p, \bfD)$.
+Since $\bfL$ is lower triangular, we can use back-solving rather than the usual matrix inverse for efficiency \citep{quaq:2003}.  
+
+To estimate $\bfpi$ and $\bfB$ from initial MCMC samples  at iteration $t^*$ (from a standard add-delete-swap MCMC sampler), we replace  $\bfpi$ and $\bfSigma$ with
+their sample means $\hat{\bfpi}^{(t^*)}$ and MLE of the covariances $\bfS^{(t^*)}$ respectively, and use the decomposition of $\bfS^{(t^*)}$ to obtain $\hat{\bfB}^{(t^*)}$ and $\hat{\rho}_{j \mid <j}^{(t^*)}$ as the predicted value from  regression $j$.
+Using the conditional estimates in the Bernoulli proposals at time $t^*$,
+\begin{equation}
+\label{eq:AD-cond}
+\frac{A_j}{D_j} = \frac{\hat{\rho}_{j \mid <j}^{(t^*)}}{1 - \hat{\rho}_{j \mid <j}^{(t^*)}}
+\end{equation}
+with
+\begin{align}
+\label{eq:ind}
+\text{Independent MH: } & A_j  = \hat{\rho}_{j \mid <j}^{(t^*)} \quad D_j = 1 - \hat{\rho}_{j \mid <j}^{(t^*)} \\
+\label{eq:info}
+\text{Informed MH: } & A_j  = \min(1, \frac{\hat{\rho}_{j \mid <j}^{(t^*)}}
+                                            {1 - \hat{\rho}_{j \mid <j}^{(t*)}})   \quad
+                     D_j = \min(1, \frac{1 - \hat{\rho}_{j \mid <j}^{(t^*)}}
+                                         {\hat{\rho}_{j \mid <j}^{(t^*)}}) 
+\end{align}
+where under (\ref{eq:prop-bin}) the acceptance ratio  is always one.
+This may be seen as a global generalization of  \citet{nott:kohn:2005}, who used OLS estimates in a regression of $\gamma_j$ on $\gamma_{(-j)}$ in a local proposal as a faster approximation to sampling from full conditionals in variable selection.
+
+While the OLS estimates of the conditional means are unbiased, they are not constrained to be between zero and one, 
+so to avoid degeneracies, we constrain the estimates  $\delta < \hat{\rho}_{j \mid <j} < 1 -\delta$ for small $\delta$ to bound the probabilities away from zero and one as in \citet{nott:kohn:2005}.  
+\citet{quaq:2003} provide additional conditions on $\bfB$ to ensure that probabilities are in $(0,1)$.  These may suggest additional constraints to improve the approximation.
+Another  potential issue is that the sample covariance $\bfS^{(T)}$ may not be full rank at iteration $T$ or nearly singular. We will replace $\bfS^{(T)}$ with the posterior mean under a Wishart prior with degrees of freedom $d$ and prior scale matrix $k\I_p$, so that coefficients are unique.   For large $d$ (or $k$), this will shrink the coefficients $\bfB$ towards zero, so that the $\hat{\rho}_{j \mid <j} \to \hat{\pi_j}$ as $d \to \infty$, the independent proposal of \citet{grif:latu:stee:2021}. In large $p$ sparse settings, many of the $\gamma_j$ and $\gamma_k$ will be independent for the negligible variables \citep{yang:wain:jord:2016,grif:latu:stee:2021}.  Ordering variables so that less important variables are shrunk to the model of independence through
+other choices for the scale matrix to adjust shrinkage as a function of $j$ or other sparse representation of $\bfB$ will be used to reduce the number of parameters without adding to the computational complexity.
+The tree structures in the {\tt BAS} already consider ordering variables to reduce memory allocation. 
+For large $p$ settings, we may consider partitioning the variables into blocks and using a block covariance matrix $\g$.
+
+
+The initial Cholesky decomposition might appear costly, however, it is on the same order as computing the
+regression coefficients under the full model and in terms of running time, could be ignored in many cases for modest $p$.
+We will explore using rank 1 updates to the Cholesky as additional models are sampled to avoid recomputing 
+it fully.   With $p(p+1)/2$ parameters in $\bfB$,  updates are  more costly than the independent Bernoulli
+distributions, but may be beneficial when  independence is strongly violated. 
+To reduce computations, however, we may not want to update $\bfB$ at every step. 
+We will show that as $t^* \to \infty$, the $\hat{\rho}_{j \mid <j}^{t^*}$ converge 
+to the ${\rho}_{j \mid <j}$, recovering the joint posterior distribution and ``perfect'' 
+sampling under independent MH.  
+
+
+We will explore the independent MH proposal and informed MH proposal for the sequence of conditional Bernoulli proposals, and properties of the two proposals in terms of mixing time, expected squared jumping distance, Peskun ordering for linear functionals and mutation rate 
+% FIXME check if this is the right reference
+\citep{scha:chop:2013}.  
+The mutation rate may be the most informative  measure due to the additive nature of the other measures as the marginal probabilities are equivalent under the independent and dependent targets. Other measures from \cite{zane:2020} may be of use in this problem.
+
+\subsection*{Proposals based on Dirichlet Tree Distributions for Sequential Sampling} 
+
+ Using (\ref{eq:prop-bin}) as a factorization for a proposal distribution $q(\g \mid \bfrho)$, we can
+view the $\bfrho = \{\rho_{j \mid <j}\}$ as  an unknown parameter and place a ``pseudo-prior''
+  distribution on $\bfrho$. 
+  A natural choice that is amenable to sequential 
+  updating is the hyper-Dirichlet
+  \citep{denn:1991, denn:1996} or Dirichlet-Tree distribution
+  \citep{mink:2004}; a conjugate prior on trees, with independent Beta priors as a special case. 
+  The probability at each leaf node in the tree is a product of branch probabilities along the path from the root to that leaf as in (\ref{eq:prop-bin}).  
+For each internal node $v$, the branch probabilities for its children $\boldsymbol{\rho_v} \equiv \{\rho_{c \mid c <  v}, c >j\}$  are modeled by a local Dirichlet distribution, $\boldsymbol{\rho_v}\sim \text{Dir}(\alpha _{v})$, where $\alpha_v$ is a set of hyperparameters for each internal node that control the prior mean and variance of the branch probabilities.  The hyper-Dirichlet is a conjugate prior for the tree structure, so that if $n_v^{(t)}$ is the number of times node $v$ is visited in the sample at time $t$, then the posterior distribution of $\boldsymbol{\rho_v} \mid \S$ is $\text{Dir}(\alpha_v^{(t)} \equiv \alpha_v + n_v)$.
+ 
+  As models are sampled, the hyper-parameters at the sampled nodes in the tree are updated by $\g^{(t)}$ as above. 
+  This may be used sequentially to propose a new model at time $t+1$ by sampling from the predictive 
+  distribution of $\gamma_j$ given past samples $\S_{t}$ using the expected branch probability for child $c$ of node $v$
+  $\E[\rho_{j \mid <j} \mid \S_{t}] = \frac{\alpha_{j c}^{(t)}}{\sum_{c\prime} (\alpha_{j c^\prime}^{(t)}}$.   
+ This only requires updating the expected branch probabilities locally along the path.   
+  We will explore using $q_{DT}^{(t)}(\g)$ based on the sequential updates of the hyper-Dirichlet 
+  distribution as the proposal distribution in the Adaptive IMH algorithm and compare to the Cholesky updating scheme. 
+  The hyper-Dirichlet proposal should reduce computation time significantly compared to the proposal based on the Cholesky
+  decomposition or logistic regression proposal that require more memory and matrix calculations.
+  
+
+
+\subsection*{Design-Based Finite Population Sampling for BMA/BVS}
+
+Probabilities of models in BMA are generally estimated using Monte Carlo frequencies or ergodic averages  
+\begin{align*} 
+\widehat{p(\Mg \mid \Y)}  & = \frac{\sum_{t = 1}^T I(\M_t = \Mg)} {T}  = \frac{\sum_{\g \in \G} n_{\g} I(\Mg \in S)} {\sum_{\g \in \G} n_{\g}}
+\end{align*}
+where $T$ is the total number of MCMC samples, $\S$ is the collection of unique sampled models,
+$n_{\g}$ is the number times model $\Mg$ appeared in the sample, and $n = \sum_{\g \in S} n_{\g}$.  While asymptotically unbiased as $T \to \infty$, many of the models will have an estimated probability of zero in the sample, leading to large variances in the estimates for large $p$.
+
+In the limit, one may view the collection of models sampled using MCMC, $\S$, as a sample from the posterior distribution of models $\G$, where models are sampled with replacement proportional to their posterior probabilities, a form of Probability Proportional to Size sampling (PPS) \citep{hans:hurw:1943}.  With PPS sampling, unbiased estimates of population means, totals and other quantities are estimated with Inverse Probability Weighting  (IPW) to account for the unequal probabilities of selection, which if ignored leads to bias. 
+The \citet{hans:hurw:1943} (HH) estimator of the normalizing constant
+\begin{equation}
+\label{eq:norm-const}
+C= \sum_i^N p(\Y \mid \M_i) p(\M_i)
+\end{equation}
+where $N = |\G|$ in  (\ref{eq:post1}) is
+$$
+\hat{C}_{HH} = \sum_{i \in \S} \frac{ n_i p(\Y \mid \M_i) p(\M_i)}{q(\M_i)}
+$$
+where $q(\M_i)$ is the probability of sampling $\M_i$ at any draw. The HH estimator may be viewed as a discrete version of the familiar importance sampling method for IPW. Using the estimate of $C$,
+an estimate of model probabilities that incorporates the observed marginal likelihoods and prior probabilities is
+\begin{equation}
+\label{eq:HH}
+\hat{p}_{HH}(\Mg \mid \Y) = \frac{n_{\g} p(\Y \mid \Mg) p(\Mg)}
+                                 {\hat{C}_{HH}}. 
+\end{equation}
+If models are sampled from the posterior, then $q(\M_i) = \frac{p(\Y \mid \M_i)p(\M_i)}{C}$ 
+and we recover $C$.  
+However, in MCMC we know the posterior only up to the normalizing constant. Since $C$ is unknown, using the ratio HH estimator (or self-normalized IS),
+$$
+\hat{C} = \frac{ \sum_{i \in \S} \frac{n_i p(\Y \mid \M_i) p(\M_i)}{q(\M_i)}}
+                    { \sum_{i \in \S} \frac{1}{q(\M_i)}} 
+                    = \left[  \sum_{i \in \S} \frac{n_i}{p(\Y \mid \M_i) p(\M_i)} \right]^{-1}
+$$
+we obtain a version of the "Harmonic Mean" estimator of \citet{newt:raft:1994, newt:etal:2007}; 
+while unbiased, it is  highly unstable with large variance.
+
+Further objections to the HH estimator with any $q(\M_i)$ have been made any as it 
+depends on the number of times the unit appears in the sample,  violating the likelihood principle \citep[Ch. XI]{basu:1988} under the design-based approach to survey sampling and is not admissible.
+The minimal sufficient statistic is the set of distinct
+population labels $\{1, \ldots, N\}$ and the corresponding values, 
+in our context $p(\Y \mid \M_i) p(\M_i)$.  
+While a Rao-Blackwell estimator with smaller mean squared error may be obtained by taking conditional expectations given the minimal sufficient statistic, this is not widely used because of its computational complexity \citep[see][Ch. 9]{thom:1992}. 
+
+For PPS sampling with or without replacement, the most used estimator is the  \citet{horv:thom:1952}  estimator (HT) of the normalizing constant
+\begin{equation}
+  \label{eq:HT}
+\hat{C}_{HT} =  \sum_{i \in \S} \frac{p(\Y \mid \M_i)p(\M_i)} {\pi_i}
+\end{equation}
+where $\pi_i$ is the  probability  model $\M_i$ in included in the sample $\S$.
+In the case of PPS sampling with replacement, $\pi_i = 1 - (1 - q(\M_i))^T$ where $T$ is the total number of samples and $q(\M_i)$ is the probability of selecting $\M_i$ in each of the $T$ draws.
+In addition to being unbiased, the Horvitz-Thompson estimator is a function of the minimal sufficient statistic, dominates HH in terms of MSE and 
+is the unique hyper-admissible estimate of $C$ \citep{josh:1972,rama:1973}.  Unlike the Monte Carlo frequencies or the HH estimator, the HT estimator exhibits the desirable property of Fisher consistency in finite populations \citep{fish:1922}, in the sense that we recover the true value of $C$  with enumeration, so that posterior model probabilities agree with (\ref{eq:post1} \citep{clyd:ghos:2012}.  This is true  asymptotically as $T \to \infty$ for the HH estimator and Monte Carlo frequencies.
+
+
+
+\subsection*{Proposed Research}
+
+After an initial run of $M$ MCMC samples we will estimate the dependent Bernoulli proposal based on the Adaptive Independent MH (AIMH) sampler with the Cholesky approximation, the Dirichlet-Tree Update, or logistic regression proposal from SMC, 
+\begin{equation}
+\label{eq:q-dep}
+q_{DEP}(\g) = \prod_{j=1}^p \left(\hat{\rho}_{j \mid <j}\right)^{\gamma_j} 
+                                   \left(1 - \hat{\rho}_{j \mid <j}\right)^{1 - \gamma_j}
+\end{equation}
+to use as a proposal for PPS sampling with replacement.  With $T$ MC samples drawn with replacement  from (\ref{eq:q-dep}), the  inclusion probability for $\Mg$ is
+$\pi_{\g} = 1 - (1 - q_{DEP}(\g))^{(T)}$.
+
+We will compare the Hansen-Hurwitz and Horvitz-Thompson estimators to estimate the normalizing constant $C$ in (\ref{eq:post1}), posterior model probabilities, marginal posterior inclusion probabilities and other quantities for BMA in terms of bias, variance, and MSE (or other appropriate measures) and compare to the Monte Carlo estimates from the dependent Bernoulli and independent proposals.
+For use in practice, it will also be important to compare CPU usage and running time to determine if the HT estimator is more efficient for the same CPU usage as the HH and HT estimators both require an initial estimate of $q_{DEP}(\g)$.
+
+An initial version of the independent proposal using the conditional Bernoulli distribution is coded using LAPACK/BLAS libraries in the current version of {\tt BAS} package for linear models with an option to use PPS-SWR with the HT estimator; preliminary results  (Table 1) are promising in a test example using the Tecator data of  \citet{grif:latu:stee:2021} and show significant improvements in both MSE and (surprisingly) computational time for estimating posterior model  and marginal  inclusion probabilities with the HT estimator with PPS-SWR over an Independent Adaptive MCMC (with a one time update of the Cholesky decomposition after an initial run) and the default add-delete-swap proposal in {\tt BAS}.  All algorithms were designed to have the same number of total model evaluations. 
+
+<<echo=FALSE, results="asis">>=
+library(xtable)
+load("/Users/clyde/Library/Mobile Documents/com~apple~CloudDocs/Github/Talks/UW-Madison-2025/tecator.RData")
+results = rbind(
+  apply(time[,1:3], 2, mean)*10,
+  apply(sqrt(mse.pip)[,1:3], 2,mean)*100,
+  apply(sqrt(mse.pp[,1:3]),2,mean)*10000)
+rownames(results) = c("CPU Time (sec times 10)", "RMSE PIP (times 100)", "RMSE Posterior Probabilities (times 10,000)")
+xtable(round(results,4), align="l|lll", caption="Tecator Data: Comparison of CPU Time, RMSE of Posterior Inclusion Probabilities and Posterior Model Probabilities for  Independent Adaptive SPS with Horvitz-Thompson Estimator (HT), Independent Adaptive MCMC (AMCMC) and Add-Delete-Swap MCMC (MCMC) over 50 Replicates")
+
+@
+
+\subsection*{Super-Population Model-Based Finite Population Sampling}
+
+ 
+Basu's famous circus example \citet{basu:1971} provides a cautionary lesson about how the Horvitz-Thompson and other IPW design-based  estimators can lead to nonsensical answers despite having optimal theoretical  properties \citep{litt:2008}.   Basu argued that if one had prior information (or auxiliary information) about the value of a unit, 
+$A_i$, with each unit selected with probability $q_i = A_i/\sum_{i=1}^N A_i$ without replacement, then once the survey is conducted, the values for units in $\S$ are known and one should condition on them in computing the population total -- the only uncertainty that remains is regarding the values for the unsampled units where the $A_i$ provide information.  
+
+Basu's estimator and others may be obtained from an Empirical Bayes (EB) or Hierarchical Bayes (HB) approach under a model-based inference approach to survey sampling. In the model-based approach,  a super-population model for the survey outcomes is required, which is then used to predict the non-sampled values of the
+population \citep[see]{litt:1983, sarn:etal:1992, ghos:meed:1997, litt:2004, litt:2008, ghos:2013,stri:meed:2013,litt:2022,zio:lise:rana:2024}. While there is no uniform agreement about whether  design-based or model-based inference is to be preferred, there have been attempts to reconcile and unify the two approaches \citep[see][among others]{sarn:1984, ghos:sinh:1989, ghos:meed:1997, litt:2004, ghos:2013}.
+
+We describe the Empirical Bayes estimate of the population total \citep[see][Sec 4.2]{ghos:meed:1997} in the context for BMA where 
+$a_i$ and $\sigma^2_i$ are known constants and $L_i = p(\Y \mid \M_i)p(\M_i)$ for $\M_i  \in \G$ with
+$\E[L_i] = \theta a_i$ and $\var[L_i] = \sigma^2_i$ in a super-population model based on moments.  
+Given a sample of $n$ models $\S$, with $\bfl = {\l_1, \ldots, \l_n}$ corresponding to the observed values of $\mathbf{L}$, the expectation of the population total $C$ is
+$\E[C \mid \bfl]_{MB} = \sum_{i \in \S} \l_i + \theta \sum_{j \notin \S} a_j$.  The Empirical Bayes  (EB) estimate of 
+$\theta$ is obtained by weighted least squares 
+$$\hat{\theta}_{EB} = \frac{\sum_{i \in \S} a_i \l_i/\sigma^2_i}{\sum_{i \in \S} a_i^2/\sigma^2_i}$$
+with the EB estimate of $C$ given by
+$$\hat{C}_{EB} = \sum_{i \in \S} \l_i + \frac{\sum_{i \in \S} a_i \l_i/\sigma^2_i}{\sum_{i \in \S} a_i^2/\sigma^2_i} \sum_{j \notin \S} a_j.$$
+The special case with $a_i = A_i$ and $\sigma^2_i = \sigma^2 A_i^2$ leads to Basu's estimate, similarly,
+$a_i = \pi_i$ and $\sigma^2_i = \pi^2/(1 - \pi_i)$ leads to the Horvitz-Thompson estimator when $\sum_{i = 1}^N \pi_i = n$ \citep[Sec 4.2]{ghos:meed:1997}. Under a normal model for the $L_i$ with the above moments and a flat prior on $\theta$, \citet{ghos:sinh:1989} show that posterior mean $\hat{\theta}_{HB}$ and predictive mean of $C_{HB}$ given the samples $\bfl$ are equivalent to the EB analogs; \citet{ghos:2013} provides extensions to one-parameter exponential super-population models which may be more appropriate in some contexts, but lead to similar estimators.  The hierarchical Bayes approach provides increased generality as will as providing uncertainty estimates for the population total and other quantities of interest.
+
+
+\citet{clyd:1999, clyd:ghos:2012} have argued that in BMA problems where computation of (\ref{eq:mlik1}) is feasible (or well approximated), revisiting models that have been previously in MCMC provides no additional information about their marginal likelihoods, and that models should instead be sampled without replacement.  Unfortunately under MCMC or sampling without replacement, using only the marginal likelihoods of sampled models to estimate the normalizing constant $C$ in (\ref{eq:post1}) leads to biased estimates of posterior model probabilities and inclusion probabilities  when the fraction of models in $\S$ is small relative to $\G$ \citep{clyd:ghos:2012}, as the denominator in (\ref{eq:post1}) is underestimated.  While the bias goes to zero as $|\S| \to |\G|$,  correcting for the bias via the Horvitz-Thompson estimator is generally not feasible, as computing the inclusion probabilities that $\Mg \in \S$ under PPS sampling without replacement is notoriously difficult \citep{thom:1992}.  
+The model-based approach provides a novel direction for reducing the bias by estimating the missing mass for  PPS sampling  without replacement for BMA where the design-based approach is not feasible.
+
+
+\subsection*{Proposed Research}
+
+We propose to adopt the model-based approach of survey sampling to BMA/BVS for PPS sampling without replacement. Sampling without replacement in the {\tt BAS} package is implemented using initial estimates of marginal inclusion probabilities $\rho_j$ (either from some prior guess or estimates from MCMC) with $q(\g) = \prod_{j=1}^p \rho_j^{\gamma_j} (1 - \rho_j)^{1 - \gamma_j}$, where after a model  is sampled at time $t$ the remaining models are sampled with probabilities equal to  $q(\g)/(1 - \sum_{\g \in \S^t}q(\g))$, where $\S^t$ is the set of models sampled up to time $t$ \citep{clyd:ghos:litt:2011}.  This is exactly the set up in Basu for PPS sampling with replacement where the $A_i \propto q(\g_i)$.  Utilizing the proposal distributions from the dependent Bernoulli proposals should improve the current sampling with replacement option in {\tt BAS} as we expect the $L_i$ and $q(\g)$ to be more correlated than a model of independence used currently.
+
+We will compare estimates of posterior model and marginal inclusion probabilities under the designed-based HT
+and HB model-based  approaches (Basu's and others) with the MC estimates from MCMC in terms of bias, variance, MSE, as well as computation time.  
+For BMA, it is desirable to compute expectations of quantities of interest in 
+(\ref{eq:delta-BMA} - \ref{eq:Edelta-BMA}), such as predicted means $\E[\Y^* \mid \Y, \x^*]$ for new observations $\x^*$ as well as $\var[\Y^* \mid \Y, \x^*]$.  The design-based approach ignores means for models not in $\S$.  For the HB model-based method to make progress, we will need to construct a joint supper-population model for terms in the numerator
+$\E[\D \mid \Y, \M_i]]$ and $\l_i$.  Treating the two as independent normals appears tractable, although it is not as obvious how to specify the means and their variances in the super-population model  for $\E[\D \mid \Y, \M_i]]$ in relation to $q(\g_i)$. We will explore this as well as multivariate  super-population model for vector-based quantities under BMA.
+
+Another direction we will pursue is how to combine information from different samples in the model-based framework. For example,  if we use MCMC sampling to estimate the $q(\g)$ for sampling without replacement, do we simply discard the $\l_i$ from the MCMC samples?  As a Bayesian, it seems reasonable to condition on them,  especially the models that are sampled under MCMC, but are not in $\S$ with sampling without replacement.  One option is to treat this as a missing data problem where the $\l_i$ are observed and the associated $a_i$ are missing for the models sampled under MCMC.
+
+\citet{basu:1971} raises another important issue of sequential sampling. The example above describes a two-stage sequential sample, where the sampling probabilities in the second stage depend on the observed values in the first stage. Can we improve our estimators by a multi-stage sequential sampling scheme where we update the sampling probabilities for the next stage based on the observed models in a model-based approach that is computationally tractable for BMA? 
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+
+\subsection*{Trans-Dimensional MCMC for BMA/BVS}
+
+Trans-dimensional MCMC methods such as RJ-MCMC \citep{gree:1995, gods:2001,broo:etal:2003,gagn:2021}
+are often the method of last choice for BMA and BMS in problems where the number 
+of models cannot be enumerated and accurate approximations to marginal likelihoods are not available. 
+and  is still approached with trepidation by practitioners due to choosing suitable proposal distributions and implementation despite efforts to provide automatic tuning of proposal distributions 
+\citep{gree:2003,broo:etal:2003,gagn:2021}.
+If the number of models can be enumerated, then methods such as Bridge Sampling \citep{meng:wong:1996} or other approaches for estimating the marginal likelihood \citep{llor:etal:2023, meto:etal:2024} may be preferable, as they provide more accurate Bayes Factors and probabilities than Monte Carlo frequencies from RJ-MCMC. 
+
+
+We will focus on extending the proposals in the Adaptive Independent MH algorithm to
+the trans-dimensional settings for more efficient methods to propose models 
+for  mixed-effects models \citet{chen:duns:2003, yang:wang:dong:2020} and robust error models
+as extensions of linear models.  To illustrate, we consider the following mixed-effects model 
+$$ \Y = \one \beta_0 + \Xg \bg + \sum \Z \bfa + \epsilon$$ 
+where $\epsilon \sim \N(0, \sigma^2 \I)$, the random effects 
+$\bfa_j \sim \N(0, \bfPsi_{\bfdelta})$, where $\bfPsi_{\bfdelta}$ is a block diagonal matrix with blocks $\bfPsi_{\delta_j}$, and $\bfPsi_{\delta_j}$ is a $q_j \times q_j$ covariance matrix for the $j$th random effect. If $\delta_j = 0$ the variance component in the block will be zero, as will the corresponding random effects, similar to grouped variable selection.  For robust regression, we may replace the normal model with a $t$-error model, a mixture of normals.
+
+We briefly sketch the approach to adopt the AIMH to train a model proposal for RJ-MCMC and Bayesian sampling without replacement for mixed-effect models.  \citet{viei:etal:2024} propose a simple and effect approach for constructing an Empirical Bayes Factor for testing if a variance component is zero, by instead testing if the associated random effects are all zero; this allows us to exploit results from BMA/BVS to evaluate marginal likelihoods.  Under the approximate model with normal priors on $\bg$ and $\bfa$, any coefficients where $\g_j = 0$ or $\bfdelta_j = 0$ will be zero.  Using the normal priors for the non-zero coefficients (with EB estimates of the variance components) we can integrate out the nonzero coefficients to obtain a marginal likelihood for the model for $\g_j, \bfdelta_j$. Given a model, the non-zero variances under $\bfdelta$ are proposed using a Hamiltonian Monte Carlo \citep{beta:2017} in the marginal model, and $\bg$ conditional on the variance components from the conditional posterior.  These are jointly accept with the model indicators using the acceptance ratio from RJ-MCMC. For sampling without replacement with the dependent Bernoulli proposals, we will explore the THAMES estimator  \citep{meto:etal:2024} to obtain model specific estimates and the marginal likelihoods as well as higher order Laplace approximations \citep{llor:etal:2023, kats:2024}.
+
+
+We will compare estimates under BMA to results in \citet{chen:duns:2003,yang:wang:dong:2020, viei:etal:2024} and others using  simulation  and examples.  
+ 
+
+
+
+\subsection*{Examples}
+
+To compare the new methodology to existing methods we will use public data sets from papers, such as the Tecator data used in \citet{lamn:grif:stee:2013} and
+the suite of datasets from \citet{porw:raft:2022} which were drawn from the UC Irvine Machine Learning 
+repository to compare proposed methods for linear models to the current methods from {\tt BAS} 
+and other popular methods used in their results.  To extend results to GLM, we will build a suite of public datasets from the UC Irvine Machine Learning repository suitable for binary regression and Poisson or over-dispersed data, with a focus on data sets that cover both large $p$ and small $p$ relative to sample size.
+We will compare a range of popular frequentist and Bayesian methods  on a similar set of statistical tasks
+as in \citet{porw:raft:2022} for GLMs.
+
+
+The following examples will also be used  
+to illustrate the methodology:
+
+\underline{Optimal conditions for Preserving Protein Activity}:
+  This example comes from a designed experiment \citep{clyd:parm:1998}
+  with a modest number of predictors ($p=88$) and continuous response,
+  however, the high pairwise correlations between variables has
+  highlighted difficulties with standard Markov Chain Monte Carlo
+  (MCMC)  methods for exploring
+  model spaces and provides a modest dimensional case study for
+  comparing methods for BMA.  Because the majority of the predictors are factors
+  with two way interactions, this is an important case study for exploring the performance 
+  the Independent Metropolis-Hastings algorithm for BMA with independent and 
+  dependent Bernoulli proposals, and the finite population sampling estimators
+  under the hereditary constraints for including two-way interactions and 
+  quadratic terms only if the main effects are included. 
+  
+  \underline{Salary Equity Studies}
+    Clyde has been a member of
+    the Faculty Compensation Committee at Duke over several years
+    and has been involved in salary equity studies using mixed
+    effect models. Models that allow individual coefficients for department and demographic 
+    characteristics and their interactions are difficult to fit with fixed effects due to small numbers in some units.
+    While random effects for department slopes and intercepts allow shrinkage in these cases, we may set certain variance components to zero if there are no differences in the slopes for
+    groups of departments to division level means. This data is also prone to outliers making it an ideal testbed for models based on heavy tails, where approximations to marginal likelihoods are more challenging.
+    
+\underline{Ovarian Cancer}
+Using data from the Ovarian Cancer Association Consortium (OCAC), \citet{clyd:etal:2015} developed a hierarchical mixed effects model for ovarian cancer risk prediction using SNPS and established/putative risk factors. With interactions between SNPs and risk factors this provides another example for mixed effects models with a large number of predictors and variance components for binary regression.
+    
+    
+
+
+ 
+
+\section*{Broader Impacts}
+Prediction and inference under model uncertainty are problems of fundamental
+ importance that cut across the physical and social sciences and
+ increasingly the humanities; the proposed research has much {\bf broader
+ impact} beyond the applications addressed here.
+
+This grant would help support two half-time graduate research
+assistantships (RA) or one full time RA per year to work with the PI on dissertations
+related to topics outlined in the proposal. Prof.~Clyde has extensive
+experience mentoring graduate students.  Duke's undergraduate major in Statistical
+Science includes a strong research component with 25\% of the
+students pursuing honors and completing a senior undergraduate thesis; similarly,
+roughly 25\% of the students in the Masters' program complete a thesis and continue
+on to PhD programs.  Integration of undergraduates
+and graduates on these projects gives undergraduates a better
+perspective of graduate research and allows graduate students to learn
+more about the mentoring process. Presentations of results by Prof.~Clyde and senior graduate
+students at national and international conferences (such as the upcoming ISBA meeting in Japan) will help
+disseminate ideas, in addition to publication of papers.
+
+
+Applications, software, and methodology from this research will be
+incorporated into the advanced undergraduate and first year graduate
+courses on undergraduate regression, Bayesian \& Modern Statistics
+(STA360/602/702) and graduate courses Predictive Modeling (STA521), Linear
+Models (STA721), as well as advanced topics courses.  The enrollments in
+these courses are currently 15-60 each from all over campus, providing
+educational impacts beyond the training of PhD
+statisticians. 
+
+A key component for successful integration of this research into practice
+is the development of {\tt R} packages and vignettes
+available to the scientific community via the open-source {\tt R}
+repository at CRAN and GitHub. The {\tt BAS} package
+\citep{bas:2024} is freely available on CRAN and has been downloaded
+over 189K times since the beginning of 2012 with currently over 1500/month.   Development of Bayesian methods that are competitive with popular frequentist methods, such as LASS0, in terms of statistical properties and computational efficiency will help to promote the use of Bayesian methods in data science and other fields.
+The {\tt BAS} package is also used for implementing BMA in the open-source software
+{\tt JASP} \citep{berg:etal:2021} to support researchers in the social sciences.  The ongoing collaborations with
+Dr.~Wagenmakers and his group at the University of Amsterdam aim to incorporate the methods in BAS and proposed here to  JASP, and provide feedback and potential new directions that are of interests to researchers in the social sciences.
+
+
+
+\section*{Results From Prior NSF Support}
+This proposal builds on NSF funded DMS-1106891 "Advances in Bayesian Model Choice", including the articles \citet{clyd:ghos:litt:2011,clyd:ghos:2012, li:clyd:2014, li:clyd:2018, clyd:iver:2013, lore:etal:2012} and version 1.4.2 of the BAS package \citep{bas:2024} described in the proposal. The last award was over 5 years ago due to administrative load.
+
+
+
+
+\newpage
+\printbibliography
+\end{document}
+
+
+Hájek in a discussion of \citet{basu:1971} proposed an alternative to the HT estimator 
+\begin{equation}
+\hat{C}_{\textrm{Hájek} =  \sum{i = 1}^N A_i \sum_{i \in \S} \frac{\frac{p(\Y \mid \M_i)p(\M_i)} {\pi_i}}
+                                                {\sum_{i \in \S} \frac{A_i}{\pi_i}}             
+\end{equation}
+where $A_i$ is an auxiliary variable that is believed to be proportional to the 
+$$
+\hat{n} = \sum_{i=1}^n\frac{1}{\pi_i}.
+$$
+This may improve upon the HT estimator when $p(\Y \mid \M_i)p(\M_i)$ are  weakly 
+correlated with $\pi_i$ or when $n$ is not fixed.  
+
+As a compromise between the HT and Hájek estimator, \citet{khan:ugan:2023} proposed the Adaptive Normalization estimator
+\begin{equation}
+\hat{C}_{AN} = 
+\sum_{i=1}^n \frac{p(\Y \mid \M_i)p(\M_i)/\pi_i} {(1 - \hat{\lambda}) n + \hat{\lambda}\hat{n}}
+\end{equation}
+which leads to a smaller asymptotic variance than either HT or Hájek.
+
+

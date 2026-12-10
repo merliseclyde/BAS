@@ -30,10 +30,14 @@
 #   dmissing     error of the estimated probability of the models not
 #                sampled (estimators with q only)
 #   cpu          elapsed seconds of the call to bas.lm()
+#
+# AMCMC n0=cp: AMCMC with the prior of the covariance of the indicators
+# worth c p observations (lambda = p + 1 + c p; the default, lambda = p + 2,
+# is worth one), MC.freq and normalize.ML only.
 #   n_models     distinct models with positive probability
 #
 #   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=10 \
-#     --cores=8 [--cases=UScrime,Boston] [--levels=1,2,3]
+#     --cores=8 [--cases=UScrime,Boston] [--levels=1,2,3] [--samplers=MCMC,ASI]
 #
 # Results are cached in <out>/tasks (delete them when the samplers change);
 # writes <out>/bfps-models.csv, <out>/bfps-models-summary.csv and
@@ -50,6 +54,7 @@ reps <- as.integer(opt("reps", "10"))
 cores <- as.integer(opt("cores", "4"))
 only_cases <- opt("cases", NA)
 levels <- as.integer(strsplit(opt("levels", "1,2,3"), ",")[[1]])
+only_samplers <- opt("samplers", NA)
 if (!is.na(lib)) suppressMessages(library(BAS, lib.loc = lib)) else suppressMessages(library(BAS))
 library(parallel)
 source(file.path("tools", "benchmarks", "cases.R"))
@@ -113,13 +118,24 @@ budget_models <- function(p, level) max(16, round(2^p * c(1 / 128, 1 / 32, 1 / 8
 
 # ---- the samplers ------------------------------------------------------------
 
-samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=4p", "AMCMC n0=16p",
+              "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+if (!is.na(only_samplers)) samplers <- intersect(samplers, strsplit(only_samplers, ",")[[1]])
+is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
 
 run_sampler <- function(case, sampler, M, keep = FALSE) {
   f <- case$formula
   d <- case$data
   burn <- max(1, M %/% 4)
   tree <- if (sampler == "MCMC+BAS dep") "dependent" else "independent"
+  if (is_amcmc_n0(sampler)) {
+    p <- ncol(centered_X(case))
+    cp <- as.numeric(sub("p$", "", sub("^AMCMC n0=", "", sampler)))
+    cp <- p * (if (is.na(cp)) 1 else cp)
+    return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                  burnin.iterations = burn, train.iterations = burn,
+                  lambda = p + 1 + cp))
+  }
   switch(sampler,
     "MCMC" = bas.lm(f, data = d, method = "MCMC", MCMC.iterations = 2 * M,
                     burnin.iterations = burn),
@@ -165,7 +181,7 @@ score <- function(tr, X, f, post, bma, pip, logC = NA, missing = NA) {
 
 estimates <- function(tr, X, f, sampler, n.draws) {
   rows <- list()
-  if (sampler %in% c("MCMC", "ASI", "AMCMC")) {
+  if (sampler %in% c("MCMC", "ASI", "AMCMC") || is_amcmc_n0(sampler)) {
     w <- f$freq / sum(f$freq)
     rows[["MC.freq"]] <- score(tr, X, f, w, w, f$probne0.MCMC)
     rows[["normalize.ML"]] <- score(tr, X, f, f$postprobs.RN, f$postprobs.RN,
@@ -198,7 +214,7 @@ tasks <- do.call(rbind, lapply(names(cases), function(cn) {
 run_task <- function(i) {
   t <- tasks[i, ]
   file <- file.path(out, "tasks", sprintf("%s_%d_%s_%d.rds", t$case, t$level,
-                                          gsub("[^A-Za-z]", "", t$sampler), t$seed))
+                                          gsub("[^A-Za-z0-9]", "", t$sampler), t$seed))
   if (file.exists(file)) return(readRDS(file))
   cs <- cases[[t$case]]
   tr <- truth_for(cs)
@@ -236,11 +252,14 @@ s$logC_rmse <- aggregate(res$dlogC^2, by = res[, c("case", "level", "M", "varian
                          FUN = mean, na.action = na.pass)$x^0.5
 write.csv(s, file.path(out, "bfps-models-summary.csv"), row.names = FALSE)
 
-main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq", "MCMC: normalize.ML",
+main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq",
+          "AMCMC n0=p: MC.freq", "AMCMC n0=4p: MC.freq", "AMCMC n0=16p: MC.freq",
+          "MCMC: normalize.ML",
           "AMCMC-IS: HT", "AMCMC-IS: HH", "AMCMC-IS: BFPS Basu.q", "AMCMC-IS: BFPS GS.pi",
           "MCMC+BAS ind: normalize.ML, kept", "MCMC+BAS ind: BFPS Basu.q",
           "MCMC+BAS ind: BFPS GS.pi", "MCMC+BAS dep: normalize.ML, kept",
           "MCMC+BAS dep: BFPS Basu.q", "MCMC+BAS dep: BFPS GS.pi")
+main <- main[main %in% s$variant]                       # those run (--samplers)
 label <- function(v) {
   v <- sub("BFPS Basu.q", "BFPS Basu, $q$", v)
   v <- sub("BFPS GS.pi", "BFPS GS, $\\\\tilde\\\\pi$", v)
