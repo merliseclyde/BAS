@@ -281,6 +281,29 @@ test_that("MCMC+BAS with the dependent tree (tree.prob = \"dependent\")", {
   expect_warning(bas.lm(Y ~ ., data = Hald, tree.prob = "dependent"), "ignored")
 })
 
+test_that("sampling without replacement never repeats a model (dependent tree)", {
+  skip_on_cran()
+  # the mass of a branch whose models had all been sampled was left at
+  # rounding level rather than 0, and scaled up as the other branches were
+  # exhausted: near the end of the enumeration, with q of the models left
+  # below that level, these seeds sampled 3 and 1 models twice (and missed
+  # as many), so that q summed to more than 1
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  key <- function(f) vapply(f$which, paste, "", collapse = ",")
+  for (seed in c(9, 10)) {
+    set.seed(seed)
+    f <- bas.lm(y ~ ., data = UScrime, method = "MCMC+BAS", n.models = 2^15,
+                burnin.iterations = 256, train.iterations = 1024, update = 2^16,
+                postprob.method = "BFPS", tree.prob = "dependent")
+    expect_equal(length(f$which), 2^15)
+    expect_false(any(duplicated(key(f))))
+    expect_equal(sum(f$sampleprobs), 1, tolerance = 1e-10)
+    # R is at rounding level, times m / q of the models with the smallest q
+    expect_lt(f$missing.mass, 1e-6)
+  }
+})
+
 test_that("the dependent tree improves BFPS", {
   skip_on_cran()
   data(UScrime, package = "MASS")

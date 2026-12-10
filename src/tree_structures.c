@@ -9,6 +9,8 @@ NODEPTR make_node(double pr) {
   NODEPTR newnode;
   newnode = (struct Node *) R_alloc(1, sizeof(struct Node));
   newnode->prob = pr;
+  newnode->base = pr;
+  newnode->done = 0;
   newnode->counts_1=0;
   newnode->counts_0=0;
   /* not yet updated: update_tree() resets the nodes whose stamp differs
@@ -21,6 +23,59 @@ NODEPTR make_node(double pr) {
   newnode->one = NULL;
   newnode->zero = NULL;
   return(newnode);
+}
+
+/* After the model in 'model' has been sampled (and its mass removed from
+   the tree): mark its leaf as done, and going up its path, set the
+   probability of a branch whose models have all been sampled to exactly 0,
+   and mark a node done when its other branch is done too, or holds no
+   model (a base probability of 0, heredity).  The mass of an exhausted
+   branch was left by the subtraction at rounding level (about 1e-16)
+   rather than 0; renormalizing as the other branches were exhausted scaled
+   it up, until near the end of sampling without replacement, when the
+   models left have q below that level, a draw went down such a branch and
+   sampled a model again (MCMC+BAS with the dependent tree on UScrime,
+   n.models = 2^15: 5 of 20 runs repeated 1 to 9 models). */
+static int mark_sampled_path(NODEPTR node, struct Var *vars, int *model,
+                             int i, int n)
+{
+  /* node is on the path of a sampled model, which the tree holds */
+  if (i == n) {
+    node->done = 1;
+    return 1;
+  }
+  int bit = model[vars[i].index];
+  NODEPTR other = (bit == 1) ? node->zero : node->one;
+  if (!mark_sampled_path((bit == 1) ? node->one : node->zero, vars, model,
+                         i + 1, n)) return 0;
+  double other_base = (bit == 1) ? 1.0 - node->base : node->base;
+  int other_done = (other != NULL) ? other->done : (other_base <= 0.0);
+  node->prob = (bit == 1) ? 0.0 : 1.0;
+  node->done = other_done;
+  return other_done;
+}
+
+void mark_sampled_model(NODEPTR tree, struct Var *vars, int *model, int n)
+{
+  mark_sampled_path(tree, vars, model, 0, n);
+}
+
+/* After the probabilities of the tree were reset and the mass of models
+   first, ..., kt removed (update_tree_range(), update_tree_AMC()): set the
+   exhausted branches back to 0.  Only once every model has been removed:
+   setting a branch to 0 while models below it were still to be removed
+   gave them a mass of 0 on their path, so that their mass was left in the
+   nodes above. */
+void mark_sampled_models(SEXP modelspace, SEXP modeldim, NODEPTR tree,
+                         struct Var *vars, int p, int n, int first, int kt,
+                         int *model)
+{
+  for (int m = first; m <= kt; m++) {
+    int *model_m = INTEGER(VECTOR_ELT(modelspace, m));
+    memset(model, 0, p * sizeof(int));
+    for (int i = 0; i < INTEGER(modeldim)[m]; i++) model[model_m[i]] = 1;
+    mark_sampled_path(tree, vars, model, 0, n);
+  }
 }
 
 // not used now
@@ -251,6 +306,7 @@ void update_tree_range(SEXP modelspace, struct Node *tree, SEXP modeldim,
     for (i = 0; i < n; i++) {
      if (branch->update != kt) {
         branch->prob = got_parents(model, Rparents, i, vars, n);
+        branch->base = branch->prob;
         branch->update = kt;
       }
       bit = model[vars[i].index];
@@ -285,6 +341,7 @@ void update_tree_range(SEXP modelspace, struct Node *tree, SEXP modeldim,
     }
     UNPROTECT(1);
   }
+  mark_sampled_models(modelspace, modeldim, tree, vars, p, n, first, kt, model);
 }
 
 /* the probability of including variable vars[level] at a node of the tree
@@ -339,6 +396,7 @@ void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
       if (branch->update != kt) {
         branch->prob = node_prob_AMC(model, real_model, i, vars, n, Rparents,
                                      marg_probs, Cov, delta);
+        branch->base = branch->prob;
         branch->update = kt;
       }
       bit = model[vars[i].index];
@@ -372,6 +430,7 @@ void update_tree_AMC(SEXP modelspace, struct Node *tree, SEXP modeldim,
       else branch = branch->zero;
     }
   }
+  mark_sampled_models(modelspace, modeldim, tree, vars, p, n, first, kt, model);
   (void) k;
 }
 
@@ -595,6 +654,7 @@ void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars,
 }
 
 void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *model, int n, int m,  double *pigamma, double eps) {
+  NODEPTR tree = branch;
   for (int i = 0; i < n; i++) {
     int bit = model[vars[i].index];
     double prone = branch->prob;
@@ -635,6 +695,7 @@ void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *m
     if (bit == 1) branch = branch->one;
     else  branch = branch->zero;
   }
+  mark_sampled_model(tree, vars, model, n);
 }
 
 /* draw a model from the adaptive proposal q, the product of the

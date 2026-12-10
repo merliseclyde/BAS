@@ -53,6 +53,12 @@ typedef struct Node *NODEPTR;
 
 struct Node {
   double prob;
+  /* the probability the node was given by the sampling distribution
+     (before any mass was removed): 0 or 1 marks a branch that holds no
+     model (heredity) */
+  double base;
+  /* 1 when every model below the node has been sampled */
+  int done;
   int update;
   int counts_1;
   int counts_0;
@@ -248,6 +254,10 @@ double phi1_int(double a, double b, double c, double x, double y, int div, doubl
 double BIC(double Rsquare, int n,  int p, double SSY);
 double AIC(double Rsquare, int n,  int p, double SSY);
 NODEPTR make_node(double pr);
+void mark_sampled_model(NODEPTR tree, struct Var *vars, int *model, int n);
+void mark_sampled_models(SEXP modelspace, SEXP modeldim, NODEPTR tree,
+                         struct Var *vars, int p, int n, int first, int kt,
+                         int *model);
 SEXP getListElement(SEXP list, char *str);
 void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork, double **pXtYwork, double **pXtX, double **pXtY, double *yty, double *SSY, int p, int nobs);
 

@@ -34,6 +34,9 @@ downstream.
 - Before calling something done: run the tests (below), and `R CMD check`
   for anything that changes arguments or documentation (codoc mismatches
   between `R/` and `man/` are the usual failure).
+- After changing a header (`src/bas.h`, e.g. `struct Node`), install with
+  `R CMD INSTALL --preclean`: the `.o` files are not rebuilt when only a
+  header changed, and a stale layout crashes at run time.
 - When adding a C entry point: declare it in `src/bas.h` if shared, and
   register it in `src/init.c` with the right **argument count**.  A wrong
   count fails only at run time.
@@ -106,6 +109,13 @@ Things that are easy to get wrong:
   the same factor included: must include) or the variable's probability.
   Code that adds its own probabilities (`node_prob_AMC()`) must keep both
   0 and 1.
+- Sampling without replacement: a node of the tree is `done` when every
+  model below it has been sampled, and the branch to it then has
+  probability exactly 0 (`mark_sampled_model()` after each draw,
+  `mark_sampled_models()` at the end of `update_tree_range()` /
+  `update_tree_AMC()`, after all models are subtracted).  The subtraction
+  alone left about 1e-16 there, which renormalizing scaled up near the end
+  of an enumeration, and models were sampled twice.
 - q for BFPS must be the probabilities the tree actually sampled with:
   `vars[i].prob` through `got_parents()` (independent tree,
   `compute_sampleprobs_modelspace_tree()`), not `Rprobs`, the marginal
