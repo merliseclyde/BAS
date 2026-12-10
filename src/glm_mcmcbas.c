@@ -439,7 +439,6 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	int kfilled = (m < nModels) ? m : nModels;
 	SEXP Rbma = R_NilValue, RlogC = R_NilValue, Rmissing = R_NilValue,
 	  RPq = R_NilValue;
-	double logZ = 0.0;
 	/* log q under the sampling probabilities at the end of the BAS stage */
 	if (dependent) {
 	  compute_sampleprobs_modelspace_AMC(modelspace, modeldim, sampleprobs,
@@ -463,29 +462,22 @@ SEXP glm_mcmcbas(SEXP Y, SEXP X, SEXP Roffset, SEXP Rweights,
 	}
 	if (INTEGER(RFPS)[0] >= 4) {
 	  /* BFPS (the code 4 - 7 of compute_FPS_estimates()) with q, whose
-	     marginals are the probabilities of the independent tree, without
+	     marginals are the probabilities of the independent tree without
 	     constraints; with constraints, or for the dependent proposal, they
-	     are estimated by simulating from it */
-	  if (dependent) {
+	     come from the tree */
+	  if (dependent || has_heredity(Rparents)) {
+	    /* the marginals of q from the tree of the BAS stage: exact over its
+	       nodes, simulated in the branches no sampled model took (the cost of
+	       a draw there is about n * n for the dependent proposal, n * p with
+	       heredity) */
 	    RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
 	    int nsim = 10000;
-	    double work = (double) n * (double) n * (double) nsim;
-	    if (work > 1e9) nsim = (int) fmax(1000.0, 1e9 / ((double) n * (double) n));
-	    SEXP simdim = PROTECT(allocVector(INTSXP, 1)); ++nProtected;
-	    simulate_AMC_marginals(vars, n, p, Rparents, marg_probs, Cov, delta,
-	                           nsim, model, real_model, simdim, REAL(RPq), &logZ);
-	    for (i = 0; i < kfilled; i++) REAL(sampleprobs)[i] -= logZ;
-	  } else if (has_heredity(Rparents)) {
-	    /* the marginals of q under the constraints, by simulation; the
-	       cost of a draw is about n * p (got_parents()) */
-	    RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
-	    int nsim = 10000;
-	    double work = (double) n * (double) p * (double) nsim;
-	    if (work > 1e9) nsim = (int) fmax(1000.0, 1e9 / ((double) n * (double) p));
-	    simulate_heredity_marginals(vars, n, p, Rparents, nsim, modelwork,
-	                                REAL(RPq));
-	    bound_marginals_by_sample(modelspace, modeldim, REAL(sampleprobs),
-	                              kfilled, p, REAL(RPq));
+	    double cost = dependent ? (double) n * (double) n : (double) n * (double) p;
+	    if (cost * (double) nsim > 1e9) nsim = (int) fmax(1000.0, 1e9 / cost);
+	    tree_marginals_unsampled(tree, modelspace, modeldim, REAL(sampleprobs),
+	                             kfilled, vars, n, p, Rparents, dependent,
+	                             marg_probs, Cov, delta, nsim, modelwork,
+	                             REAL(RPq));
 	  } else {
 	    /* the marginals of the independent tree: its probabilities */
 	    RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;

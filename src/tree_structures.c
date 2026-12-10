@@ -432,38 +432,6 @@ void compute_sampleprobs_modelspace_AMC(SEXP modelspace, SEXP modeldim,
   }
 }
 
-/* the marginal probabilities P_q(gamma_j = 1) of the dependent proposal of
-   the tree, by simulating nsim models from it (no models are fit): each
-   variable in turn with node_prob_AMC(), the probability at the node of
-   the tree, which is 0 when a parent is missing, so that q is a
-   distribution over the models that satisfy the constraints (logZ = 0);
-   Pq is the average of those probabilities over the draws
-   (Rao-Blackwellized; in [delta, 1 - delta] without constraints).  Pq is
-   indexed by variable, with the variables not sampled (j >= n in vars) at
-   their fixed value in model. */
-void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
-                            double *marg_probs, double *Cov, double delta,
-                            int nsim, int *model, double *real_model,
-                            SEXP modeldim, double *Pq, double *logZ)
-{
-  double *sumprob = (double *) R_alloc(p, sizeof(double));
-  memset(sumprob, 0, p * sizeof(double));
-  for (int s = 0; s < nsim; s++) {
-    for (int i = 0; i < n; i++) {
-      double pr = node_prob_AMC(model, real_model, i, vars, n, Rparents,
-                                marg_probs, Cov, delta);
-      sumprob[vars[i].index] += pr;
-      int bit = withprob(pr);
-      model[vars[i].index] = bit;
-      real_model[i] = (double) bit;
-    }
-  }
-  for (int i = 0; i < n; i++) Pq[vars[i].index] = sumprob[vars[i].index] / (double) nsim;
-  for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
-  *logZ = 0.0;
-  (void) modeldim;
-}
-
 /* q under the independent tree of MCMC+BAS: the probability of including
    vars[level] at a node is the one update_tree() gives the node,
    got_parents(): the sampling probability vars[level].prob of the tree, or
@@ -495,51 +463,95 @@ void compute_sampleprobs_modelspace_tree(SEXP modelspace, SEXP modeldim,
   }
 }
 
-/* the marginal probabilities P_q(gamma_j = 1) under the independent tree
-   with heredity constraints, by simulating nsim models from it (as
-   simulate_AMC_marginals()): the average of the probabilities at the nodes
-   over the draws.  'model' holds the variables that are not sampled. */
-void simulate_heredity_marginals(struct Var *vars, int n, int p,
-                                 SEXP Rparents, int nsim, int *model,
-                                 double *Pq)
+/* the mass of the nodes of the tree (the paths of the sampled models)
+   that include their variable: node->prob is the probability of including
+   vars[i] given the path to the node and that the model was not sampled,
+   and w the probability of that path given that the model was not
+   sampled */
+static void tree_explored_marginals(NODEPTR node, int i, double w,
+                                    struct Var *vars, int n, double *U)
 {
-  double *sumprob = (double *) R_alloc(p, sizeof(double));
-  memset(sumprob, 0, p * sizeof(double));
-  for (int s = 0; s < nsim; s++) {
-    for (int i = 0; i < n; i++) {
-      double pr = got_parents(model, Rparents, i, vars, n);
-      sumprob[vars[i].index] += pr;
-      model[vars[i].index] = withprob(pr);
-    }
-  }
-  for (int i = 0; i < n; i++) Pq[vars[i].index] = sumprob[vars[i].index] / (double) nsim;
-  for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
+  if (node == NULL || i >= n || w <= 0.0) return;
+  double pr = node->prob;
+  U[vars[i].index] += w * pr;
+  tree_explored_marginals(node->one, i + 1, w * pr, vars, n, U);
+  tree_explored_marginals(node->zero, i + 1, w * (1.0 - pr), vars, n, U);
 }
 
-/* Bound simulated marginals of q by the sampled models: P_q(gamma_j = 1) is
-   sum_S q_i gamma_ij, known exactly, plus the probability of the models not
-   sampled that include j, which is between 0 and 1 - sum_S q.  Clamping the
-   simulated part to that interval removes its Monte Carlo error when all of
-   the models are sampled (then Pq is exact). */
-void bound_marginals_by_sample(SEXP modelspace, SEXP modeldim, double *logq,
-                               int k, int p, double *Pq)
+/* The marginals P_q(gamma_j = 1) of q (Pq of BFPS) for the BAS stage of
+   MCMC+BAS, from its tree.  Sampling without replacement leaves on each
+   node the probability of including its variable given the path to the
+   node and that the model was not sampled: the tree holds q restricted to
+   the models not sampled, divided by R = 1 - sum_S q.  Then
+
+     P_q(gamma_j = 1) = sum_S q_i gamma_ij + R U_j,
+     U_j = P_q(gamma_j = 1 | not sampled),
+
+   and U_j is the sum over the nodes of the tree at the level of j of their
+   mass times their probability (exact), plus the mass of the branches that
+   no sampled model took above that level, where q is the proposal given
+   the path: estimated by nsim draws that descend the tree and continue
+   from where they leave it with the probabilities of the proposal
+   (node_prob_AMC() for the dependent tree, got_parents() for the
+   independent tree with heredity), averaging those probabilities
+   (Rao-Blackwellized).  The Monte Carlo error is a fraction of R, where
+   simulating P_q from the root had an error of order 1/sqrt(nsim)
+   whatever R, often larger than R itself; Pq is exact when every model is
+   sampled.  The tree must have been updated for every sampled model (as
+   the BAS stage does), with the probabilities that give logq.  'model'
+   holds the variables that are not sampled (j >= n in vars). */
+void tree_marginals_unsampled(NODEPTR tree, SEXP modelspace, SEXP modeldim,
+                              double *logq, int k, struct Var *vars, int n,
+                              int p, SEXP Rparents, int dependent,
+                              double *marg_probs, double *Cov, double delta,
+                              int nsim, int *model, double *Pq)
 {
+  double *real_model = (double *) R_alloc(n + 1, sizeof(double));
   double *sqg = (double *) R_alloc(p, sizeof(double));
+  double *U = (double *) R_alloc(p, sizeof(double));
   double sumq = 0.0;
   memset(sqg, 0, p * sizeof(double));
+  memset(U, 0, p * sizeof(double));
   for (int m = 0; m < k; m++) {
     double q = exp(logq[m]);
+    if (q <= 0.0) continue;
     int *model_m = INTEGER(VECTOR_ELT(modelspace, m));
     sumq += q;
     for (int i = 0; i < INTEGER(modeldim)[m]; i++) sqg[model_m[i]] += q;
   }
-  double rest = fmax(0.0, 1.0 - sumq);
-  for (int j = 0; j < p; j++) {
-    double out = Pq[j] - sqg[j];
-    if (out < 0.0) out = 0.0;
-    if (out > rest) out = rest;
-    Pq[j] = sqg[j] + out;
+  double R = fmax(0.0, 1.0 - sumq);
+  if (R > 0.0) {
+    tree_explored_marginals(tree, 0, 1.0, vars, n, U);
+    double *sumprob = (double *) R_alloc(p, sizeof(double));
+    memset(sumprob, 0, p * sizeof(double));
+    for (int s = 0; s < nsim; s++) {
+      NODEPTR node = tree;
+      int i = 0, bit;
+      for (; i < n && node != NULL; i++) {
+        bit = withprob(node->prob);
+        model[vars[i].index] = bit;
+        real_model[i] = (double) bit;
+        node = (bit == 1) ? node->one : node->zero;
+      }
+      for (; i < n; i++) {
+        double pr = dependent ?
+          node_prob_AMC(model, real_model, i, vars, n, Rparents, marg_probs,
+                        Cov, delta) :
+          got_parents(model, Rparents, i, vars, n);
+        sumprob[vars[i].index] += pr;
+        bit = withprob(pr);
+        model[vars[i].index] = bit;
+        real_model[i] = (double) bit;
+      }
+    }
+    for (int i = 0; i < n; i++)
+      U[vars[i].index] += sumprob[vars[i].index] / (double) nsim;
   }
+  for (int i = 0; i < n; i++) {
+    int j = vars[i].index;
+    Pq[j] = sqg[j] + R * fmin(1.0, U[j]);
+  }
+  for (int i = n; i < p; i++) Pq[vars[i].index] = (double) model[vars[i].index];
 }
 
 void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars,

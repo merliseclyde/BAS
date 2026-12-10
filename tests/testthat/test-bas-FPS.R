@@ -300,6 +300,36 @@ test_that("the dependent tree improves BFPS", {
   expect_lt(dep, 0.03)
 })
 
+test_that("Pq of the dependent tree: from the tree, with error a fraction of R", {
+  # with update larger than the run, q is the proposal learned in the MCMC
+  # stage, the same for every n.models with the same seed, and the run that
+  # samples all of the models gives P_q(gamma_j = 1) exactly
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  key <- function(f) vapply(f$which, paste, "", collapse = ",")
+  run <- function(nm) {
+    set.seed(11)
+    bas.lm(y ~ M + Ed + Po1 + NW + U2 + Ineq + Prob + Time, data = UScrime,
+           method = "MCMC+BAS", tree.prob = "dependent", postprob.method = "BFPS",
+           burnin.iterations = 50, train.iterations = 200, n.models = nm,
+           update = 1e6, modelprior = uniform())
+  }
+  all <- run(256)
+  expect_false(any(duplicated(key(all))))
+  expect_equal(sum(all$sampleprobs), 1, tolerance = 1e-10)
+  exact <- colSums(which.matrix(all$which, all$n.vars) * all$sampleprobs)
+  expect_equal(all$Pq, exact, tolerance = 1e-10)
+  for (nm in c(32, 128)) {
+    f <- run(nm)
+    expect_equal(f$sampleprobs, all$sampleprobs[match(key(f), key(all))],
+                 tolerance = 1e-12)
+    # simulating P_q from the root of the tree had an error of about 1e-3,
+    # up to 25 times R here
+    R <- 1 - sum(f$sampleprobs)
+    expect_lt(max(abs(f$Pq - exact)), 0.02 * R)
+  }
+})
+
 test_that("the dependent tree with force.heredity", {
   key <- function(f) vapply(f$which, paste, "", collapse = ",")
   data(Hald)

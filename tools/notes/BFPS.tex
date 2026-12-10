@@ -324,23 +324,47 @@ and makes both $0$ when every model is sampled, so that the PIPs are then
 exact.
 
 \paragraph{The marginals $P_q(\gamma_j = 1)$ (\code{Pq}).}
+Only $R_1$ enters \eqref{eq:pip}: $P_q(\gamma_j{=}1) = \sum_\Samp
+q_i\gamma_{ij} + R\, U_j$ with $U_j = P_q(\gamma_j{=}1 \mid
+\bgam\notin\Samp)$, so that $R_1 = R\,U_j$.
 \begin{itemize}
-\item Independent tree without constraints: $\rho_j$, exactly.
-\item Independent tree with heredity: the average over $N_{\mathrm{sim}}$
-  draws from $q$ of the node probabilities $\rho_k(\bgam_{<k})$
-  (Rao--Blackwellized; \code{simulate\_heredity\_marginals()}), then
-  bounded by the sample: $P_q(\gamma_j{=}1)$ is between
-  $\sum_\Samp q_i\gamma_{ij}$ and that plus $R$
-  (\code{bound\_marginals\_by\_sample()}), which removes the Monte Carlo
-  error when every model is sampled.
-\item Dependent tree: the same simulation from \eqref{eq:dep}
-  (\code{simulate\_AMC\_marginals()}).
+\item Independent tree without constraints: $P_q(\gamma_j{=}1) = \rho_j$,
+  exactly.
+\item MCMC+BAS, dependent tree or heredity
+  (\code{tree\_marginals\_unsampled()}): sampling without replacement
+  leaves on each node of the tree the probability of including its
+  variable given the path to the node \emph{and that the model was not
+  sampled}; the tree holds $q$ restricted to the models not sampled,
+  divided by $R$.  An unsampled model either passes through a node of the
+  tree at the level of $j$, or leaves the tree above it, into a branch that
+  no sampled model took, where $q$ is the proposal given the path.  The
+  first part of $U_j$ is exact: the sum over the nodes at the level of
+  $j$ of their mass (the product of the probabilities on the path) times
+  their probability.  The second is simulated: $N_{\mathrm{sim}}$ draws
+  that descend the tree and continue from where they leave it with the
+  proposal \eqref{eq:dep} (or \code{got\_parents()}), averaging its
+  probabilities (Rao--Blackwellized).  The Monte Carlo error is then a
+  fraction of $R$ (about $0.002R$ on \code{UScrime}), and $P_q$ is exact
+  when every model is sampled.
 \item AMCMC: the average of $\rho_k(\bgam^{(t)}_{<k})$ over the $T$ draws of
   the second stage.
 \end{itemize}
-$N_{\mathrm{sim}} = 10^4$, reduced (to at least $10^3$) when the cost
-$n_v^2 N_{\mathrm{sim}}$ (dependent) or $n_v p N_{\mathrm{sim}}$
-(heredity) would exceed $10^9$.  No models are fit in the simulation.
+Before, MCMC+BAS simulated $P_q$ from the root of the tree, with an error
+of order $N_{\mathrm{sim}}^{-1/2}$ (about $2\times 10^{-3}$ on
+\code{UScrime}) whatever $R$: $R_1 = P_q - \sum_\Samp q\gamma_j$ is a
+difference of two numbers of order $1/2$, and once $R$ was below about
+$0.01$ the error was as large as $R_1$ itself (11 times $R$ at
+$n = 2^{p}/2$; the clamp kept $R_1$ in $[0, R]$, and with heredity the
+simulated $P_q$ was bounded by the sample).  On \code{UScrime} with the
+dependent tree the RMSE of \code{Pq} against the exact marginals is
+$3.7\times10^{-4}$, $5.7\times10^{-5}$ and $6.0\times10^{-7}$ at $n =
+2^{10}, 2^{12}, 2^{14}$ (R about 0.24, 0.04 and 0.0004), against
+$1.6$--$1.8\times10^{-3}$ before; with heredity (\code{UScrime}, five
+variables and their interactions) $2\times10^{-6}$ against
+$3\times10^{-4}$ for the independent tree.  $N_{\mathrm{sim}} = 10^4$,
+reduced (to at least $10^3$) when the cost $n_v^2 N_{\mathrm{sim}}$
+(dependent) or $n_v p N_{\mathrm{sim}}$ (heredity) would exceed $10^9$.  No
+models are fit in the simulation.
 
 \paragraph{Numerics.}  Everything is on the log scale, since $m$ and $q$
 underflow for large $p$: sums by log-sum-exp; $\log \tilde\pi_i = \log(1 -
@@ -429,7 +453,8 @@ second stage & $T$ = \code{MCMC.iterations} i.i.d.\ draws, with
 $\Samp$ & distinct models drawn; $n_i$ used only by HH & the $n$ models
   of the BAS stage \\
 $P_q(\gamma_j=1)$ & average of $\rho_k$ over the $T$ draws & $\rho_j$;
-  simulated with heredity (bounded by the sample) or the dependent tree \\
+  from the tree with heredity or the dependent tree (exact over its nodes,
+  simulated below them) \\
 \code{postprob.method} & HT ($\pi_i = 1 - (1-q_i)^T$), HH, BFPS (four
   models), MC.freq, normalize.ML & BFPS (four models), normalize.ML \\
 HT form & HT, or BFPS GS with $\tilde\pi$ & BFPS GS with $\tilde\pi$ \\
@@ -498,19 +523,19 @@ elapsed seconds of \code{bas.lm()} (8 runs in parallel).
  & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 \\
 \midrule
 MCMC: MC.freq & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
-ASI: MC.freq & 0.44 & 0.59 & 0.77 & 0.31 & 0.48 & 0.69 & 0.69 & 0.74 & 0.79 & 4.77 & 5.81 & 8.81 \\
-AMCMC: MC.freq & 1.11 & 0.78 & 0.59 & 1.10 & 0.79 & 0.54 & 1.02 & 1.00 & 0.80 & 1.01 & 1.16 & 1.48 \\
+ASI: MC.freq & 0.44 & 0.59 & 0.77 & 0.31 & 0.48 & 0.69 & 0.69 & 0.74 & 0.79 & 4.49 & 5.67 & 8.63 \\
+AMCMC: MC.freq & 1.11 & 0.78 & 0.59 & 1.10 & 0.79 & 0.54 & 1.02 & 1.00 & 0.80 & 1.02 & 1.14 & 1.45 \\
 MCMC: normalize.ML & 1.13 & 1.07 & 1.23 & 0.84 & 0.94 & 1.07 & 0.74 & 0.55 & 0.42 & 1.00 & 1.00 & 1.00 \\
-AMCMC-IS: HT & 0.94 & 0.58 & 0.28 & 0.88 & 0.56 & 0.26 & 0.83 & 0.69 & 0.38 & 0.91 & 0.99 & 1.22 \\
-AMCMC-IS: HH & 0.99 & 0.67 & 0.43 & 0.94 & 0.67 & 0.39 & 0.93 & 0.86 & 0.64 & 0.91 & 0.99 & 1.22 \\
-AMCMC-IS: BFPS Basu, $q$ & 0.90 & 0.60 & 0.32 & 0.97 & 0.74 & 0.44 & 0.52 & 0.44 & 0.23 & 0.91 & 0.99 & 1.22 \\
-AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.94 & 0.65 & 0.46 & 0.92 & 0.67 & 0.45 & 0.49 & 0.43 & 0.23 & 0.91 & 0.99 & 1.22 \\
-MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.32 & 1.93 & 3.26 \\
-MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.72 & 2.35 & 3.78 \\
-MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.72 & 2.35 & 3.78 \\
-MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.39 & 2.05 & 3.53 \\
-MCMC+BAS dep: BFPS Basu, $q$ & 0.33 & 0.17 & 0.08 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 2.18 & 2.75 & 4.20 \\
-MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.34 & 0.20 & 0.11 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 2.18 & 2.75 & 4.20 \\
+AMCMC-IS: HT & 0.94 & 0.58 & 0.28 & 0.88 & 0.56 & 0.26 & 0.83 & 0.69 & 0.38 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: HH & 0.99 & 0.67 & 0.43 & 0.94 & 0.67 & 0.39 & 0.93 & 0.86 & 0.64 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.90 & 0.60 & 0.32 & 0.97 & 0.74 & 0.44 & 0.52 & 0.44 & 0.23 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.94 & 0.65 & 0.46 & 0.92 & 0.67 & 0.45 & 0.49 & 0.43 & 0.23 & 0.91 & 1.00 & 1.20 \\
+MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.28 & 1.91 & 3.23 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.72 & 2.37 & 3.86 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.72 & 2.37 & 3.86 \\
+MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.35 & 2.01 & 3.45 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.31 & 0.14 & 0.05 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 1.93 & 2.57 & 4.17 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.29 & 0.14 & 0.05 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 1.93 & 2.57 & 4.17 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -537,8 +562,8 @@ MCMC+BAS ind: normalize.ML, kept & 0.026 & 0.069 & 0.000 & 0.190 & 0.055 & 0.009
 MCMC+BAS ind: BFPS Basu, $q$ & 0.017 & 0.032 & 0.000 & 0.141 & 0.035 & 0.004 & 0.034 & 0.001 & 0.004 & 0.000 & 0.028 \\
 MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.014 & 0.038 & 0.000 & 0.145 & 0.032 & 0.003 & 0.036 & 0.000 & 0.002 & 0.000 & 0.025 \\
 MCMC+BAS dep: normalize.ML, kept & 0.027 & 0.042 & 0.001 & 0.205 & 0.053 & 0.005 & 0.032 & 0.001 & 0.012 & 0.001 & 0.023 \\
-MCMC+BAS dep: BFPS Basu, $q$ & 0.016 & 0.017 & 0.001 & 0.204 & 0.031 & 0.002 & 0.012 & 0.000 & 0.004 & 0.000 & 0.002 \\
-MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.016 & 0.019 & 0.001 & 0.203 & 0.040 & 0.003 & 0.013 & 0.000 & 0.003 & 0.000 & 0.003 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.016 & 0.017 & 0.001 & 0.204 & 0.030 & 0.001 & 0.011 & 0.000 & 0.003 & 0.000 & 0.001 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.015 & 0.019 & 0.001 & 0.203 & 0.040 & 0.001 & 0.013 & 0.000 & 0.002 & 0.000 & 0.002 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -639,23 +664,22 @@ MCMC+BAS dep: BFPS GS, $\tilde\pi$ & -0.018 & 0.018 & -0.001 & -0.579 & 0.017 & 
 
 \paragraph{Equal time.}  MCMC+BAS takes 2 to 4 times as long as MCMC with
 the same budget (Table~\ref{tab:ratio}: it fits $M$ models in the BAS stage
-after $M$ training iterations, and the dependent tree simulates its
-marginals).  Against MC.freq of MCMC with four times the budget (the next
-level), which takes about as long (time ratio 0.97 and 1.27), MCMC+BAS
-with the dependent tree and BFPS (Basu, $q$) has 0.70 and 0.37 of the PIP
-error, 0.79 and 0.41 of the error of the fitted values (GS, $\tilde\pi$:
+after $M$ training iterations).  Against MC.freq of MCMC with four times
+the budget (the next level), which takes about as long (time ratio 0.87
+and 1.20), MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has 0.65
+and 0.30 of the PIP error (GS, $\tilde\pi$: 0.61 and 0.32), 0.79 and 0.41 of the error of the fitted values (GS, $\tilde\pi$:
 0.62 and 0.33), and 0.44 and 0.18 of the total variation (geometric means
 over the cases, levels 1 and 2 against 2 and 3).  Against AMCMC's MC.freq
-with four times the budget (time ratio 0.84 and 0.86) the PIP error ratios
-are 0.89 and 0.63; against ASI with four times the budget, which takes 6
-to 7 times as long, 1.19 and 0.48.  AMCMC-IS takes about the time of MCMC,
+with four times the budget (time ratio 0.76 and 0.83) the PIP error ratios
+are 0.83 and 0.51; against ASI with four times the budget, which takes 7
+times as long, 1.11 and 0.39.  AMCMC-IS takes about the time of MCMC,
 so its comparison at equal time is the one at equal budget.
 
 \paragraph{Findings.}
 \begin{enumerate}
 \item \emph{The new estimators beat the Monte Carlo frequencies.}
   MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has, relative to
-  MC.freq of MCMC with the same budget, 0.33, 0.17 and 0.08 of the PIP
+  MC.freq of MCMC with the same budget, 0.31, 0.14 and 0.05 of the PIP
   error, 0.32, 0.17 and 0.06 of the error of the fitted values, and 0.28,
   0.11 and 0.02 of the total variation, at budget levels 1, 2 and 3; it is
   also ahead at equal time (above).  Its advantage grows with the budget:
@@ -668,9 +692,9 @@ so its comparison at equal time is the one at equal budget.
   (0.74 to 0.42) but not the PIPs (1.07 to 1.23).
 \item \emph{BFPS against normalize.ML on the same sampler.}  For MCMC+BAS,
   BFPS (using only the models of the BAS stage) improves on renormalizing
-  the models of both stages, its previous default: PIP error 0.33 against
+  the models of both stages, its previous default: PIP error 0.31 against
   0.80 (dependent tree) and 0.55 against 0.71 (independent) at level 1, and
-  0.08 against 0.12 and 0.20 against 0.27 at level 3.
+  0.05 against 0.12 and 0.20 against 0.27 at level 3.
 \item \emph{AMCMC with importance sampling} costs about as much as MCMC.
   HT has 0.94, 0.58 and 0.28 of MCMC's PIP error; BFPS on the same draws
   has similar PIP errors but the best total variation of the
@@ -678,18 +702,25 @@ so its comparison at equal time is the one at equal budget.
   against 0.83, 0.69 and 0.38 for HT), as it puts $m_i/\hat C$ on the
   sampled models rather than a ratio estimate.  Sampling without
   replacement (MCMC+BAS) is better than with replacement at every budget,
-  at 2 to 3 times the time.
+  at 2 to 4 times the time.
 \item \emph{The dependent tree} is better than the independent one at
   every budget for the PIPs and the fitted values (Table~\ref{tab:ratio}),
-  for 10 to 25\% more time.
+  for 8 to 12\% more time.
 \item \emph{Basu with $q$ and GS with $\tilde\pi$} have similar errors:
-  with the dependent tree Basu with $q$ has the smaller PIP error (0.33,
-  0.17, 0.08 against 0.34, 0.20, 0.11), with the independent tree GS with
+  with the dependent tree their PIP errors are nearly equal (0.31, 0.14,
+  0.05 for Basu with $q$, 0.29, 0.14, 0.05 for GS with $\tilde\pi$), with
+  the independent tree GS with
   $\tilde\pi$ (0.50, 0.23, 0.14 against 0.55, 0.29, 0.20); GS with
   $\tilde\pi$ is slightly better on the fitted values (dependent tree:
   0.25, 0.14, 0.05 against 0.32, 0.17, 0.06).  As before, Basu with $q$ underestimates
   the missing mass in nearly every case, while GS with $\tilde\pi$ errs in
   either direction and usually by less (Table~\ref{tab:logc}).
+\item \emph{The marginals $P_q$ from the tree.}  Taking $P_q$ for the
+  dependent tree from the tree (exact over its nodes) rather than
+  simulating it from the root reduced the PIP error of BFPS by factors of
+  0.93, 0.82 and 0.59 (Basu, $q$) and 0.85, 0.72 and 0.48 (GS,
+  $\tilde\pi$) at levels 1, 2 and 3, with the same samples (the other
+  metrics do not depend on $P_q$), and made each run about 25\% faster.
 \item \emph{Exceptions.}  On \code{diabetes} ($p = 10$) the budgets are
   16, 32 and 128 models, so that AMCMC trains for 4 to 32 iterations and
   MCMC+BAS for 16 to 128: no estimator does well at level 2 (PIP errors
@@ -716,8 +747,7 @@ $\log q$, dependent tree & \code{compute\_sampleprobs\_modelspace\_AMC()},
 $\mu$, $\Sigma$ & \code{update\_Cov()} (\code{src/amcmc-funs.c}) \\
 removing a sampled model from the tree & \code{update\_tree\_range()},
   \code{update\_tree\_AMC()} \\
-$P_q$ & \code{simulate\_heredity\_marginals()},
-  \code{bound\_marginals\_by\_sample()}, \code{simulate\_AMC\_marginals()} \\
+$P_q$ (MCMC+BAS) & \code{tree\_marginals\_unsampled()} \\
 $\tau$, $\tilde\pi$ & \code{solve\_log\_tau()}, \code{log\_size\_pi()}
   (\code{src/model\_probabilities.c}) \\
 $\hat C$, model probabilities, $w_i$, $\hat\pi_j$ &

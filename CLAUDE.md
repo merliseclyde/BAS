@@ -110,8 +110,12 @@ Things that are easy to get wrong:
   `vars[i].prob` through `got_parents()` (independent tree,
   `compute_sampleprobs_modelspace_tree()`), not `Rprobs`, the marginal
   inclusion probabilities, which can be 0 for a variable the tree samples.
-  With heredity the marginals Pq are simulated and bounded by the sample
-  (`bound_marginals_by_sample()`).
+  For MCMC+BAS with the dependent tree or heredity, Pq comes from the tree
+  at the end of the BAS stage (`tree_marginals_unsampled()`): its nodes
+  hold q restricted to the models not sampled, so Pq is exact over the
+  nodes and simulated only in the branches no sampled model took (error a
+  fraction of R = 1 - sum q).  This needs the tree to have been updated for
+  every sampled model with the probabilities that give `sampleprobs`.
 
 ## Benchmarks: `tools/benchmarks/` (in `.Rbuildignore`)
 

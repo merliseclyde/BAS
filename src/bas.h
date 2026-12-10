@@ -148,15 +148,11 @@ void compute_sampleprobs_modelspace_tree(SEXP modelspace, SEXP modeldim,
                                          SEXP Rlogq, struct Var *vars,
                                          int n, int p, int k, int *model,
                                          SEXP Rparents);
-void bound_marginals_by_sample(SEXP modelspace, SEXP modeldim, double *logq,
-                               int k, int p, double *Pq);
-void simulate_heredity_marginals(struct Var *vars, int n, int p,
-                                 SEXP Rparents, int nsim, int *model,
-                                 double *Pq);
-void simulate_AMC_marginals(struct Var *vars, int n, int p, SEXP Rparents,
-                            double *marg_probs, double *Cov, double delta,
-                            int nsim, int *model, double *real_model,
-                            SEXP modeldim, double *Pq, double *logZ);
+void tree_marginals_unsampled(NODEPTR tree, SEXP modelspace, SEXP modeldim,
+                              double *logq, int k, struct Var *vars, int n,
+                              int p, SEXP Rparents, int dependent,
+                              double *marg_probs, double *Cov, double delta,
+                              int nsim, int *model, double *Pq);
   
 void update_tree_file(struct Node *tree, SEXP modeldim, struct Var *vars, int k, int p, int n, int kt, FILE *file);
 double random_switch_heredity(int *model, struct Var *vars, int n, int pmodel, int *varin, int *varout, SEXP Rparents);
