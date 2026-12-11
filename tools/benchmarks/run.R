@@ -16,7 +16,12 @@
 # MCMC+BAS has a burnin of M/4 and M training iterations (2M for
 # MCMC+BAS-dep-2M); ASI runs 2M iterations after a burnin of M/2, with the
 # settings of Griffin et al. (25 chains; ASI-init starts them at the null
-# model).  Metrics, against the exact
+# model; ASI-RB with asi.control = list(RB = TRUE)).  AMCMC-4x is AMCMC with
+# four times the budget (equal time); AMCMC-RB has amcmc.control =
+# list(RB.all = TRUE).  The estimator RB is the Rao-Blackwellized PIPs
+# (probne0.RB) with the frequencies for the rest.  The tier 2 reference is
+# from --ref.methods (default MCMC,AMCMC-RB), four runs of --ref.iterations
+# each.  Metrics, against the exact
 # posterior (tier 2: against the reference, for the PIPs and fitted values
 # only):
 #   pip_rmse, pip_max   marginal inclusion probabilities (not the intercept)
@@ -29,6 +34,9 @@
 #                       sampled, a lower bound)
 #   fit_rmse            BMA fitted values, RMSE / sd(y)
 #   cpu                 elapsed seconds of the call to bas.lm()
+#   cpu_time            its CPU seconds (user + system): a job started in
+#                       the background (nice 5) can be throttled, so that
+#                       elapsed time overstates the cost
 #   n_models            distinct models in the result
 
 args <- commandArgs(TRUE)
@@ -44,6 +52,8 @@ only_cases <- opt("cases", NA)
 only_methods <- opt("methods", NA)
 tier <- as.integer(opt("tier", "1"))
 ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
+# the samplers of the tier 2 reference, four runs each
+ref_methods <- strsplit(opt("ref.methods", "MCMC,AMCMC-RB"), ",")[[1]]
 
 if (!is.na(lib)) {
   suppressMessages(library(BAS, lib.loc = lib))
@@ -110,9 +120,11 @@ truth_for <- function(case) {
   tr
 }
 
-# the reference for tier 2: the average of four long MCMC runs, of the PIPs
-# (frequencies) and the BMA fitted values (weighted by the frequencies); pips
-# holds the four runs, to show how well they agree.  (ASI is not used: from
+# the reference for tier 2: the average of four long runs of each of
+# ref_methods (MCMC: frequencies; AMCMC-RB: AMCMC with RB.all = TRUE, its
+# Rao-Blackwellized PIPs), of the PIPs and the BMA fitted values (weighted by
+# the frequencies); pips holds the runs, to show how well they agree
+# (pip_sampler: the average of each sampler's runs).  (ASI is not used: from
 # models drawn with the prior inclusion probability 0.5 a chain can be
 # trapped at a large model, and from the null model, on tecator, at the null
 # model.)
@@ -120,22 +132,32 @@ reference_for <- function(case, file) {
   X <- centered_X(case)
   p <- ncol(X)
   L <- ref_iterations
-  runs <- parallel::mclapply(1:4, function(r) {
+  jobs <- expand.grid(r = 1:4, sampler = ref_methods, stringsAsFactors = FALSE)
+  runs <- parallel::mclapply(seq_len(nrow(jobs)), function(k) {
+    r <- jobs$r[k]; sampler <- jobs$sampler[k]
     set.seed(1000 + r)
     t0 <- proc.time()[["elapsed"]]
-    f <- bas.lm(case$formula, data = case$data, method = "MCMC",
-                MCMC.iterations = L, burnin.iterations = L / 10)
+    f <- switch(sampler,
+      "MCMC" = bas.lm(case$formula, data = case$data, method = "MCMC",
+                      MCMC.iterations = L, burnin.iterations = L / 10),
+      "AMCMC-RB" = bas.lm(case$formula, data = case$data, method = "AMCMC",
+                          MCMC.iterations = L, burnin.iterations = L / 20,
+                          train.iterations = L / 20,
+                          amcmc.control = list(RB.all = TRUE)))
     w <- f$freq / sum(f$freq)
-    list(pip = f$probne0.MCMC, fitted = drop(X %*% bma_slopes(f, w)),
-         sampler = "MCMC", cpu = proc.time()[["elapsed"]] - t0,
+    list(pip = if (sampler == "AMCMC-RB") f$probne0.RB else f$probne0.MCMC,
+         fitted = drop(X %*% bma_slopes(f, w)),
+         sampler = sampler, cpu = proc.time()[["elapsed"]] - t0,
          namesx = f$namesx)
-  }, mc.cores = cores)
+  }, mc.cores = cores, mc.preschedule = FALSE)
   pips <- sapply(runs, `[[`, "pip")
   colnames(pips) <- sapply(runs, `[[`, "sampler")
   y <- model.response(model.frame(case$formula, case$data))
   tr <- list(lw = NULL, logC = NA, pip = rowMeans(pips),
              fitted = rowMeans(sapply(runs, `[[`, "fitted")),
              sdy = sd(y), p = p, namesx = runs[[1]]$namesx, pips = pips,
+             pip_sampler = sapply(split(seq_len(ncol(pips)), colnames(pips)),
+                                  function(j) rowMeans(pips[, j, drop = FALSE])),
              ref_iterations = L, ref_cpu = sapply(runs, `[[`, "cpu"))
   saveRDS(tr, file)
   tr
@@ -149,7 +171,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-IS", "ASI", "ASI-init")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
@@ -171,6 +193,12 @@ run_sampler <- function(case, method, M, p) {
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                      burnin.iterations = max(1, M %/% 4),
                      train.iterations = max(1, M %/% 4)),
+    "AMCMC-4x" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 8 * M,
+                        burnin.iterations = M, train.iterations = M),
+    "AMCMC-RB" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                        burnin.iterations = max(1, M %/% 4),
+                        train.iterations = max(1, M %/% 4),
+                        amcmc.control = list(RB.all = TRUE)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", importance.sampling = TRUE,
                         MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                         train.iterations = max(1, M %/% 4)),
@@ -178,7 +206,9 @@ run_sampler <- function(case, method, M, p) {
                    burnin.iterations = max(1, M %/% 2)),
     "ASI-init" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
                         burnin.iterations = max(1, M %/% 2),
-                        asi.control = list(start = "initial"))
+                        asi.control = list(start = "initial")),
+    "ASI-RB" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
+                      burnin.iterations = max(1, M %/% 2), asi.control = list(RB = TRUE))
   )
 }
 
@@ -193,8 +223,11 @@ estimators_for <- function(f, method, M) {
   switch(method,
     "BAS" = list(renorm = list(post = f$postprobs, bma = f$postprobs, pip = f$probne0,
                                missing = 0, logC = log_sum_exp(lw))),
-    "MCMC" = , "AMCMC" = list(freq = freq, renorm = renorm),
+    "MCMC" = , "AMCMC" = , "AMCMC-4x" = list(freq = freq, renorm = renorm),
     "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
+    # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest
+    "AMCMC-RB" = , "ASI-RB" = list(freq = freq, renorm = renorm,
+                                   RB = modifyList(freq, list(pip = f$probne0.RB))),
     "MCMC+BAS" = , "MCMC+BAS-dep" = , "MCMC+BAS-dep-2M" = list(
       renorm = renorm,
       BFPS = list(post = f$postprobs, bma = f$postprobs.bma, pip = f$probne0,
@@ -225,12 +258,14 @@ run_task <- function(task, cases) {
   X <- centered_X(case)
   M <- budget_models(tr$p, task$budget)
   set.seed(task$seed)
-  t0 <- proc.time()[["elapsed"]]
+  t0 <- proc.time()
   f <- tryCatch(suppressWarnings(run_sampler(case, task$method, M, tr$p)),
                 error = function(e) e)
-  cpu <- proc.time()[["elapsed"]] - t0
+  t1 <- proc.time() - t0
+  cpu <- t1[["elapsed"]]
+  cpu_time <- t1[["user.self"]] + t1[["sys.self"]]
   base <- data.frame(case = task$case, method = task$method, budget = task$budget,
-                     M = M, seed = task$seed, cpu = cpu)
+                     M = M, seed = task$seed, cpu = cpu, cpu_time = cpu_time)
   if (inherits(f, "error")) {
     res <- cbind(base, estimator = NA, error = conditionMessage(f))
     saveRDS(res, file)
@@ -286,7 +321,7 @@ results <- parallel::mclapply(split(tasks, seq_len(nrow(tasks))), run_task,
 bad <- vapply(results, function(r) inherits(r, "try-error"), NA)
 if (any(bad)) message(sum(bad), " runs failed in mclapply")
 results <- do.call(rbind, lapply(results[!bad], function(r) {
-  cols <- c("case", "method", "budget", "M", "seed", "cpu", "estimator", "error",
+  cols <- c("case", "method", "budget", "M", "seed", "cpu", "cpu_time", "estimator", "error",
             "n_models", "pip_rmse", "pip_max", "tv", "l1_sampled", "missing_est",
             "missing_true", "logC_est", "logC_err", "fit_rmse")
   for (cc in setdiff(cols, names(r))) r[[cc]] <- NA

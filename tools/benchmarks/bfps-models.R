@@ -31,6 +31,9 @@
 #   dmissing     error of the estimated probability of the models not
 #                sampled (estimators with q only)
 #   cpu          elapsed seconds of the call to bas.lm()
+#   cpu_time     its CPU seconds (user + system): a job started in the
+#                background (nice 5) can be throttled, so that elapsed time
+#                overstates the cost
 #
 # AMCMC n0=cp: AMCMC (the coupled adaptive sampler) with the prior of the
 # covariance of the indicators worth c p observations (lambda = p + 1 + c p;
@@ -251,18 +254,23 @@ run_task <- function(i) {
   tr <- truth_for(cs)
   X <- centered_X(cs)
   set.seed(t$seed)
-  tm <- system.time(f <- run_sampler(cs, t$sampler, t$M))[["elapsed"]]
+  st <- system.time(f <- run_sampler(cs, t$sampler, t$M))
+  tm <- st[["elapsed"]]
   n.draws <- if (t$sampler == "AMCMC-IS") 2 * t$M else 1
   rows <- estimates(tr, X, f, t$sampler, n.draws)
   cpu <- setNames(rep(tm, length(rows)), names(rows))
+  ctime <- setNames(rep(st[["user.self"]] + st[["sys.self"]], length(rows)), names(rows))
   if (grepl("MCMC\\+BAS", t$sampler)) {
     set.seed(t$seed)
-    tk <- system.time(g <- run_sampler(cs, t$sampler, t$M, keep = TRUE))[["elapsed"]]
+    sk <- system.time(g <- run_sampler(cs, t$sampler, t$M, keep = TRUE))
+    tk <- sk[["elapsed"]]
     rows[["normalize.ML, kept"]] <- score(tr, X, g, g$postprobs, g$postprobs, g$probne0)
     cpu[["normalize.ML, kept"]] <- tk
+    ctime[["normalize.ML, kept"]] <- sk[["user.self"]] + sk[["sys.self"]]
   }
   res <- do.call(rbind, lapply(names(rows), function(e)
-    data.frame(t, estimator = e, t(rows[[e]]), cpu = cpu[[e]], row.names = NULL)))
+    data.frame(t, estimator = e, t(rows[[e]]), cpu = cpu[[e]],
+               cpu_time = ctime[[e]], row.names = NULL)))
   saveRDS(res, file)
   res
 }
@@ -276,7 +284,8 @@ write.csv(res, file.path(out, "bfps-models.csv"), row.names = FALSE)
 # ---- summaries ------------------------------------------------------------
 
 res$variant <- paste0(res$sampler, ": ", res$estimator)
-metrics <- c("pip_rmse", "tv", "post_rmse", "fit_rmse", "dmissing", "cpu", "n_models")
+metrics <- c("pip_rmse", "tv", "post_rmse", "fit_rmse", "dmissing", "cpu", "cpu_time",
+             "n_models")
 s <- aggregate(res[, metrics], by = res[, c("case", "level", "M", "variant")],
                FUN = mean, na.action = na.pass)
 s$logC_rmse <- aggregate(res$dlogC^2, by = res[, c("case", "level", "M", "variant")],
