@@ -21,9 +21,9 @@ test_that("AMCMC estimates the inclusion probabilities of UScrime", {
   # the estimates are the frequencies after burnin and training
   expect_equal(f$probne0, f$probne0.MCMC)
   # each setting of the proposal: zeta < 1, the independence sampler, no
-  # forgetting, no reordering
+  # forgetting, no reordering, no Rao-Blackwellization in the burnin
   for (ctrl in list(list(zeta = 0.5), list(eps = 1), list(eps = 0),
-                    list(forget = FALSE), list(reorder = 0))) {
+                    list(forget = FALSE), list(reorder = 0), list(RB = FALSE))) {
     set.seed(2)
     g <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
                 amcmc.control = ctrl)
@@ -53,6 +53,34 @@ test_that("weak shrinkage of the covariance is worse (self-reinforcement)", {
   expect_lt(err(NULL), err(17))
 })
 
+test_that("the Rao-Blackwellized burnin helps short runs", {
+  d <- crime()
+  exact <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  err <- function(RB) {
+    mean(sapply(1:3, function(s) {
+      set.seed(s)
+      f <- bas.lm(y ~ ., data = d, method = "AMCMC", burnin.iterations = 64,
+                  train.iterations = 64, MCMC.iterations = 512,
+                  amcmc.control = list(RB = RB))
+      sqrt(mean((f$probne0 - exact$probne0)^2))
+    }))
+  }
+  expect_lt(err(TRUE), err(FALSE))
+})
+
+test_that("the Rao-Blackwellized burnin with a singular X'X", {
+  # x2 duplicates x1: the conditionals of a model with both are not
+  # computed, and its indicators are used
+  set.seed(5)
+  n <- 50
+  x1 <- rnorm(n); x3 <- rnorm(n)
+  d <- data.frame(y = x1 + rnorm(n), x1 = x1, x2 = x1, x3 = x3)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", burnin.iterations = 200,
+              MCMC.iterations = 500, initial_model = c(1, 1, 1, 0))
+  expect_equal(sum(f$freq), 500)
+  expect_true(all(f$probne0 >= 0 & f$probne0 <= 1))
+})
+
 test_that("AMCMC with all variables fixed", {
   data(Hald)
   set.seed(4)
@@ -76,6 +104,8 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(reorder = NA)), "reorder must be in")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(forget = "yes")), "forget must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(RB = NA)), "RB must be")
   expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
                         amcmc.control = list(zeta = 0.5)),
                  "only used with method = \"AMCMC\"")

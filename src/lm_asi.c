@@ -49,14 +49,19 @@ static inline double inv_logit(double x) {
    sampled variables (vars[0], ..., vars[n-1]), from the model, with RSS of
    the models with variable j added or dropped from rank-one updates of
    A^{-1}, A = X_g'X_g.  Returns 0 (and leaves cond) if A is not positive
-   definite. */
-static int asi_conditionals(int *model, int pm, struct Var *vars, int n,
+   definite.  Also used by AMCMC (lm_amcmc_growable.c) in its burnin, with
+   cache, the hash table of the log marginal likelihoods of the models
+   visited, from which the marginal likelihoods of the model and its
+   neighbours are taken when there and to which those computed are added
+   (ASI passes NULL). */
+int asi_conditionals(int *model, int pm, struct Var *vars, int n,
                             int p, int nobs, double *XtX, double *XtY,
                             double yty, double SSY, double alpha, int method,
                             double RSquareFull, SEXP modelprior,
                             int noInclusionIs1, int bernoulli, double *hyper,
                             int *S, int *posS, double *A, double *b,
-                            double *beta, double *w, double *cond)
+                            double *beta, double *w, double *cond,
+                            model_cache *cache)
 {
   int k = 0, i, j, l, info = 0, inc = 1;
   double one = 1.0, zero = 0.0;
@@ -79,7 +84,9 @@ static int asi_conditionals(int *model, int pm, struct Var *vars, int n,
   for (i = 0; i < k; i++) RSS -= b[i] * beta[i];
   R2 = (k <= 1) ? 0.0 : 1.0 - RSS / SSY;
   if (R2 < 0.0) R2 = 0.0;
-  gexpectations(p, k, nobs, R2, alpha, method, RSquareFull, SSY, &lm0, &shr);
+  int cw;
+  if (!model_cache_lookup(cache, model, vars, &lm0, &cw))
+    gexpectations(p, k, nobs, R2, alpha, method, RSquareFull, SSY, &lm0, &shr);
   double lp0 = compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
   double lp_plus = 0.0, lp_minus = 0.0;
   if (!bernoulli) {
@@ -89,36 +96,49 @@ static int asi_conditionals(int *model, int pm, struct Var *vars, int n,
   for (i = 0; i < n; i++) {
     j = vars[i].index;
     double diff, lpj;
+    /* the neighbour with variable j flipped, from the table if there */
+    model[j] = 1 - model[j];
+    int cached = model_cache_lookup(cache, model, vars, &lmj, &cw);
+    model[j] = 1 - model[j];
     if (model[j] == 1) {
       /* dropped: RSS + beta_j^2 / (A^{-1})_jj */
       int pos = posS[j];
-      double RSSm = RSS + beta[pos] * beta[pos] / A[pos * k + pos];
-      R2 = (k - 1 <= 1) ? 0.0 : 1.0 - RSSm / SSY;
-      if (R2 < 0.0) R2 = 0.0;
-      gexpectations(p, k - 1, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+      if (!cached) {
+        double RSSm = RSS + beta[pos] * beta[pos] / A[pos * k + pos];
+        R2 = (k - 1 <= 1) ? 0.0 : 1.0 - RSSm / SSY;
+        if (R2 < 0.0) R2 = 0.0;
+        gexpectations(p, k - 1, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+      }
       lpj = bernoulli ? lp0 - log(hyper[j]) + log1p(-hyper[j]) : lp_minus;
       diff = (lm0 + lp0) - (lmj + lpj);
     } else {
       /* added: d = x_j'x_j - u'A^{-1}u, e = x_j'y - u'beta, RSS - e^2/d */
-      double d = xtx_elt(XtX, p, j, j), e = XtY[j];
-      for (l = 0; l < k; l++) {
-        w[l] = xtx_elt(XtX, p, S[l], j);
-        e -= w[l] * beta[l];
+      if (!cached) {
+        double d = xtx_elt(XtX, p, j, j), e = XtY[j];
+        for (l = 0; l < k; l++) {
+          w[l] = xtx_elt(XtX, p, S[l], j);
+          e -= w[l] * beta[l];
+        }
+        for (l = 0; l < k; l++) {
+          double Aw = 0.0;
+          for (int m = 0; m < k; m++) Aw += A[m * k + l] * w[m];
+          d -= w[l] * Aw;
+        }
+        int rankj = k + 1;
+        double RSSp = RSS;
+        if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
+        else rankj = k;      /* collinear with the model: the fit is unchanged */
+        R2 = 1.0 - RSSp / SSY;
+        if (R2 < 0.0) R2 = 0.0;
+        gexpectations(p, rankj, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
       }
-      for (l = 0; l < k; l++) {
-        double Aw = 0.0;
-        for (int m = 0; m < k; m++) Aw += A[m * k + l] * w[m];
-        d -= w[l] * Aw;
-      }
-      int rankj = k + 1;
-      double RSSp = RSS;
-      if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
-      else rankj = k;      /* collinear with the model: the fit is unchanged */
-      R2 = 1.0 - RSSp / SSY;
-      if (R2 < 0.0) R2 = 0.0;
-      gexpectations(p, rankj, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
       lpj = bernoulli ? lp0 + log(hyper[j]) - log1p(-hyper[j]) : lp_plus;
       diff = (lmj + lpj) - (lm0 + lp0);
+    }
+    if (!cached) {
+      model[j] = 1 - model[j];
+      model_cache_insert(cache, model, vars, lmj);
+      model[j] = 1 - model[j];
     }
     cond[i] = R_FINITE(diff) ? inv_logit(diff) : ((diff > 0) ? 1.0 : 0.0);
   }
@@ -462,7 +482,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                       XtY, yty, SSY, alpha, imethod, RSquareFull,
                                       modelprior, noInclusionIs1, bernoulli, hyper,
                                       S, posS, Awork, bwork, betawork, wwork,
-                                      cond) ? 1 : -1;
+                                      cond, NULL) ? 1 : -1;
       if (doRB && counted) {
         for (i = 0; i < n; i++)
           REAL(RBprobs)[vars[i].index] += (cstatus[c] == 1) ? cond[i]

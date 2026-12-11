@@ -534,11 +534,15 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' independently of the current model (default 0.05; 1 is the adaptive
 #' independence sampler); \code{forget}, whether to halve the weight of the
 #' models visited so far at iterations 16, 32, 64, ..., so that the
-#' proposal forgets the start of the chain (default TRUE); and
+#' proposal forgets the start of the chain (default TRUE);
 #' \code{reorder}, the fraction of the adaptive iterations in which the
 #' variables of the proposal are reordered, the most certain first (default
-#' 0.1; the adaptation must eventually stop reordering).  Ignored with the
-#' other methods.
+#' 0.1; the adaptation must eventually stop reordering); and \code{RB},
+#' whether in the burnin the mean of the proposal averages the
+#' Rao-Blackwellized conditional probabilities of inclusion of each variable
+#' given the others in the current model, as ASI does, rather than its
+#' indicators (default TRUE; it keeps a short run from learning its own
+#' early states).  Ignored with the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 #' \code{method = "MCMC+BAS"}).
@@ -585,10 +589,11 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' with large model spaces, e.g. > 2^25. default; used in determining rank of 
 #' X^TX in Cholesky decomposition with pivoting.
 #' @param MCMC.cache Memory limit in megabytes (default 100) for keeping the
-#' log marginal likelihoods of models that the \code{"MCMC"} sampler
-#' fits but does not store (proposals that are
-#' rejected, or accepted but not kept because of thinning), so that a model
-#' proposed again is not refit.  Such a model that is later accepted is
+#' log marginal likelihoods of models that the \code{"MCMC"} and
+#' \code{"AMCMC"} samplers fit but do not store (proposals that are
+#' rejected, or accepted but not kept because of thinning, and for AMCMC the
+#' neighbours of the current model in its Rao-Blackwellized burnin), so that
+#' a model proposed again is not refit.  Such a model that is later accepted is
 #' refit to obtain its coefficients and standard errors.  The models are kept
 #' in a hash table as a bit set with the log marginal likelihood,
 #' \code{8 * ceiling(p/64) + 12} bytes in a table that is at most half full,
@@ -1448,7 +1453,7 @@ bas.lm <- function(formula,
       modelprior = modelprior,
       update = as.integer(update),
       Rbestmodel = as.integer(bestmodel),
-      Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder)),
+      Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder, amc$RB)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1461,7 +1466,8 @@ bas.lm <- function(formula,
       Rexpand = expand,
       RnModelsMax = as.integer(n.models.max),
       as.integer(train.iterations),
-      Rdrop = as.integer(!keep.first.stage)
+      Rdrop = as.integer(!keep.first.stage),
+      RcacheMB = as.numeric(MCMC.cache)
     ),
     "ASI" = .Call(
       C_asi_lm,
@@ -1640,7 +1646,7 @@ bas.lm <- function(formula,
 # settings of the coupled proposal of AMCMC (method = "AMCMC")
 .amcmc.control <- function(control) {
   if (!is.list(control)) stop("amcmc.control must be a list")
-  defaults <- list(zeta = 1, eps = 0.05, forget = TRUE, reorder = 0.1)
+  defaults <- list(zeta = 1, eps = 0.05, forget = TRUE, reorder = 0.1, RB = TRUE)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1650,8 +1656,10 @@ bas.lm <- function(formula,
   if (!in01(out$zeta)) stop("amcmc.control$zeta must be in [0, 1]")
   if (!in01(out$eps)) stop("amcmc.control$eps must be in [0, 1]")
   if (!in01(out$reorder)) stop("amcmc.control$reorder must be in [0, 1]")
-  if (!(is.logical(out$forget) && length(out$forget) == 1 && !is.na(out$forget))) {
-    stop("amcmc.control$forget must be TRUE or FALSE")
+  for (nm in c("forget", "RB")) {
+    if (!(is.logical(out[[nm]]) && length(out[[nm]]) == 1 && !is.na(out[[nm]]))) {
+      stop("amcmc.control$", nm, " must be TRUE or FALSE")
+    }
   }
   out
 }

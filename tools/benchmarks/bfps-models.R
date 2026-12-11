@@ -35,11 +35,14 @@
 # AMCMC n0=cp: AMCMC (the coupled adaptive sampler) with the prior of the
 # covariance of the indicators worth c p observations (lambda = p + 1 + c p;
 # the default, lambda = 65 p + 1, is worth 64 p), MC.freq and normalize.ML
-# only.  AMCMC no-forget: the default without forgetting the early draws.
+# only.  AMCMC no-forget: the default without forgetting the early draws;
+# AMCMC no-RB: with the mean of the proposal in the burnin from the
+# indicators rather than the Rao-Blackwellized conditionals.
 #   n_models     distinct models with positive probability
 #
 #   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=10 \
 #     --cores=8 [--cases=UScrime,Boston] [--levels=1,2,3] [--samplers=MCMC,ASI]
+#     [--min-models=16]
 #
 # Results are cached in <out>/tasks (delete them when the samplers change);
 # writes <out>/bfps-models.csv, <out>/bfps-models-summary.csv and
@@ -57,6 +60,9 @@ cores <- as.integer(opt("cores", "4"))
 only_cases <- opt("cases", NA)
 levels <- as.integer(strsplit(opt("levels", "1,2,3"), ",")[[1]])
 only_samplers <- opt("samplers", NA)
+# the smallest budget M (the chains run 2M iterations): 16 by default; the
+# AMCMC paper uses 512, so that every chain runs at least 1024 iterations
+min_models <- as.integer(opt("min-models", "16"))
 if (!is.na(lib)) suppressMessages(library(BAS, lib.loc = lib)) else suppressMessages(library(BAS))
 library(parallel)
 source(file.path("tools", "benchmarks", "cases.R"))
@@ -116,15 +122,16 @@ truth_for <- function(case) {
   tr
 }
 
-budget_models <- function(p, level) max(16, round(2^p * c(1 / 128, 1 / 32, 1 / 8)[level]))
+budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 32, 1 / 8)[level]))
 
 # ---- the samplers ------------------------------------------------------------
 
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
-              "AMCMC no-forget", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+              "AMCMC no-forget", "AMCMC no-RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) samplers <- intersect(samplers, strsplit(only_samplers, ",")[[1]])
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
-is_amcmc_chain <- function(sampler) sampler == "AMCMC no-forget" || is_amcmc_n0(sampler)
+is_amcmc_chain <- function(sampler) sampler %in% c("AMCMC no-forget", "AMCMC no-RB") ||
+  is_amcmc_n0(sampler)
 
 run_sampler <- function(case, sampler, M, keep = FALSE) {
   f <- case$formula
@@ -149,6 +156,9 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
     "AMCMC no-forget" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                                burnin.iterations = burn, train.iterations = burn,
                                amcmc.control = list(forget = FALSE)),
+    "AMCMC no-RB" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                           burnin.iterations = burn, train.iterations = burn,
+                           amcmc.control = list(RB = FALSE)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
                         MCMC.iterations = 2 * M, burnin.iterations = burn,
                         train.iterations = burn),
@@ -260,7 +270,7 @@ write.csv(s, file.path(out, "bfps-models-summary.csv"), row.names = FALSE)
 
 main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq",
           "AMCMC n0=p: MC.freq", "AMCMC n0=16p: MC.freq", "AMCMC n0=256p: MC.freq",
-          "AMCMC no-forget: MC.freq",
+          "AMCMC no-forget: MC.freq", "AMCMC no-RB: MC.freq",
           "MCMC: normalize.ML",
           "AMCMC-IS: HT", "AMCMC-IS: HH", "AMCMC-IS: BFPS Basu.q", "AMCMC-IS: BFPS GS.pi",
           "MCMC+BAS ind: normalize.ML, kept", "MCMC+BAS ind: BFPS Basu.q",

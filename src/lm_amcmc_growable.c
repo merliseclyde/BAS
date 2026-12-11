@@ -12,7 +12,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               SEXP Rbestmodel, SEXP Rcontrol, SEXP BURNIN_Iterations,
               SEXP MCMC_Iterations, SEXP LAMBDA, SEXP DELTA,
               SEXP Rthin, SEXP Rparents, SEXP Rpivot, SEXP Rtol, SEXP RIS, SEXP Rexpand, SEXP RnModelsMax,
-              SEXP TRAIN_Iterations, SEXP Rdrop)
+              SEXP TRAIN_Iterations, SEXP Rdrop, SEXP RcacheMB)
 {
   /* AMCMC: the adaptive Metropolis-Hastings sampler with the coupled
      dependent-Bernoulli proposal (Algorithm 2 of the AMCMC paper,
@@ -155,10 +155,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      zeta, the weight of the antithetic coupling; eps, the probability of a
      draw from q itself (the independence proposal); forget, halve the
      weight of the draws so far at t = 2^m; reorder, the fraction of the
-     adaptive iterations in which the variables are reordered */
+     adaptive iterations in which the variables are reordered; RB, in the
+     burnin the mean of the proposal averages the Rao-Blackwellized
+     conditional probabilities of the current model rather than its
+     indicators (as ASI) */
   double zeta = REAL(Rcontrol)[0], eps = REAL(Rcontrol)[1];
   int forget = (int) REAL(Rcontrol)[2];
   double reorder = REAL(Rcontrol)[3];
+  int doRB = (int) REAL(Rcontrol)[4];
 
   Ywork = REAL(RYwork);
   Xwork = REAL(RXwork);
@@ -217,10 +221,34 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   marg_probs = (double *) R_alloc(nn, sizeof(double));
   memset(gbar, 0, nn * sizeof(double));
   memset(SS, 0, nn * nn * sizeof(double));
-  /* the mean of the proposal: the running mean, shrunk to the initial
-     inclusion probabilities with the weight of one draw, and kept in
-     [kappa, 1 - kappa] */
+  /* the mean of the proposal: the running mean (sumpi / countpi) of the
+     indicators, or in the burnin with RB of the conditional probabilities
+     p(gamma_j = 1 | gamma_{-j}, Y) of the current model, shrunk to the
+     initial inclusion probabilities with the weight of one draw, and kept
+     in [kappa, 1 - kappa].  The covariance is that of the indicators. */
   const double n_pi = 1.0, kappa = 0.001;
+  double *sumpi = (double *) R_alloc(nn, sizeof(double));
+  double countpi = 0.0;
+  memset(sumpi, 0, nn * sizeof(double));
+#define AMC_MEAN(out) for (i = 0; i < n; i++) {                              \
+    (out)[i] = (n_pi * mu0[i] + sumpi[i]) / (n_pi + countpi);              \
+    (out)[i] = fmin2(fmax2((out)[i], kappa), 1.0 - kappa); }
+  /* work space for the conditionals (as ASI); rbstatus: 1 computed for the
+     current model, -1 X_g'X_g singular, 0 to compute */
+  const char *family = CHAR(STRING_ELT(getListElement(modelprior, "family"), 0));
+  int bernoulli = (strcmp(family, "Bernoulli") == 0);
+  double *hyper = REAL(getListElement(modelprior, "hyper.parameters"));
+  int *Swork = NULL, *posS = NULL, rbstatus = 0;
+  double *Awork = NULL, *bwork = NULL, *betawork = NULL, *wwork = NULL, *rbcond = NULL;
+  if (doRB && burn > 0 && n > 0) {
+    Swork = (int *) R_alloc(p, sizeof(int));
+    posS = (int *) R_alloc(p, sizeof(int));
+    Awork = (double *) R_alloc((size_t) p * p, sizeof(double));
+    bwork = (double *) R_alloc(p, sizeof(double));
+    betawork = (double *) R_alloc(p, sizeof(double));
+    wwork = (double *) R_alloc(p, sizeof(double));
+    rbcond = (double *) R_alloc(n, sizeof(double));
+  }
   for (i = 0; i < n; i++) {
     mu0[i] = vars[i].prob;
     ord[i] = i;
@@ -230,15 +258,15 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
   GetRNGstate();
 
-  NODEPTR tree, branch;
-  tree = make_node(-1.0);
 
   m = 0;
   bestmodel = INTEGER(Rbestmodel);
   INTEGER(modeldim)[m] = n_sure;
 
-  branch = tree;
-  CreateTree(branch, vars, bestmodel, model, n, m, modeldim, Rparents);
+  for (i = 0; i < n; i++) {
+    model[vars[i].index] = bestmodel[vars[i].index];
+    INTEGER(modeldim)[m] += bestmodel[vars[i].index];
+  }
 
   int pmodel = INTEGER(modeldim)[m];
   PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
@@ -271,6 +299,13 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
   memcpy(modelold, model, sizeof(int)*p);
   for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
+  /* the models visited, as in MCMC: where the stored models are, and the
+     log marginal likelihoods of models fit but not stored (proposals
+     rejected or thinned out, and the neighbours of the current model whose
+     conditionals the Rao-Blackwellized burnin computes; model_cache.c) */
+  model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
+  model_cache_store(cache, model, vars, 0, REAL(Rlogmarg)[0]);
+  int found, cwhere, fitted;
 
   /* the iterations: the burnin and the training (models kept, not counted)
      and the MCMC_Iterations, all adaptive; with importance sampling the
@@ -292,10 +327,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
          for GetNextModel_AMC() and cond_prob() */
       Cov = (double *) R_alloc(nn * nn, sizeof(double));
       if (n > 0) amc_freeze(Cov, SS, n, kridge);
-      for (i = 0; i < n; i++) {
-        marg_probs[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
-        marg_probs[i] = fmin2(fmax2(marg_probs[i], kappa), 1.0 - kappa);
-      }
+      AMC_MEAN(marg_probs);
       pigammaold = 0.0;
       for (i = 0; i < n; i++) {
         real_model[i] = xcur[i];
@@ -315,29 +347,18 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents,
                                     real_model, marg_probs, Cov, delta, Pq);
     } else if (n > 0) {
-      for (i = 0; i < n; i++) {
-        mu[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
-        mu[i] = fmin2(fmax2(mu[i], kappa), 1.0 - kappa);
-      }
+      AMC_MEAN(mu);
       amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
       int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
       lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, zeta, indep, acur, zw);
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     }
 
-    branch = tree;
-    newmodel = 0;
-    for (i = 0; i < n; i++) {
-      int bit =  model[vars[i].index];
-      if (bit == 1) {
-        if (branch->one != NULL) branch = branch->one;
-        else newmodel = 1;
-      } else {
-        if (branch->zero != NULL)  branch = branch->zero;
-        else newmodel = 1;
-      }
-      pmodel  += bit;
-    }
+    for (i = 0; i < n; i++) pmodel += model[vars[i].index];
+    /* found: stored (cwhere >= 0) or fit but not stored (cwhere < 0) */
+    found = model_cache_lookup(cache, model, vars, &logmarg_m, &cwhere);
+    newmodel = !(found && cwhere >= 0);
+    fitted = 0;
 
     if (newmodel == 1) {
       logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
@@ -346,21 +367,22 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       }
       else {
         new_loc = nUnique;
-        PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
-        PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
-        PROTECT(Rse_m = NEW_NUMERIC(pmodel));
-        model_m = GetModel_m(Rmodel_m, model, p);
-
-        R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
-                        &rank_m, pivot, tol);
-        gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
-
+        if (!found) {
+          PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
+          PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
+          PROTECT(Rse_m = NEW_NUMERIC(pmodel));
+          model_m = GetModel_m(Rmodel_m, model, p);
+          R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
+                          &rank_m, pivot, tol);
+          gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
+          fitted = 1;
+        }
         postnew = logmarg_m + logprior_m;
         /* importance sampling keeps every draw */
         MH = frozen ? 1.0 : exp(postnew - postold - lqdiff);
       }}
     else {
-      new_loc = branch->where;
+      new_loc = cwhere;
       postnew =  REAL(Rlogmarg)[new_loc] + REAL(priorprobs)[new_loc];
       MH = frozen ? 1.0 : exp(postnew - postold - lqdiff);
     }
@@ -369,8 +391,20 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     if (unif_rand() < MH) {
       if (newmodel == 1) {
         if (m < Bt || counted) {
+          if (!fitted) {
+            /* from the table: refit for the coefficients etc. */
+            PROTECT(Rmodel_m = allocVector(INTSXP,pmodel));
+            PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
+            PROTECT(Rse_m = NEW_NUMERIC(pmodel));
+            model_m = GetModel_m(Rmodel_m, model, p);
+            R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m,
+                            &mse_m, &rank_m, pivot, tol);
+            gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m,
+                          &shrinkage_m);
+            fitted = 1;
+          }
           new_loc = nUnique;
-          insert_model_tree(tree, vars, n, model, nUnique);
+          model_cache_store(cache, model, vars, nUnique, logmarg_m);
           INTEGER(modeldim)[nUnique] = pmodel;
           INTEGER(rank)[nUnique] = rank_m;
           INTEGER(Rcounts)[nUnique] = 0;
@@ -381,7 +415,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         else {
           /* thinned out: stored if the chain is still at it when it is
              counted (below) */
-          UNPROTECT(3);
+          model_cache_insert(cache, model, vars, logmarg_m);
+          if (fitted) UNPROTECT(3);
           new_loc = -1;
         }
       }
@@ -391,9 +426,12 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       pmodel_old = pmodel;
       memcpy(modelold, model, sizeof(int)*p);
       for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
+      rbstatus = 0;
     } else  {
-      if (newmodel == 1 && R_FINITE(logprior_m) && !(frozen && !R_FINITE(pigammanew)))
-        UNPROTECT(3);
+      if (newmodel == 1 && R_FINITE(logprior_m) && !(frozen && !R_FINITE(pigammanew))) {
+        model_cache_insert(cache, model, vars, logmarg_m);
+        if (fitted) UNPROTECT(3);
+      }
     }
 
     if (counted) {
@@ -409,7 +447,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
                       &logmarg_m, &shrinkage_m);
         logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
-        insert_model_tree(tree, vars, n, modelold, nUnique);
+        model_cache_store(cache, modelold, vars, nUnique, logmarg_m);
         INTEGER(modeldim)[nUnique] = pmodel_old;
         INTEGER(rank)[nUnique] = rank_m;
         INTEGER(Rcounts)[nUnique] = 0;
@@ -441,17 +479,25 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
        (in the first part of the run) and refactor */
     if (!frozen && n > 0) {
       amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww);
+      if (rbcond != NULL && m < burn && rbstatus == 0)
+        rbstatus = asi_conditionals(modelold, pmodel_old, vars, n, p, nobs, XtX, XtY,
+                                    yty, SSY, alpha, INTEGER(method)[0], RSquareFull,
+                                    modelprior, noInclusionIs1, bernoulli, hyper,
+                                    Swork, posS, Awork, bwork, betawork, wwork,
+                                    rbcond, cache) ? 1 : -1;
+      for (i = 0; i < n; i++)
+        sumpi[i] += (rbcond != NULL && m < burn && rbstatus == 1) ? rbcond[i] : xcur[i];
+      countpi += 1.0;
       int it = m + 1;
       if (it >= 16 && (it & (it - 1)) == 0) {
         if (forget) {
           tmom /= 2.0;
           for (i = 0; i < n * n; i++) SS[i] /= 2.0;
+          countpi /= 2.0;
+          for (i = 0; i < n; i++) sumpi[i] /= 2.0;
         }
         if ((double) it <= reorder_until) {
-          for (i = 0; i < n; i++) {
-            mu[i] = (n_pi * mu0[i] + tmom * gbar[i]) / (n_pi + tmom);
-            mu[i] = fmin2(fmax2(mu[i], kappa), 1.0 - kappa);
-          }
+          AMC_MEAN(mu);
           amc_order(mu, ord, n, uw);
         }
         amc_refactor(Rf, SS, ord, n, kridge);

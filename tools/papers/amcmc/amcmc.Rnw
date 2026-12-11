@@ -11,9 +11,9 @@
 % The exact study (Section 6) takes about 15 s and is cached in cache/;
 % data/tier1-summary.csv is from tools/benchmarks/bfps-models.R (tier 1,
 % --samplers=MCMC,ASI,AMCMC,"AMCMC n0=p","AMCMC n0=16p","AMCMC n0=256p",
-% "AMCMC no-forget"; Algorithm 2), and data/tier1-summary-alg1.csv the same
-% with the two-stage AMCMC (Algorithm 1) of the development version before
-% Algorithm 2 replaced it (it cannot be rerun);
+% "AMCMC no-forget","AMCMC no-RB" --min-models=512; Algorithm 2), and
+% data/tier1-summary-alg1.csv the same (--samplers=MCMC,ASI,AMCMC) with a
+% library built from commit da7eff12, the two-stage AMCMC (Algorithm 1);
 % data/adaptive-study*.rds from R/run-adaptive-study.R (the R prototype of
 % Algorithm 2; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
 % 8 cores).
@@ -814,9 +814,12 @@ $O(n_v^2)$.
   $\mathbf{R} = \sqrt{k}\,\I$ with $k = 16p$ (a prior weight $n_0 = 64p$,
   Section~\ref{sec:learning}), $\bfpi_0$ the prior inclusion probabilities:
   $q_0$ is the product proposal of ASI.
-\item \emph{Proposal.}  With
-  $\hat\bfpi^{(t)} = (n_\pi\bfpi_0 + t\bar\g_t)/(n_\pi+t)$ floored at
-  $\kappa$ (or Rao--Blackwellized), and the conditionals from
+\item \emph{Proposal.}  With the mean
+  $\hat\bfpi^{(t)} = (n_\pi\bfpi_0 + \sum_{s\le t}\mathbf{r}_s)/(n_\pi+t)$,
+  kept in $[\kappa,1-\kappa]$, where in the burnin $\mathbf{r}_s$ holds
+  the Rao--Blackwellized conditional probabilities
+  $\pi(\gamma_j = 1\mid\g^{(s)}_{-j},\Y)$ of the current state, as in
+  ASI, and after it the indicators $\g^{(s)}$; and the conditionals from
   $\mathbf{R}_t$: with probability $\epsilon$ (e.g.\ $0.05$) draw $\g'$
   from $q_t$, otherwise from the coupled kernel
   $K^{J_{\zeta}}_{q_t}(\g,\cdot)$.  Accept with
@@ -825,7 +828,8 @@ $O(n_v^2)$.
   independent even when $q_t$ is good.
 \item \emph{Adapt} after each iteration:
   \begin{enumerate}
-  \item[(a)] $\bar\g$ and $\bfS$ (Welford), $\mathbf{R}$ by a rank-1 update;
+  \item[(a)] $\hat\bfpi^{(t)}$; $\bar\g$ and $\bfS$ of the indicators
+    (Welford), $\mathbf{R}$ by a rank-1 update;
   \item[(b)] $\zeta = 1$, the antithetic coupling.  GLS's recursion
     $\mathrm{logit}\,\zeta_{t+1} = \mathrm{logit}\,\zeta_t +
     t^{-0.6}(a_t-\tau)$, $\tau = 0.234$, reaches $\zeta\approx1$ within
@@ -857,9 +861,14 @@ counted, and through the \code{MCMC.iterations} that are, every
 \code{thin}; $\lambda = n_v+1+4k$ is \code{lambda}, by default $65n_v+1$
 ($k = 16n_v$); and
 \code{amcmc.control = list(zeta = 1, eps = 0.05, forget = TRUE,
-reorder = 0.1)} sets $\zeta$, $\epsilon$, forgetting (at $t = 2^m\ge16$)
-and the fraction of the run in which the variables are reordered.  The
-mean uses $n_\pi = 1$ and $\kappa = 0.001$.  For Paper~II
+reorder = 0.1, RB = TRUE)} sets $\zeta$, $\epsilon$, forgetting (at
+$t = 2^m\ge16$), the fraction of the run in which the variables are
+reordered, and the Rao--Blackwellized mean in the burnin.  The mean uses
+$n_\pi = 1$ and $\kappa = 0.001$.  The conditionals of the burnin need the
+marginal likelihoods of the $n_v$ neighbours of each new state; they are
+kept, with those of the proposals rejected, in the hash table of models
+visited that \code{method = "MCMC"} uses (\code{MCMC.cache}), so that a
+model is fit once.  For Paper~II
 (\code{importance.sampling = TRUE}) the adaptation is frozen after the
 training and $q$ draws models independently; drawing without replacement
 uses the dependent tree of \code{MCMC+BAS}.
@@ -873,8 +882,9 @@ proposed state), plus $O(n_v^2)$ for the rank-1 update of the factor, and
 $O(p)$ per variable for the Rao--Blackwellized PIPs of ASI.  ASI in
 \code{BAS} runs 25 chains by default, so its cost per recorded iteration is
 higher: on the tier-1 benchmark (Section~\ref{sec:prelim}; geometric
-means over the cases at each budget) ASI took 4.4 to 8.6 times as long as
-MCMC at the same number of iterations, and Algorithm~2 1.1 to 1.3 times.
+means over the cases at each budget) ASI took 5.3 to 9.1 times as long as
+MCMC at the same number of iterations, and Algorithm~2, with its
+Rao--Blackwellized burnin, 1.4 times.
 
 %=====================================================================
 \section{Exact comparisons on small problems}
@@ -1337,15 +1347,22 @@ byc <- function(v, d = s, l = 2) {
   setNames(x$pip_rmse, x$case)
 }
 c2 <- byc("AMCMC: MC.freq"); cA <- byc("ASI: MC.freq"); cM <- byc("MCMC: MC.freq")
+cN <- byc("AMCMC no-RB: MC.freq")
+r_vm <- rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")
+r_norb <- rat(s, "AMCMC no-RB: MC.freq")
+t_rb <- rat(s, "AMCMC: MC.freq", v2 = "AMCMC no-RB: MC.freq")$time
 @
 
 The tier-1 benchmark (eleven cases, 10 seeds; budgets $M = 2^p/128$,
-$2^p/32$, $2^p/8$ models, at least 16; MCMC with $M/4$ burnin and ASI (25
+$2^p/32$, $2^p/8$ models, but at least $512$, so that every chain runs at
+least $1024$ counted iterations; MCMC with $M/4$ burnin and ASI (25
 chains) with $M/2$, each then $2M$ iterations; AMCMC with $M/4$ burnin and
 $M/4$ training iterations, adaptive and not counted, then $2M$; all with
 Monte Carlo frequencies) gives, as geometric means over the cases of the
-ratio of each sampler's error and time to ASI's at the same budget
-(Table~\ref{tab:tier1}):
+ratio of each sampler's error and time to ASI's at the same budget,
+Table~\ref{tab:tier1}.  With the floor, \code{diabetes} ($p = 10$) has
+$M = 512$ at every level, and \code{bodyfat}, \code{Boston} and
+\code{protein} ($p = 13$) at the first two.
 
 <<tier1-table, results="asis">>=
 rows <- list("Coupled AMCMC (Algorithm 2)" = r_alg2,
@@ -1357,9 +1374,9 @@ cat("\\caption{Tier 1 ($p\\le20$, exact posterior): geometric means over",
     "the eleven cases of the ratio of each sampler's error, and time, to",
     "ASI's at the same budget (in the last rows, ASI's budget is a quarter",
     "of AMCMC's).  Budget levels 1, 2, 3 are $M = 2^p/128$, $2^p/32$,",
-    "$2^p/8$; Algorithm 1 is from the development version of \\code{BAS}",
-    "before Algorithm 2 replaced it, on the same seeds; its ASI runs",
-    "were identical.}\\label{tab:tier1}\n")
+    "$2^p/8$ models, at least 512 ($2M$ iterations).  Algorithm 1 is the",
+    "development version of \\code{BAS} before Algorithm 2 replaced it,",
+    "run on the same seeds; its ASI runs were identical.}\\label{tab:tier1}\n")
 cat("\\begin{tabular}{@{}llrrrr@{}}\\toprule\n")
 cat("sampler & ASI budget & PIPs & TV & fitted values & time\\\\\\midrule\n")
 for (nm in names(rows)) {
@@ -1371,58 +1388,54 @@ for (nm in names(rows)) {
 cat("\\bottomrule\\end{tabular}\\end{table}\n")
 @
 
-Algorithm~2 takes about a fifth of ASI's time
-(\Sexpr{fmt(min(r_alg2$time))} to \Sexpr{fmt(max(r_alg2$time))}) and
-\Sexpr{fmt(min(rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")$time))} to
-\Sexpr{fmt(max(rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")$time))}
-times MCMC's.  At the same number of iterations its PIP error relative to
-ASI's is \Sexpr{fmt(r_alg2$pip[1])}, \Sexpr{fmt(r_alg2$pip[2])} and
+Algorithm~2 takes \Sexpr{fmt(min(r_alg2$time))} to
+\Sexpr{fmt(max(r_alg2$time))} of ASI's time and
+\Sexpr{fmt(min(r_vm$time))} to \Sexpr{fmt(max(r_vm$time))} times MCMC's.
+At the same number of iterations its PIP error relative to ASI's is
+\Sexpr{fmt(r_alg2$pip[1])}, \Sexpr{fmt(r_alg2$pip[2])} and
 \Sexpr{fmt(r_alg2$pip[3])} at the three budgets, against
 \Sexpr{fmt(r_alg1$pip[1])}, \Sexpr{fmt(r_alg1$pip[2])} and
-\Sexpr{fmt(r_alg1$pip[3])} for Algorithm~1; it has
-\Sexpr{fmt(rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")$pip[1])} of
-MCMC's at the smallest budget and
-\Sexpr{fmt(rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")$pip[3])} at the
-largest.  With four times the budget, still about half of ASI's time, it
-has \Sexpr{fmt(r_four$pip[1])} and \Sexpr{fmt(r_four$pip[2])} of ASI's
-PIP error: at equal time it is ahead at every budget.  The total variation
-of the model probabilities gains less (\Sexpr{fmt(r_alg2$tv[3])} at the
-largest budget), as the frequencies of $2M$ iterations cannot resolve the
-probabilities of many models of small probability.
-
-By case, Algorithm~2 wins at the middle budget on the flat simulated
-posteriors (\code{sim\_null}: PIP error $\times1000$
-\Sexpr{fmt(1000 * c2["sim_null"], 1)} against
-\Sexpr{fmt(1000 * cA["sim_null"], 1)} for ASI; \code{sim\_weak}
+\Sexpr{fmt(r_alg1$pip[3])} for Algorithm~1, and it has
+\Sexpr{fmt(r_vm$pip[1])}, \Sexpr{fmt(r_vm$pip[2])} and
+\Sexpr{fmt(r_vm$pip[3])} of MCMC's.  With
+four times the budget, at less than half of ASI's time, it has
+\Sexpr{fmt(r_four$pip[1])} and \Sexpr{fmt(r_four$pip[2])} of ASI's PIP
+error.  The total variation of the model probabilities gains less
+(\Sexpr{fmt(r_alg2$tv[3])} at the largest budget), as the frequencies of
+$2M$ iterations cannot resolve the probabilities of the many models of
+small probability.  By case, at the middle budget, Algorithm~2 is far
+ahead of ASI on the flat simulated posteriors (\code{sim\_null}: PIP
+error $\times1000$ \Sexpr{fmt(1000 * c2["sim_null"], 1)} against
+\Sexpr{fmt(1000 * cA["sim_null"], 1)}; \code{sim\_weak}
 \Sexpr{fmt(1000 * c2["sim_weak"], 1)} against
-\Sexpr{fmt(1000 * cA["sim_weak"], 1)}), and loses on the concentrated
-real-data posteriors with short runs, where it is worse than MCMC
-(\code{bodyfat} \Sexpr{fmt(1000 * c2["bodyfat"], 0)} against
-\Sexpr{fmt(1000 * cA["bodyfat"], 0)} for ASI and
-\Sexpr{fmt(1000 * cM["bodyfat"], 0)} for MCMC; \code{protein}
-\Sexpr{fmt(1000 * c2["protein"], 0)}, \Sexpr{fmt(1000 * cA["protein"], 0)}
-and \Sexpr{fmt(1000 * cM["protein"], 0)}; $2M = 512$ iterations).  At the
-largest budget (2048 iterations) the loss is gone on both.  The cause
-appears to be the mean $\hat\bfpi^{(t)}$, not the dependence (a stronger prior on the
-covariance, $n_0 = 256p$, does not remove it): from the null model, the
-first proposals, near the uniform $q_0$, take the chain to large models
-of moderate posterior, and the mean learned from its own states keeps
-proposing models like them; the chain moves, but within the wrong region.
-In one run on \code{bodyfat} with $M = 64$ (the first seed) the chain's
-models have $9.8$ variables on average against about $4$ for the
-posterior, and the best of them is $e^{6.8}$ times less probable than the
-best model, which MCMC finds from the same start.  ASI avoids this by
-averaging the Rao--Blackwellized conditional probabilities in its burnin,
-which learn from every iteration, accepted or not, which variables
-matter; the same for $\hat\bfpi^{(t)}$ in Algorithm~2 (the option in its
-step~2) is the next thing to try.
+\Sexpr{fmt(1000 * cA["sim_weak"], 1)}), within about 10\% of it on the
+real-data cases with $p\le18$ (\code{UScrime}
+\Sexpr{fmt(1000 * c2["UScrime"], 1)} against
+\Sexpr{fmt(1000 * cA["UScrime"], 1)}, \code{ozone}
+\Sexpr{fmt(1000 * c2["ozone"], 1)} against
+\Sexpr{fmt(1000 * cA["ozone"], 1)}), and behind it and MCMC on \code{tecator20}
+(\Sexpr{fmt(1000 * c2["tecator20"], 1)} against
+\Sexpr{fmt(1000 * cA["tecator20"], 1)} and
+\Sexpr{fmt(1000 * cM["tecator20"], 1)}), twenty highly correlated
+wavelengths.
 
-The prior weight behaves as in the prototype, flat between $16p$ and
-$256p$, and forgetting helps at every budget here: the PIP error
-relative to ASI with $n_0 = p$, $16p$, $64p$ (the default) and $256p$ is
+The Rao--Blackwellized mean in the burnin matters on the concentrated
+posteriors: without it the PIP error relative to ASI is
+\Sexpr{paste(fmt(r_norb$pip), collapse = ", ")} at the three budgets
+(\code{bodyfat} at the middle budget \Sexpr{fmt(1000 * cN["bodyfat"], 1)}
+against \Sexpr{fmt(1000 * c2["bodyfat"], 1)}), as the mean learned from
+the chain's own early states keeps proposing models like them.  It costs
+a marginal likelihood for each neighbour of each new state in the burnin;
+with the hash table the run takes \Sexpr{fmt(min(t_rb))} to
+\Sexpr{fmt(max(t_rb))} times as long as without it (geometric means by
+budget).  The prior weight behaves as in the prototype, flat between
+$16p$ and $256p$: the PIP error relative to ASI with $n_0 = p$, $16p$,
+$64p$ (the default) and $256p$ is
 \Sexpr{paste(fmt(r_n0[1, 1:4]), collapse = ", ")} at the smallest budget
-and \Sexpr{paste(fmt(r_n0[3, 1:4]), collapse = ", ")} at the largest, and
-without forgetting \Sexpr{fmt(r_n0[1, 5])} and \Sexpr{fmt(r_n0[3, 5])}.
+and \Sexpr{paste(fmt(r_n0[3, 1:4]), collapse = ", ")} at the largest.
+Forgetting, which helped the prototype without the Rao--Blackwellized
+mean, now hurts at every budget: without it the error is
+\Sexpr{paste(fmt(r_n0[, 5]), collapse = ", ")}.
 
 %=====================================================================
 \section{Discussion}
