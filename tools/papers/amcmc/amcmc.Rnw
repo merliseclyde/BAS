@@ -12,7 +12,8 @@
 % data/tier1-summary.csv is from tools/benchmarks/bfps-models.R (tier 1,
 % --samplers=MCMC,ASI,"ASI RB",AMCMC,"AMCMC n0=p","AMCMC n0=16p",
 % "AMCMC n0=256p","AMCMC forget","AMCMC no-RB","AMCMC no-center",
-% "AMCMC RB-all" --min-models=512 --reps=10);
+% "AMCMC RB-all","AMCMC no-reorder" --min-models=512 --reps=10; run with
+% VECLIB_MAXIMUM_THREADS=1 at normal priority; times are CPU, user + system);
 % data/adaptive-study*.rds from R/run-adaptive-study.R (the R prototype of
 % Algorithm 1; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
 % 8 cores).
@@ -246,7 +247,12 @@ proposal,
 $A_j = \min\{1,\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, which
 maximizes the expected squared jumping distance and is optimal in the
 Peskun ordering \citep{pesk:1973} for additive functions (their
-Proposition~1).  As the $\pi_j$ are unknown, GLS's adaptive scheme (ASI)
+Proposition~1).  As the $\pi_j$ are unknown, GLS adapt the proposal in
+two ways.  Their Algorithm~1, exploratory individual adaptation (EIA),
+adapts each $A_j$ and $D_j$ separately ($2p$ parameters) toward a range
+of acceptance rates.  Their Algorithm~2, adaptively scaled individual
+adaptation (ASI), which they recommend and which converges faster when
+$p$ is large,
 uses Rao--Blackwellized estimates of $\pi_j$ and a scale $\zeta$,
 $A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$,
 $D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, tuned to an acceptance
@@ -510,6 +516,11 @@ $\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g
   $\zeta\min\{1,(1-\pi_j)/\pi_j\}$: GLS's line segment (their eq.~6), the
   informed proposal at $\zeta = 1$, and ASI when $\pi_j$ is replaced by
   its estimate.
+\item[(ii$'$)] $q$ independent-Bernoulli and a rule $J_{\zeta_j}$ for
+  each variable: any proposal that flips the indicators independently,
+  $0\to1$ with probability $A_j$ and $1\to0$ with probability $D_j$, is
+  the case $\rhoj\equiv A_j/(A_j+D_j)$, $\zeta_j = \max(A_j,D_j)$; in
+  particular EIA's.
 \item[(iii)] $J = C$: no move.
 \end{enumerate}
 \end{proposition}
@@ -517,11 +528,21 @@ $\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g
 \begin{proof}
 (i) Under $I$ the factor is $q_j(\gamma'_j\mid\g'_{<j})$.  (ii) With
 $a=b=\pi_j$, $A$ gives $J(1,0)/a = \min(1,(1-\pi_j)/\pi_j)$ and
-$J(0,1)/(1-a) = \min(1, \pi_j/(1-\pi_j))$; $C$ gives no flip.
+$J(0,1)/(1-a) = \min(1, \pi_j/(1-\pi_j))$; $C$ gives no flip.  (ii$'$)
+With $a=b$, $J_\zeta$ flips $1\to0$ with probability
+$\zeta\min(a,1-a)/a$ and $0\to1$ with probability
+$\zeta\min(a,1-a)/(1-a)$; with $a = A_j/(A_j+D_j)$ and
+$\zeta = \max(A_j,D_j)\le1$ these are $D_j$ and $A_j$.  Proposition~\ref{prop:rev}
+holds with a different symmetric rule for each variable, as its proof is
+factor by factor.
 \end{proof}
 
 So ASI and the independence sampler are two corners of one family, and
 the corner neither uses, a dependent $q$ with the antithetic rule, is new.
+Algorithm~1, which we call CABS (the coupled adaptive Bernoulli sampler),
+contains ASI's proposal (GLS's Algorithm~2) as its independent-Bernoulli
+case, and EIA's (their Algorithm~1) when $\zeta$ may differ by variable;
+its adaptation extends ASI's.
 We call $K_q^{J_\zeta}$ with a dependent $q$ the \emph{coupled dependent
 proposal}.  Its cost is about twice that of a draw from $q$: the
 conditionals $\rhoj$ of the current state are stored, and those of the
@@ -824,6 +845,72 @@ zero variance of a variable never seen to move; we have not checked that
 this is the mechanism.  On the tier-1 benchmark this centring roughly halves
 the error on the strongly collinear \code{tecator20}, and costs about 5\%
 on most other cases (Section~\ref{sec:prelim}).
+
+\paragraph{The order of the variables.}  The factorization
+(\ref{eq:prop-bin}) needs an order of the $n_v$ variables, and so do the
+recursive regressions.  For the Gaussian surrogate the order does not
+matter: $\N(\hat\bfpi^{(t)},\mathbf{A}_t)$ is the same distribution in
+every order, and so is the ridge, which shrinks each implied correlation,
+$(\mathbf{A}_t)_{ij}/\{(\mathbf{A}_t)_{ii}(\mathbf{A}_t)_{jj}\}^{1/2}$,
+by an amount that depends on the two variables and not on their places.
+The variables at the top are not shrunk less: the first has no
+regression (its conditional is its mean) and the last is regressed on all
+the others, but the joint Gaussian, and its shrinkage, is the same.  For
+the same reason no Gaussian criterion can choose the order:
+$\log\det\bfD = \log\det\mathbf{A}_t$ for every order.  The order
+matters only through what is not Gaussian: the projection
+$[\cdot]_\delta$ of the fitted values, and the fact that the
+dependent-Bernoulli family is not closed under permutations (a
+distribution with linear conditionals in one order need not have them in
+another, the remark after Proposition~\ref{prop:ergodic}), so that the
+linear conditionals approximate $\pi$ better in some orders than in
+others.
+
+\code{BAS} starts from the order of the prior inclusion probabilities
+(with equal priors, the column order of $\X$), and at $t = 2^m$ in the
+first tenth of the run sorts the variables by
+$|\mathrm{logit}\,\hat\pi_j^{(t)}|$, most certain first, the order that
+\code{method = "BAS"} uses for sampling without replacement.  There it was
+chosen to make the tree long and thin, which saves memory; that matters
+here only for Paper~II, which samples on the tree.  For the regressions
+the reason is different.  A nearly certain variable has an accurate
+marginal and a small variance: as a response its fitted value lies near
+the boundary and is often projected, while as an early predictor it does
+little harm (a sparse indicator is shrunk out of the regressions of the
+others, Section~\ref{sec:learning}, and one near $1$ is almost a
+constant).  The uncertain variables, typically collinear substitutes
+with $\hat\pi_j$ near $1/2$, come last, where they are regressed on all
+the others: that is where the dependence matters and where the fitted
+values are furthest from the boundaries.  The sort costs $O(n_v\log n_v)$
+and the reorder falls at the refactorization at $t = 2^m$, $O(n_v^3)$,
+which is done anyway; the hash table of marginal likelihoods does not
+depend on the order.
+
+The rule is a heuristic, and an order could be chosen from the draws.
+An order-sensitive criterion is the fit of $q_t$ to the models found so
+far, $-\sum_{\g}\hat\pi(\g\mid\Y)\log q_t(\g)$ over the models in the
+hash table with their renormalized posterior probabilities, an estimate of
+the Kullback--Leibler divergence $\mathrm{KL}(\pi\,\|\,q_t)$ up to a
+constant, which drives the acceptance rate.  For each candidate order it
+costs a factorization and $O(n_v^2)$ per model; as there are only
+$O(\log T)$ reorders, comparing a few candidates (most certain first, its
+reverse, the pivoted Cholesky order of $\mathbf{A}_t$, which takes the
+largest remaining conditional variance first) adds little to the run.  On
+the tier-1 benchmark the order is a second-order effect
+(Section~\ref{sec:prelim}): keeping the column order of $\X$ changes the
+PIP error by $5\%$ or less on average, though by up to about $20\%$ either
+way on single cases, and reordering helps on the correlated designs.
+
+With heredity constraints (an interaction only with its main effects) the
+order must put each variable after those it requires, so that its
+conditional is $0$ when one of them is out (and $1$ for the other levels of
+an included factor), as in \code{BAS}'s trees; the reorder is then the
+$|\mathrm{logit}|$ order made consistent with the constraints by a
+topological sort (\code{order\_for\_heredity()} in \code{BAS}).  The
+proposal then never proposes a model of prior probability $0$, whereas
+ASI's independent flips do, by adding an interaction without its main
+effects or dropping a main effect that an interaction needs, and the
+chain rejects them.  This is not yet implemented for Algorithm~1.
 
 \paragraph{Rank-1 updates.}  With $\uv_t = \g^{(t)}-\hat\bfpi^{(t-1)}$, or
 for the centring at the running mean $\bar\g_t$ (Welford)
@@ -1370,6 +1457,8 @@ $\zeta$ rule), and the hybrid.
 
 <<tier1>>=
 s <- read.csv("data/tier1-summary.csv")
+# the time is CPU time (user + system) where recorded, not elapsed time
+if (!is.null(s$cpu_time)) s$cpu <- s$cpu_time
 gm <- function(x) exp(mean(log(x[is.finite(x) & x > 0])))
 # geometric mean over the cases of the ratio of v1's error (and time) to
 # v2's, by the budget level of v2; shift = 1 gives v1 four times the budget
@@ -1406,6 +1495,11 @@ cen <- sapply(1:3, function(l) {
   a <- byc("AMCMC: MC.freq", l); b <- byc("AMCMC no-center: MC.freq", l)
   a / b[names(a)] })
 cen_other <- range(cen[rownames(cen) != "tecator20", ])
+# the column order of X throughout (reorder = 0) against the default
+r_ord <- rat("AMCMC no-reorder: MC.freq", "AMCMC: MC.freq")
+ord <- sapply(1:3, function(l) {
+  a <- byc("AMCMC no-reorder: MC.freq", l); b <- byc("AMCMC: MC.freq", l)
+  a / b[names(a)] })
 @
 
 The tier-1 benchmark (eleven cases, 10 seeds; budgets $M = 2^p/128$,
@@ -1437,7 +1531,8 @@ cat("\\caption{Tier 1 ($p\\le20$, exact posterior): geometric means over",
     "ASI's budget is a quarter of AMCMC's).  Budget levels 1, 2, 3 are",
     "$M = 2^p/128$, $2^p/32$, $2^p/8$ models, at least 512 ($2M$",
     "iterations).  RB: Rao--Blackwellized PIPs (the model probabilities",
-    "and fitted values are from the frequencies).}\\label{tab:tier1}\n")
+    "and fitted values are from the frequencies).  Times are CPU times",
+    "(user + system).}\\label{tab:tier1}\n")
 cat("\\begin{tabular}{@{}llrrrr@{}}\\toprule\n")
 cat("sampler & ASI budget & PIPs & TV & fitted values & time\\\\\\midrule\n")
 for (nm in names(rows)) {
@@ -1528,6 +1623,19 @@ $16p$ and $256p$: the PIP error relative to ASI with $n_0 = p$, $16p$,
 $64p$ (the default) and $256p$ is
 \Sexpr{paste(fmt(r_n0[1, ]), collapse = ", ")} at the smallest budget and
 \Sexpr{paste(fmt(r_n0[3, ]), collapse = ", ")} at the largest.
+Reordering (Section~\ref{sec:learning}) matters little on average:
+keeping the column order of $\X$ throughout gives
+\Sexpr{paste(fmt(r_ord$pip), collapse = ", ")} of the default's PIP error
+at the three budgets, at the same time.  By case it goes both ways.
+Reordering helps on the correlated designs (without it, the PIP error is
+\Sexpr{fmt(max(ord["sim_ar09", ]))} times the default's on
+\code{sim\_ar09} and \Sexpr{fmt(ord["tecator20", 3])} times on
+\code{tecator20} at the largest budget) and hurts on some of the others
+(\Sexpr{fmt(min(ord["bodyfat", ]))} on \code{bodyfat},
+\Sexpr{fmt(min(ord["UScrime", ]))} on \code{UScrime}); with 10 seeds
+these ratios are about $\pm15\%$ uncertain.  We keep the most certain
+first, for the correlated designs, where the dependent proposal matters
+most.
 
 %=====================================================================
 \section{Discussion}
@@ -1547,8 +1655,8 @@ where its $O(p)$ proposals and Rao--Blackwellized PIPs are cheap.
 covariance (Section~\ref{sec:learning}); a P\'olya tree centred on the
 linear proposal; a quantitative bound on $w^*$ for targets near
 the dependent-Bernoulli family; optimality of the antithetic coupling for
-dependent $q$; the choice of the order (most certain first, or chosen to
-make the regressions most predictive); logistic rather than linear
+dependent $q$; the choice of the order (most certain first, or chosen by
+the fit of $q$ to the models found, Section~\ref{sec:learning}); logistic rather than linear
 conditionals \citep{scha:chop:2013}; generalized linear models, where
 ASI's Rao--Blackwellization is not available in closed form.
 
