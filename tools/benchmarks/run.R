@@ -18,7 +18,8 @@
 # settings of Griffin et al. (25 chains; ASI-init starts them at the null
 # model; ASI-RB with asi.control = list(RB = TRUE)).  AMCMC-4x is AMCMC with
 # four times the budget (equal time); AMCMC-RB has amcmc.control =
-# list(RB.all = TRUE).  The estimator RB is the Rao-Blackwellized PIPs
+# list(RB.all = TRUE); AMCMC-noreorder has list(reorder = 0) (the column order
+# of X).  The estimator RB is the Rao-Blackwellized PIPs
 # (probne0.RB) with the frequencies for the rest.  The tier 2 reference is
 # from --ref.methods (default MCMC,AMCMC-RB), four runs of --ref.iterations
 # each.  Metrics, against the exact
@@ -171,7 +172,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
@@ -199,6 +200,10 @@ run_sampler <- function(case, method, M, p) {
                         burnin.iterations = max(1, M %/% 4),
                         train.iterations = max(1, M %/% 4),
                         amcmc.control = list(RB.all = TRUE)),
+    "AMCMC-noreorder" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                               burnin.iterations = max(1, M %/% 4),
+                               train.iterations = max(1, M %/% 4),
+                               amcmc.control = list(reorder = 0)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", importance.sampling = TRUE,
                         MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                         train.iterations = max(1, M %/% 4)),
@@ -223,7 +228,7 @@ estimators_for <- function(f, method, M) {
   switch(method,
     "BAS" = list(renorm = list(post = f$postprobs, bma = f$postprobs, pip = f$probne0,
                                missing = 0, logC = log_sum_exp(lw))),
-    "MCMC" = , "AMCMC" = , "AMCMC-4x" = list(freq = freq, renorm = renorm),
+    "MCMC" = , "AMCMC" = , "AMCMC-4x" = , "AMCMC-noreorder" = list(freq = freq, renorm = renorm),
     "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
     # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest
     "AMCMC-RB" = , "ASI-RB" = list(freq = freq, renorm = renorm,

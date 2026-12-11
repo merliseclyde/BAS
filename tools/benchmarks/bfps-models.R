@@ -139,8 +139,13 @@ budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 3
 
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
               "AMCMC forget", "AMCMC no-RB", "AMCMC no-center", "AMCMC RB-all",
-              "ASI RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
-if (!is.na(only_samplers)) samplers <- intersect(samplers, strsplit(only_samplers, ",")[[1]])
+              "AMCMC no-reorder", "ASI RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+if (!is.na(only_samplers)) {
+  wanted <- strsplit(only_samplers, ",")[[1]]
+  if (length(bad <- setdiff(wanted, samplers)))
+    stop("unknown --samplers: ", paste(bad, collapse = ", "))
+  samplers <- intersect(samplers, wanted)
+}
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
 amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
                        "AMCMC no-RB" = list(RB = FALSE),
