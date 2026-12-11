@@ -145,7 +145,8 @@ is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
 amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
                        "AMCMC no-RB" = list(RB = FALSE),
                        "AMCMC no-center" = list(center = FALSE),
-                       "AMCMC RB-all" = list(RB.all = TRUE))
+                       "AMCMC RB-all" = list(RB.all = TRUE),
+                       "AMCMC no-reorder" = list(reorder = 0))
 is_amcmc_chain <- function(sampler) sampler %in% c(names(amcmc_variants), "ASI RB") ||
   is_amcmc_n0(sampler)
 
