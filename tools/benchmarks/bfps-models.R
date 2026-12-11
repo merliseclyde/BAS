@@ -139,7 +139,8 @@ budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 3
 
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
               "AMCMC forget", "AMCMC no-RB", "AMCMC no-center", "AMCMC RB-all",
-              "AMCMC no-reorder", "ASI RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+              "AMCMC no-reorder", "ASI RB", "AMCMC-IS", "AMCMC-IS def=0.05",
+              "AMCMC-IS def=0.1", "AMCMC-IS def=0.2", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) {
   wanted <- strsplit(only_samplers, ",")[[1]]
   if (length(bad <- setdiff(wanted, samplers)))
@@ -147,6 +148,9 @@ if (!is.na(only_samplers)) {
   samplers <- intersect(samplers, wanted)
 }
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
+# importance sampling after AMCMC, "AMCMC-IS def=<a>" with the defensive
+# mixture of weight a (amcmc.control$defensive)
+is_amcmc_is <- function(sampler) grepl("^AMCMC-IS", sampler)
 amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
                        "AMCMC no-RB" = list(RB = FALSE),
                        "AMCMC no-center" = list(center = FALSE),
@@ -168,6 +172,12 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
                   burnin.iterations = burn, train.iterations = burn,
                   lambda = p + 1 + cp))
   }
+  if (is_amcmc_is(sampler)) {
+    a <- if (sampler == "AMCMC-IS") 0 else as.numeric(sub("^AMCMC-IS def=", "", sampler))
+    return(bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
+                  MCMC.iterations = 2 * M, burnin.iterations = burn,
+                  train.iterations = burn, amcmc.control = list(defensive = a)))
+  }
   if (sampler %in% names(amcmc_variants)) {
     return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                   burnin.iterations = burn, train.iterations = burn,
@@ -182,9 +192,6 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
                       burnin.iterations = max(1, M %/% 2), asi.control = list(RB = TRUE)),
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                      burnin.iterations = burn, train.iterations = burn),
-    "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
-                        MCMC.iterations = 2 * M, burnin.iterations = burn,
-                        train.iterations = burn),
     "MCMC+BAS ind" = , "MCMC+BAS dep" =
       if (keep) {
         bas.lm(f, data = d, method = "MCMC+BAS", tree.prob = tree, n.models = M,
@@ -228,7 +235,7 @@ estimates <- function(tr, X, f, sampler, n.draws) {
     if (!is.null(f$probne0.RB)) rows[["RB"]] <- score(tr, X, f, w, w, f$probne0.RB)
     return(rows)
   }
-  ests <- c(if (sampler == "AMCMC-IS") list(HT = c("HT", "Basu", "q"),
+  ests <- c(if (is_amcmc_is(sampler)) list(HT = c("HT", "Basu", "q"),
                                             HH = c("HH", "Basu", "q")),
             lapply(bfps.models, function(m) c("BFPS", m)))
   names(ests)[names(ests) %in% names(bfps.models)] <-
@@ -262,7 +269,7 @@ run_task <- function(i) {
   set.seed(t$seed)
   st <- system.time(f <- run_sampler(cs, t$sampler, t$M))
   tm <- st[["elapsed"]]
-  n.draws <- if (t$sampler == "AMCMC-IS") 2 * t$M else 1
+  n.draws <- if (is_amcmc_is(t$sampler)) 2 * t$M else 1
   rows <- estimates(tr, X, f, t$sampler, n.draws)
   cpu <- setNames(rep(tm, length(rows)), names(rows))
   ctime <- setNames(rep(st[["user.self"]] + st[["sys.self"]], length(rows)), names(rows))

@@ -5,6 +5,33 @@
 //
 #include "bas.h"
 
+/* Importance sampling with a defensive mixture (Hesterberg 1995): the
+   draws come from (1 - a) q + a q_ind, q the frozen dependent proposal and
+   q_ind the independent-Bernoulli proposal with the same means, so that the
+   weights pi / q of the models that q nearly excludes are bounded by
+   pi / (a q_ind).  The log probabilities of the model x (vars order) under
+   q_ind, under q, and under the mixture: */
+static double amc_logq_ind(const double *x, const double *pr, int n) {
+  double lq = 0.0;
+  for (int i = 0; i < n; i++) lq += (x[i] == 1.0) ? log(pr[i]) : log1p(-pr[i]);
+  return lq;
+}
+
+static double amc_logq_dep(double *x, int n, double *pr, double *Cov, double delta) {
+  double lq = 0.0;
+  for (int i = 0; i < n; i++) {
+    double cp = cond_prob(x, i, n, pr, Cov, delta);
+    lq += (x[i] == 1.0) ? log(cp) : log1p(-cp);
+  }
+  return lq;
+}
+
+/* log((1 - a) exp(ld) + a exp(li)); exactly ld when a = 0 */
+static double amc_logq_mix(double ld, double li, double a) {
+  double u = ld + log1p(-a), v = li + log(a), mx = fmax2(u, v);
+  return mx + log(exp(u - mx) + exp(v - mx));
+}
+
 
 // [[register]]
 SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
@@ -165,6 +192,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   double reorder = REAL(Rcontrol)[3];
   int doRB = (int) REAL(Rcontrol)[4];
   int rb_all = (int) REAL(Rcontrol)[5], center = (int) REAL(Rcontrol)[6];
+  /* defensive: with importance sampling, the weight a of the
+     independent-Bernoulli component of the proposal (above) */
+  double defensive = REAL(Rcontrol)[7];
+  double ndep = 0.0;    /* the draws from the dependent component */
 
   Ywork = REAL(RYwork);
   Xwork = REAL(RXwork);
@@ -339,12 +370,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       Cov = (double *) R_alloc(nn * nn, sizeof(double));
       if (n > 0) amc_freeze(Cov, SS, n, kridge);
       AMC_MEAN(marg_probs);
-      pigammaold = 0.0;
-      for (i = 0; i < n; i++) {
-        real_model[i] = xcur[i];
-        double cp = cond_prob(real_model, i, n, marg_probs, Cov, delta);
-        pigammaold += (xcur[i] == 1.0) ? log(cp) : log1p(-cp);
-      }
+      for (i = 0; i < n; i++) real_model[i] = xcur[i];
+      pigammaold = amc_logq_mix(amc_logq_dep(real_model, n, marg_probs, Cov, delta),
+                                amc_logq_ind(real_model, marg_probs, n), defensive);
       /* log q of the current model, if the first draws are rejected */
       if (old_loc >= 0) REAL(sampleprobs)[old_loc] = pigammaold;
       Pq = (double *) R_alloc(p, sizeof(double));
@@ -355,8 +383,21 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     pmodel = n_sure;
 
     if (frozen) {
-      pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents,
-                                    real_model, marg_probs, Cov, delta, Pq);
+      if (defensive > 0.0 && unif_rand() < defensive) {
+        /* from the independent component */
+        for (i = 0; i < n; i++) {
+          real_model[i] = (unif_rand() < marg_probs[i]) ? 1.0 : 0.0;
+          model[vars[i].index] = (int) real_model[i];
+        }
+        pigammanew = amc_logq_dep(real_model, n, marg_probs, Cov, delta);
+      } else {
+        pigammanew = GetNextModel_AMC(vars, model, n, m, modeldim, Rparents,
+                                      real_model, marg_probs, Cov, delta, Pq);
+        ndep += 1.0;
+      }
+      if (R_FINITE(pigammanew))
+        pigammanew = amc_logq_mix(pigammanew, amc_logq_ind(real_model, marg_probs, n),
+                                  defensive);
     } else if (n > 0) {
       AMC_MEAN(mu);
       amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
@@ -585,7 +626,13 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   if (IS && (INTEGER(MCMC_Iterations)[0] > 0)) {
     double T = (double) INTEGER(MCMC_Iterations)[0];
     RPq = PROTECT(allocVector(REALSXP, p)); ++nProtected;
-    for (i = 0; i < n; i++) REAL(RPq)[vars[i].index] = Pq[vars[i].index] / T;
+    /* the marginals of the proposal: of the dependent component, from the
+       conditional probabilities of its draws, mixed with the means of the
+       independent one */
+    for (i = 0; i < n; i++)
+      REAL(RPq)[vars[i].index] =
+        (1.0 - defensive) * ((ndep > 0.0) ? Pq[vars[i].index] / ndep : 0.0) +
+        defensive * marg_probs[i];
     /* the variables not sampled are always in or always out */
     for (i = n; i < p; i++) REAL(RPq)[vars[i].index] = (double) model[vars[i].index];
     RlogC = PROTECT(allocVector(REALSXP, 1)); ++nProtected;
