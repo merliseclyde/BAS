@@ -468,7 +468,8 @@ moves); \code{eps}, the probability of a model drawn from the proposal
 independently of the current model (default 0.05; 1 is the adaptive
 independence sampler); \code{forget}, whether to halve the weight of the
 models visited so far at iterations 16, 32, 64, ..., so that the
-proposal forgets the start of the chain (default TRUE);
+proposal forgets the start of the chain (default FALSE; with the
+Rao-Blackwellized burnin it costs accuracy);
 \code{reorder}, the fraction of the adaptive iterations in which the
 variables of the proposal are reordered, the most certain first (default
 0.1; the adaptation must eventually stop reordering); and \code{RB},
@@ -476,7 +477,16 @@ whether in the burnin the mean of the proposal averages the
 Rao-Blackwellized conditional probabilities of inclusion of each variable
 given the others in the current model, as ASI does, rather than its
 indicators (default TRUE; it keeps a short run from learning its own
-early states).  Ignored with the other methods.}
+early states); \code{RB.all}, TRUE (with \code{RB}) to average them
+throughout the run
+rather than in the burnin only, and to return the Rao-Blackwellized
+estimates of the inclusion probabilities, \code{probne0.RB} (default
+FALSE; it costs the marginal likelihoods of the neighbours of every new
+model, about twice the time); and \code{center}, whether the sums of
+squares of the models visited, from which the dependence of the proposal
+is learned, are centred at the mean of the proposal (in the burnin the
+Rao-Blackwellized one) rather than at the running mean of the models
+(default TRUE).  Ignored with the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
 \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
@@ -580,9 +590,10 @@ which include the prediction for the models not sampled; \code{postprobs}
 are then the posterior probabilities of the sampled models, which sum to
 one less \code{missing.mass}}
 \item{probne0.RB}{with \code{method = "ASI"} and \code{asi.control =
-list(RB = TRUE)}, the Rao-Blackwellized estimates of the marginal inclusion
-probabilities, the averages after the burnin of the conditional
-probabilities of each variable given the others}
+list(RB = TRUE)}, or \code{method = "AMCMC"} and \code{amcmc.control =
+list(RB.all = TRUE)}, the Rao-Blackwellized estimates of the marginal
+inclusion probabilities, the averages over the iterations counted of the
+conditional probabilities of each variable given the others}
 \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 proposals that changed the model, and the final scale of the proposal}
 \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from

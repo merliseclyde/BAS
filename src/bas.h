@@ -445,7 +445,8 @@ double amc_propose(const double *x, double *y, const double *mu, const double *R
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
 void amc_order(const double *mu, int *ord, int n, double *work);
 void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
-                const int *ord, int n, double *u, double *uo, double *w);
+                const int *ord, int n, double *u, double *uo, double *w,
+                const double *center);
 void amc_freeze(double *Cov, const double *S, int n, double k);
 /* rank-1 update of a Cholesky factor, R^T R + u u^T (dch1up.f, qrupdate) */
 void F77_NAME(dch1up)(int *n, double *R, int *ldr, double *u, double *w);

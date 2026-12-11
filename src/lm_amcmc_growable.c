@@ -32,8 +32,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   // allocate return objects
   int nProtected = 0;
   
-  SEXP ANS = PROTECT(allocVector(VECSXP, 20)); ++nProtected;
-  SEXP ANS_names = PROTECT(allocVector(STRSXP, 20)); ++nProtected;
+  SEXP ANS = PROTECT(allocVector(VECSXP, 21)); ++nProtected;
+  SEXP ANS_names = PROTECT(allocVector(STRSXP, 21)); ++nProtected;
   
   SEXP Rprobs = duplicate(Rprobinit); 
   SET_VECTOR_ELT(ANS, 0, Rprobs);
@@ -115,6 +115,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   SET_STRING_ELT(ANS_names, 17, mkChar("logC"));
   SET_STRING_ELT(ANS_names, 18, mkChar("missing.mass"));
   SET_STRING_ELT(ANS_names, 19, mkChar("Pq"));
+  SET_STRING_ELT(ANS_names, 20, mkChar("probne0.RB"));
 
   
   setAttrib(ANS, R_NamesSymbol, ANS_names);
@@ -163,6 +164,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   int forget = (int) REAL(Rcontrol)[2];
   double reorder = REAL(Rcontrol)[3];
   int doRB = (int) REAL(Rcontrol)[4];
+  int rb_all = (int) REAL(Rcontrol)[5], center = (int) REAL(Rcontrol)[6];
 
   Ywork = REAL(RYwork);
   Xwork = REAL(RXwork);
@@ -238,9 +240,13 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   const char *family = CHAR(STRING_ELT(getListElement(modelprior, "family"), 0));
   int bernoulli = (strcmp(family, "Bernoulli") == 0);
   double *hyper = REAL(getListElement(modelprior, "hyper.parameters"));
+  int nadapt_rb = (INTEGER(RIS)[0] > 0) ? Bt : Bt + nMCMC;
+  SEXP RRBprobs = R_NilValue;
+  double *RBprobs = NULL;
   int *Swork = NULL, *posS = NULL, rbstatus = 0;
   double *Awork = NULL, *bwork = NULL, *betawork = NULL, *wwork = NULL, *rbcond = NULL;
-  if (doRB && burn > 0 && n > 0) {
+  int rb_until = rb_all ? nadapt_rb : burn;
+  if (doRB && rb_until > 0 && n > 0) {
     Swork = (int *) R_alloc(p, sizeof(int));
     posS = (int *) R_alloc(p, sizeof(int));
     Awork = (double *) R_alloc((size_t) p * p, sizeof(double));
@@ -248,6 +254,11 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     betawork = (double *) R_alloc(p, sizeof(double));
     wwork = (double *) R_alloc(p, sizeof(double));
     rbcond = (double *) R_alloc(n, sizeof(double));
+    if (rb_all && nadapt_rb > Bt) {
+      RRBprobs = PROTECT(allocVector(REALSXP, p)); ++nProtected;
+      RBprobs = REAL(RRBprobs);
+      for (i = 0; i < p; i++) RBprobs[i] = REAL(MCMCprobs)[i];
+    }
   }
   for (i = 0; i < n; i++) {
     mu0[i] = vars[i].prob;
@@ -478,15 +489,20 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
        t = 2^m >= 16 forget half the weight of the draws so far, reorder
        (in the first part of the run) and refactor */
     if (!frozen && n > 0) {
-      amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww);
-      if (rbcond != NULL && m < burn && rbstatus == 0)
+      amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww, center ? mu : NULL);
+      if (rbcond != NULL && m < rb_until && rbstatus == 0)
         rbstatus = asi_conditionals(modelold, pmodel_old, vars, n, p, nobs, XtX, XtY,
                                     yty, SSY, alpha, INTEGER(method)[0], RSquareFull,
                                     modelprior, noInclusionIs1, bernoulli, hyper,
                                     Swork, posS, Awork, bwork, betawork, wwork,
                                     rbcond, cache) ? 1 : -1;
       for (i = 0; i < n; i++)
-        sumpi[i] += (rbcond != NULL && m < burn && rbstatus == 1) ? rbcond[i] : xcur[i];
+        sumpi[i] += (rbcond != NULL && m < rb_until && rbstatus == 1) ? rbcond[i] : xcur[i];
+      /* the Rao-Blackwellized PIPs (RB.all): the conditionals of the models
+         counted */
+      if (RBprobs != NULL && counted)
+        for (i = 0; i < n; i++)
+          RBprobs[vars[i].index] += (rbstatus == 1) ? rbcond[i] : xcur[i];
       countpi += 1.0;
       int it = m + 1;
       if (it >= 16 && (it & (it - 1)) == 0) {
@@ -543,7 +559,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	// Compute MCMC inclusion probabilities
 	for (i = 0; i < n; i++) {
 		if (nsamples > 0) REAL(MCMCprobs)[vars[i].index] /= (double) nsamples;
+		if (RBprobs != NULL && nsamples > 0) RBprobs[vars[i].index] /= (double) nsamples;
 	}
+  SET_VECTOR_ELT(ANS, 20, RRBprobs);
 
 	/* sampleprobs holds log q for the models counted after burnin (all of
 	   the models drawn with importance sampling); the others were not drawn

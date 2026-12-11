@@ -10,12 +10,11 @@
 % proposal/nsf-25.bib and bib-additions.bib; edit those.
 % The exact study (Section 6) takes about 15 s and is cached in cache/;
 % data/tier1-summary.csv is from tools/benchmarks/bfps-models.R (tier 1,
-% --samplers=MCMC,ASI,AMCMC,"AMCMC n0=p","AMCMC n0=16p","AMCMC n0=256p",
-% "AMCMC no-forget","AMCMC no-RB" --min-models=512; Algorithm 2), and
-% data/tier1-summary-alg1.csv the same (--samplers=MCMC,ASI,AMCMC) with a
-% library built from commit da7eff12, the two-stage AMCMC (Algorithm 1);
+% --samplers=MCMC,ASI,"ASI RB",AMCMC,"AMCMC n0=p","AMCMC n0=16p",
+% "AMCMC n0=256p","AMCMC forget","AMCMC no-RB","AMCMC no-center",
+% "AMCMC RB-all" --min-models=512 --reps=10);
 % data/adaptive-study*.rds from R/run-adaptive-study.R (the R prototype of
-% Algorithm 2; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
+% Algorithm 1; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
 % 8 cores).
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
@@ -57,7 +56,7 @@
 \theoremstyle{remark}
 \newtheorem{remark}{Remark}
 
-\newcommand{\IF}{\mathrm{IF}}
+\newcommand{\IAT}{\mathrm{IAT}}
 \newcommand{\ESJD}{\mathrm{ESJD}}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
@@ -99,8 +98,8 @@ Adaptive Markov chain Monte Carlo for Bayesian variable selection has
 followed two routes.  Individually adapted proposals
 \citep{grif:latu:stee:2021} change many inclusion indicators at once, each
 with a probability tuned to its posterior inclusion probability; they are
-optimal when the posterior is a product of independent Bernoulli
-distributions and scale to very large $p$, but cannot represent dependence
+optimal when the inclusion indicators are independent under the posterior
+and scale to very large $p$, but cannot represent dependence
 between the indicators.  Adaptive independence proposals write a
 distribution on models as a product of conditional Bernoulli distributions
 and learn the conditional inclusion probabilities; we approximate them by
@@ -110,13 +109,15 @@ independence.  We show that both routes are special cases of one
 construction: a sequential \emph{coupling} of the conditional
 distributions of a proposal distribution $q$, which is $q$-reversible, so
 that every member is accepted with the independence-sampler ratio
-$\min\{1, w(\g')/w(\g)\}$, $w = \pi/q$.  With a product $q$ the
-construction gives the individually adapted proposals; with the
+$\min\{1, w(\g')/w(\g)\}$, $w = \pi/q$.  With an independent-Bernoulli
+$q$ (independent indicators) the construction gives the individually
+adapted proposals; with the
 independent coupling it gives the independence sampler; with a dependent
 $q$ and the antithetic coupling it gives a new proposal that inherits the
-optimality of the informed proposal for product targets and the exactness
-of the independence sampler for dependent-Bernoulli targets.  The
-adaptive algorithm starts from the product proposal and learns the
+optimality of the informed proposal for targets with independent
+indicators and the exactness of the independence sampler for
+dependent-Bernoulli targets.  The adaptive algorithm starts from ASI's
+independent-Bernoulli proposal and learns the
 dependence during the run, by rank-one updates of the Cholesky factor.
 We give conditions under which the dependent proposals are provably
 better, including a family of targets for which the spectral gap of any
@@ -156,11 +157,13 @@ distance, adaptation), Paper~II about estimation from a sample of models
 theory sections and two empirical studies with different metrics.
 Paper~II cites Paper~I for $q$.
 
-\emph{What Paper~I has to show.}  The two-stage AMCMC of \code{BAS} up
-to 2.1.0 (Algorithm~1) had its frequencies behind ASI's at equal budget
-on concentrated posteriors (Section~\ref{sec:prelim}).  The case rests on
-the theory of Section~\ref{sec:theory}, the exact comparisons of
-Section~\ref{sec:exact}, and Algorithm~2, prototyped in R
+\emph{What Paper~I has to show.}  That the coupled AMCMC beats ASI and
+add--delete--swap at equal computing time where the indicators are
+dependent, and loses little where they are not.  The comparisons are with
+those two; the two-stage AMCMC of \code{BAS} up to 2.1.0 is not one of
+them (drawing independently from the learned $q$ is Paper~II).  The case
+rests on the theory of Section~\ref{sec:theory}, the exact comparisons of
+Section~\ref{sec:exact}, and Algorithm~1, prototyped in R
 (Section~\ref{sec:adaptive}) and now the AMCMC of \code{BAS}, in C, so
 that it can be compared at equal time (Section~\ref{sec:prelim}).  The
 prototype shows that the shrinkage of the learned covariance decides
@@ -222,21 +225,24 @@ with an expected squared jumping distance \citep{gelm:etal:1996} far
 larger than that of local moves.
 
 \paragraph{Individually adapted proposals.}
-\citet{grif:latu:stee:2021} (GLS below) consider proposals of product form,
+\citet{grif:latu:stee:2021} (GLS below) consider proposals that flip each
+indicator independently,
 \begin{equation}
   \label{eq:prop}
   q_{\mathbf{A},\mathbf{D}}(\g,\g') = \prod_{j=1}^p q_{A_j,D_j}(\gamma_j,\gamma_j'),
 \end{equation}
 where $q_{A_j,D_j}(0,1) = A_j$ (add) and $q_{A_j,D_j}(1,0) = D_j$
-(delete).  For a target of product form,
+(delete).  For a target under which the indicators are independent,
 $\pi(\g) = \prod_j\pi_j^{\gamma_j}(1-\pi_j)^{1-\gamma_j}$, every proposal
 with
 \begin{equation}
   \label{eq:AD}
   \frac{A_j}{D_j} = \frac{\pi_j}{1-\pi_j}
 \end{equation}
-is accepted with probability one.  Two such proposals are the independent
-Bernoulli proposal, $A_j = 1-D_j = \pi_j$, and the informed proposal,
+is accepted with probability one.  Two such proposals are the independence
+proposal, which draws each indicator afresh from a Bernoulli($\pi_j$),
+whatever its current value ($A_j = 1-D_j = \pi_j$), and the informed
+proposal,
 $A_j = \min\{1,\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, which
 maximizes the expected squared jumping distance and is optimal in the
 Peskun ordering \citep{pesk:1973} for additive functions (their
@@ -245,9 +251,9 @@ uses Rao--Blackwellized estimates of $\pi_j$ and a scale $\zeta$,
 $A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$,
 $D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, tuned to an acceptance
 rate; the gains over add--delete--swap reach three to four orders of
-magnitude for $p = 5000$.  A product proposal does not represent the
-dependence between indicators, and is exact only for product targets
-(Lemma~\ref{lem:product}).
+magnitude for $p = 5000$.  Independent flips do not represent the
+dependence between indicators, and are exact only for targets with
+independent indicators (Lemma~\ref{lem:product}).
 
 \paragraph{Dependent proposals.}  Any distribution on $\G$ is a product of
 conditional Bernoulli distributions,
@@ -258,7 +264,8 @@ conditional Bernoulli distributions,
 \end{equation}
 with $\g_{<j} = (\gamma_1,\dots,\gamma_{j-1})$: a binary tree with root
 $\gamma_1$ and branch probabilities $\rho_{j\mid<j}$.  Sampling from such
-a distribution costs the same order as sampling from a product, but the
+a distribution costs the same order as sampling independent Bernoulli
+variables, but the
 tree has $2^p-1$ branch probabilities, and they must be modelled.
 \citet{scha:chop:2013} fit them by a sequence of logistic regressions
 inside a sequential Monte Carlo sampler; the regressions at the lower
@@ -279,7 +286,8 @@ independence and mixture proposals are those of \citet{ji:schm:2013} and
 \citet{lamn:grif:stee:2013}.
 
 \paragraph{The question.}  When can a dependent proposal do better than
-individual adaptation?  GLS's optimality is for product targets, and
+individual adaptation?  GLS's optimality is for targets with independent
+indicators, and
 their Proposition~2 gives conditions under which the indicators of all but
 the most important variables are nearly independent when $p$ is large.
 The dependence that remains is among the variables that matter:
@@ -306,7 +314,8 @@ independent).
   misleading criterion for non-additive functionals (model probabilities);
   ergodicity of the adaptive versions.
 \item Algorithms (Section~\ref{sec:algorithms}): a single-stage adaptive
-  sampler that starts as ASI (a product proposal) and moves to a dependent
+  sampler that starts as ASI (an independent-Bernoulli proposal) and moves
+  to a dependent
   proposal as the covariance of the indicators is learned, with the
   conditionals updated by rank-1 updates of a Cholesky factor at
   $O(n_v^2)$ per iteration for $n_v$ uncertain variables; the role of
@@ -339,8 +348,12 @@ For a distribution $q$ on $\G$ written as in (\ref{eq:prop-bin}), we write
   q_j(1\mid\g_{<j}) = \rhoj,
 \]
 for its conditional inclusion probability at a state $\g$, which depends
-on $\g$ only through $\g_{<j}$; $q$ is a \emph{product} distribution when
-every $\rhoj$ is constant.  The factorization depends on the order of the
+on $\g$ only through $\g_{<j}$.  Every distribution on $\G$ is a product of
+Bernoulli factors in this sense; we call $q$ \emph{independent-Bernoulli}
+when every $\rhoj$ is a constant, so that the indicators are independent
+under $q$ (ASI's proposal distribution), and \emph{dependent-Bernoulli}
+otherwise, when the factor of $\gamma_j$ depends on the indicators before
+it.  The factorization depends on the order of the
 variables, and we take the variables to be labelled in that order;
 choosing the order is relabelling them (Section~\ref{sec:learning}).
 
@@ -392,7 +405,8 @@ values are still unique (they are projections), with $\bfL$ and $\bfD$
 from a semidefinite factorization.
 \end{definition}
 
-A product distribution is the case $\bfB = \zero$, and a distribution
+An independent-Bernoulli distribution is the case $\bfB = \zero$, and a
+distribution
 whose conditional expectations are linear in $\g_{<j}$ and lie in
 $[\delta,1-\delta]$ is reproduced exactly by $q_{\bfpi,\bfSigma,\delta}$
 with its own mean and covariance; \citet{quaq:2003} gives conditions on
@@ -403,11 +417,33 @@ the models drawn so far, $\hat\bfpi^{(t)}$ and a shrunken version of their
 sample covariance $\bfS^{(t)}$ (Section~\ref{sec:learning}).
 
 \subsection{Efficiency}
+\label{sec:efficiency}
 
-For $f:\G\to\bbR$ and a $\pi$-reversible kernel $P$, the asymptotic
+For $f:\G\to\bbR$ and a $\pi$-reversible kernel $P$, the
+\emph{integrated autocorrelation time} of $f$ is
+\[
+  \IAT_P(f) = 1 + 2\sum_{k\ge1}\mathrm{Corr}_\pi\bigl\{f(\g^{(0)}),f(\g^{(k)})\bigr\},
+\]
+the correlations those of the stationary chain, so that the asymptotic
 variance of $T^{-1}\sum_t f(\g^{(t)})$ is
-$\sigma^2_P(f) = \var_\pi(f)\,\IF_P(f)$, with $\IF$ the integrated
-autocorrelation time; $\IF<1$ is antithetic.  The spectral gap is
+$\sigma^2_P(f)/T$, $\sigma^2_P(f) = \var_\pi(f)\,\IAT_P(f)$, and $T$ draws
+of the chain are worth $T/\IAT_P(f)$ independent draws (the effective
+sample size) \citep{soka:1997,geye:1992}; in econometrics it is the
+\emph{inefficiency factor} \citep{kim:shep:chib:1998}.  Smaller is
+better: independent draws have $\IAT = 1$, a positively correlated chain
+$\IAT>1$, and an \emph{antithetic} chain, whose successive values of $f$
+are negatively correlated, $\IAT<1$, so that it estimates $\E_\pi f$
+more precisely than independent draws.  On the small problems of
+Section~\ref{sec:exact} we compute it exactly from the kernel: with the
+fundamental matrix $\mathbf{Z} = (\I-P+\Pi)^{-1}$
+\citep{keme:snel:1960}, $\Pi$ the matrix whose rows all equal $\pi$, $\bar f = f-\E_\pi f$ and
+$\langle g,h\rangle_\pi = \sum_{\g}\pi(\g)g(\g)h(\g)$,
+$\IAT_P(f) = \{2\langle\bar f,\mathbf{Z}\bar f\rangle_\pi -
+\var_\pi(f)\}/\var_\pi(f)$, infinite for a reducible or periodic kernel.
+From a run it is estimated from the sequence of states, for example by
+Geyer's initial monotone sequence or by batch means
+\citep{geye:1992,fleg:jone:2010}; \code{BAS} does not keep that sequence
+(Section~\ref{sec:empirical}).  The spectral gap is
 $1-\lambda_2(P)$, and the expected squared jumping distance is
 $\ESJD(P) = \E_\pi\sum_j(\gamma_j-\gamma_j')^2$ for $\g\sim\pi$,
 $\g'\sim P(\g,\cdot)$.  Additive functions are
@@ -467,7 +503,8 @@ $\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g
 \label{prop:special}
 \begin{enumerate}
 \item[(i)] $J = I$: $K_q^I(\g,\g') = q(\g')$, the independence sampler.
-\item[(ii)] $q$ a product with $\rhoj\equiv\pi_j$ and $J = J_\zeta$: each
+\item[(ii)] $q$ independent-Bernoulli with $\rhoj\equiv\pi_j$ and
+  $J = J_\zeta$: each
   variable flips independently, $0\to1$ with probability
   $\zeta\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
   $\zeta\min\{1,(1-\pi_j)/\pi_j\}$: GLS's line segment (their eq.~6), the
@@ -509,10 +546,10 @@ $\gamma_j$ exactly when that is needed to match the margins.
 \begin{proposition}[Exactness]
 \label{prop:exact}
 If $q = \pi$, every coupled proposal is accepted with probability one.
-With $J = I$ the draws are independent: spectral gap $1$, $\IF(f) = 1$ for
-every $f$, and $\ESJD = 2\sum_j\pi_j(1-\pi_j)$.  For a product
-$\pi$ and $J = A$, the kernel is GLS's informed proposal, Peskun-optimal
-for additive functions, with $\IF(f_j) = |1-2\pi_j|$ and
+With $J = I$ the draws are independent: spectral gap $1$, $\IAT(f) = 1$ for
+every $f$, and $\ESJD = 2\sum_j\pi_j(1-\pi_j)$.  For $\pi$ with
+independent indicators and $J = A$, the kernel is GLS's informed proposal, Peskun-optimal
+for additive functions, with $\IAT(f_j) = |1-2\pi_j|$ and
 $\ESJD = 2\sum_j\min(\pi_j,1-\pi_j)$.
 \end{proposition}
 
@@ -520,17 +557,18 @@ The first part is the content of ``if the target is a dependent-Bernoulli
 distribution, the adaptive independence sampler is exact'': when $\pi$ is
 in the family $\{q_{\bfpi,\bfSigma,\delta}\}$ (for its order), the proposal
 with the population mean and covariance of $\pi$ is $q = \pi$.  It does not
-by itself make the dependent proposal better than ASI: for a product target
+by itself make the dependent proposal better than ASI: for a target with
+independent indicators
 the informed proposal is \emph{antithetic} for additive functions and
 beats independent sampling on PIPs.  The comparison has to be made for
 dependent targets, and the antithetic coupling of a dependent $q$ gives
 both.
 
-\begin{lemma}[Product proposals are exact only for product targets]
+\begin{lemma}[Independent flips are exact only for independent indicators]
 \label{lem:product}
-If $q$ is a product proposal with flip probabilities in $(0,1)$ and the
-Metropolis--Hastings acceptance is identically one, then $\pi$ is a
-product distribution.
+If a proposal flips each indicator independently, with flip probabilities
+in $(0,1)$, and the Metropolis--Hastings acceptance is identically one,
+then the indicators are independent under $\pi$.
 \end{lemma}
 
 \begin{proof}
@@ -545,7 +583,7 @@ For the independence sampler with $w^* = \max_{\g}\pi(\g)/q(\g)$:
 the spectrum of the kernel is non-negative, the spectral gap is
 $1/w^*$, $\|P^t(\g,\cdot)-\pi\|_{TV} \le (1-1/w^*)^t$, and the chain is
 uniformly ergodic if and only if $w^*<\infty$
-\citep{liu:1996a,meng:twee:1996}.  Hence $\IF(f) \le 2w^*-1$ for every
+\citep{liu:1996a,meng:twee:1996}.  Hence $\IAT(f) \le 2w^*-1$ for every
 $f$.  With the projection $[\cdot]_\delta$, $q(\g)\ge\delta^{n_v}$ for the
 $n_v$ variables sampled, so $w^*<\infty$.  \todo{A bound on $w^*$ in terms
 of the distance from $\pi$ to the dependent-Bernoulli family, e.g. when
@@ -614,8 +652,8 @@ $\bigotimes_b\{(1-\zeta)\I_b+\zeta F_b\}$.
 \end{proof}
 
 With $\delta = c/B$ the gap in (ii) is about $e^{-c}$, so the ratio of the
-gaps grows as $B^2$.  The same argument applies to any product proposal
-(GLS's EIA, with pair-specific $A_j$, $D_j$), with $u$ replaced by the
+gaps grows as $B^2$.  The same argument applies to any proposal that flips
+the indicators independently (GLS's EIA, with pair-specific $A_j$, $D_j$), with $u$ replaced by the
 pairs' probabilities of a single flip.  \todo{Blocks of size $m$: the
 bound becomes $O(B^{-2})\cdot c^{m}$?  Exchangeable blocks (``exactly one
 of $m$'') favour individual adaptation: from a model with one of the $m$,
@@ -630,7 +668,7 @@ model probabilities are not estimated at all.  Antithetic moves reduce the
 variance of additive functions (characters of odd order) and increase
 that of even-order ones.  BMA quantities are not additive: model
 probabilities involve characters of every order.  We therefore report
-$\IF$ for both PIPs and model probabilities, the spectral gap, and the
+$\IAT$ for both PIPs and model probabilities, the spectral gap, and the
 total variation distance of the estimated model probabilities, not the
 ESJD alone (Section~\ref{sec:exact}).  \todo{A general statement: for
 $J_\zeta$ with $q=\pi$, is $\zeta=1/2$-type independence minimax over
@@ -645,7 +683,7 @@ Metropolis--Hastings kernel with proposal $\int K^{J_\zeta}_q d\nu$.  In the
 setting of Proposition~\ref{prop:blocks}(iii) the eigenvalues become
 $\int(1-2\zeta)^{|S|}d\nu$; for $\nu$ uniform on $(0,1)$ they are $0$ for
 $|S|$ odd and $1/(|S|+1)$ for $|S|$ even, so that every character has
-$\IF = (1+\lambda)/(1-\lambda)\le 2$: no tuning, no periodicity, and
+$\IAT = (1+\lambda)/(1-\lambda)\le 2$: no tuning, no periodicity, and
 independent sampling for the PIPs.  Table~\ref{tab:exact} gives the
 exact values on all the targets.
 \end{remark}
@@ -691,28 +729,6 @@ $\epsilon$.
 \section{Algorithms}
 \label{sec:algorithms}
 
-\begin{algbox}{Algorithm 1: two-stage AMCMC (the baseline; \code{BAS} up to 2.1.0)}
-\begin{enumerate}
-\item \emph{Stage 1} ($t^*$ iterations): random-walk Metropolis--Hastings
-  with add/delete and swap moves.  Estimate $\bfpi$ by
-  $\hat\bfpi^{(t^*)}$, a weighted average of the frequencies and the
-  renormalized marginal likelihoods of the models visited, and $\bfSigma$
-  by the posterior mean of the covariance of the indicators under an
-  inverse-Wishart prior with $d$ degrees of freedom and scale $k\I$.
-\item \emph{Stage 2}: fix $q = q_{\hat\bfpi^{(t^*)},\hat\bfSigma^{(t^*)},\delta}$
-  and run the independence sampler.
-\item Estimates: Monte Carlo frequencies of stage 2.
-\end{enumerate}
-This was \code{method = "AMCMC"} in \code{BAS} up to version 2.1.0:
-stage 1 was \code{burnin.iterations} followed by \code{train.iterations},
-stage 2 \code{MCMC.iterations}, and $d$ was \code{lambda}, by default
-$n_v+2$, with $k = (d-n_v-1)/4 = 1/4$: a prior worth one observation.
-Stage 2 is a non-adaptive independence sampler, so its theory is
-standard; but the proposal is learned only from the random walk of
-stage 1, and the frequencies of stage 1 are not used.  It is replaced in
-\code{BAS} by Algorithm~2, and kept here as the baseline.
-\end{algbox}
-
 \subsection{Learning the conditionals}
 \label{sec:learning}
 
@@ -749,15 +765,17 @@ $\mathbf{A}_t = k\I + t\bfS^{(t)}$, $t\bfS^{(t)}$ the centred sums of
 squares of the $t$ states so far, the regression of $\gamma_j$ on
 $\g_{<j}$ has coefficients
 $\beta_{j,<j} = (\mathbf{A}_t)_{<j,<j}^{-1}(\mathbf{A}_t)_{<j,j}$: ridge
-regression with ridge $k$.  This is the regression of the
-inverse-Wishart posterior mean of Algorithm~1, $\lambda = n_v+1+4k$, whose divisor does not
-affect the fitted values.  $\mathbf{A}_t$ is positive definite for every
+regression with ridge $k$.  It is also the regression of the posterior mean
+of the covariance under an inverse-Wishart prior with $\lambda = n_v+1+4k$
+degrees of freedom and scale $k\I$ (the parametrization of \code{BAS}),
+whose divisor does not affect the fitted values.  $\mathbf{A}_t$ is positive definite for every
 $t$ (no rank deficiency, whatever the draws), and $\bfB$ is unique.  A
 sparse indicator, one with $t\hat\pi_j^{(t)}(1-\hat\pi_j^{(t)})\ll k$, is
 effectively dropped from the regressions of the others, and its own
 regression is shrunk to its mean: the proposal treats it as independent
 until there is evidence otherwise.  At $t = 0$, $\mathbf{A}_0 = k\I$ is
-diagonal and $q_0$ is the product of the means, which is ASI's proposal.
+diagonal and $q_0$ is independent-Bernoulli with the means as its
+probabilities, which is ASI's proposal.
 As $t\to\infty$, $q_t$ tends to the population dependent-Bernoulli
 proposal.  The prior weight $n_0 = 4k$ (in observations of an independent
 Bernoulli$(1/2)$) sets how fast the proposal moves from the first to the
@@ -788,11 +806,29 @@ early ones come from before convergence.  The optimum is between $64p$
 and $256p$; a weight in proportion to the run length is no better; and
 forgetting the early draws (halving the weight of the draws so far at
 $t = 2^m$) helps short runs and lets a weak prior work
-(Table~\ref{tab:adaptive3}).
+(Table~\ref{tab:adaptive3}).  (The prototype has no Rao--Blackwellized
+burnin; with it, in \code{BAS}, forgetting hurts, Section~\ref{sec:prelim}.)
 
-\paragraph{Rank-1 updates.}  With the running mean $\bar\g_t$ (Welford),
-$t\bfS^{(t)} = (t-1)\bfS^{(t-1)} + \uv_t\uv_t^T$ with
-$\uv_t = \sqrt{(t-1)/t}\,(\g^{(t)}-\bar\g_{t-1})$, and the upper-triangular
+\paragraph{Where to centre $\bfS$.}  The regressions predict the
+deviation of $\gamma_j$ from the mean that the proposal uses,
+$\hat\bfpi^{(t)}$, so we centre the sums of squares there:
+$t\bfS^{(t)} = \sum_{s\le t}(\g^{(s)}-\hat\bfpi^{(s-1)})(\g^{(s)}-\hat\bfpi^{(s-1)})^T$.
+After the burnin $\hat\bfpi^{(t)}$ is close to the running mean of the
+indicators $\bar\g_t$, and the two centrings agree as $t\to\infty$.  In
+the burnin they differ: $\hat\bfpi^{(t)}$ is the average of the
+Rao--Blackwellized conditional probabilities, and where the chain has not
+yet moved $\gamma_j$, its indicator is constant while
+$\pi(\gamma_j = 1\mid\g_{-j},\Y)$ is not, so that $\gamma_j$ gets a
+variance (more shrinkage of its regression toward its mean) instead of the
+zero variance of a variable never seen to move; we have not checked that
+this is the mechanism.  On the tier-1 benchmark this centring roughly halves
+the error on the strongly collinear \code{tecator20}, and costs about 5\%
+on most other cases (Section~\ref{sec:prelim}).
+
+\paragraph{Rank-1 updates.}  With $\uv_t = \g^{(t)}-\hat\bfpi^{(t-1)}$, or
+for the centring at the running mean $\bar\g_t$ (Welford)
+$\uv_t = \sqrt{(t-1)/t}\,(\g^{(t)}-\bar\g_{t-1})$,
+$t\bfS^{(t)} = (t-1)\bfS^{(t-1)} + \uv_t\uv_t^T$, and the upper-triangular
 factor $\mathbf{R}_t$, $\mathbf{A}_t = \mathbf{R}_t^T\mathbf{R}_t$, is
 updated by Givens rotations (\code{dch1up} in \code{BAS}, from
 \code{qrupdate}) in $O(n_v^2)$.  The factor gives those of
@@ -800,20 +836,19 @@ Section~\ref{sec:recursive} by $L_{ji} = R_{ij}/R_{ii}$ and
 $D_{jj} = R_{jj}^2$, so that the conditionals of a state follow from
 (\ref{eq:fitted}) by forward substitution with $x = \g-\hat\bfpi^{(t)}$:
 $m_j = \sum_{i<j}R_{ij}z_i$, $z_i = (x_i-m_i)/R_{ii}$, and
-$\rhoj = [\hat\pi_j^{(t)}+m_j]_\delta$.  (The implementation of
-Algorithm~1 in \code{BAS} inverted the factor, \code{dtrtri}, at each update
-of $\hat\bfSigma$; this is not needed, and Algorithm~2 does not.)  For a proposal, $z$ is filled in
+$\rhoj = [\hat\pi_j^{(t)}+m_j]_\delta$; the factor is never inverted.
+For a proposal, $z$ is filled in
 as $\g'$ is drawn.  A change of the order needs a new factorization,
 $O(n_v^3)$; a variable added to the dependent set (the hybrid proposal) is
 appended at the end of the order, which adds a column to $\mathbf{R}$ in
 $O(n_v^2)$.
 
-\begin{algbox}{Algorithm 2: Coupled AMCMC (\code{method = "AMCMC"} in \code{BAS}; single stage)}
+\begin{algbox}{Algorithm 1: Coupled AMCMC (\code{method = "AMCMC"} in \code{BAS}; single stage)}
 \begin{enumerate}
-\item \emph{Start as ASI.}  $t = 0$, $\bar\g = \zero$, $\bfS = \zero$,
+\item \emph{Start as ASI.}  $t = 0$, $\bfS = \zero$,
   $\mathbf{R} = \sqrt{k}\,\I$ with $k = 16p$ (a prior weight $n_0 = 64p$,
   Section~\ref{sec:learning}), $\bfpi_0$ the prior inclusion probabilities:
-  $q_0$ is the product proposal of ASI.
+  $q_0$ is the independent-Bernoulli proposal of ASI.
 \item \emph{Proposal.}  With the mean
   $\hat\bfpi^{(t)} = (n_\pi\bfpi_0 + \sum_{s\le t}\mathbf{r}_s)/(n_\pi+t)$,
   kept in $[\kappa,1-\kappa]$, where in the burnin $\mathbf{r}_s$ holds
@@ -828,8 +863,11 @@ $O(n_v^2)$.
   independent even when $q_t$ is good.
 \item \emph{Adapt} after each iteration:
   \begin{enumerate}
-  \item[(a)] $\hat\bfpi^{(t)}$; $\bar\g$ and $\bfS$ of the indicators
-    (Welford), $\mathbf{R}$ by a rank-1 update;
+  \item[(a)] $\hat\bfpi^{(t)}$; the sums of squares of the indicators
+    about the mean of the proposal,
+    $t\bfS^{(t)} = (t-1)\bfS^{(t-1)} + \uv_t\uv_t^T$ with
+    $\uv_t = \g^{(t)}-\hat\bfpi^{(t-1)}$, and $\mathbf{R}$ by a rank-1
+    update;
   \item[(b)] $\zeta = 1$, the antithetic coupling.  GLS's recursion
     $\mathrm{logit}\,\zeta_{t+1} = \mathrm{logit}\,\zeta_t +
     t^{-0.6}(a_t-\tau)$, $\tau = 0.234$, reaches $\zeta\approx1$ within
@@ -852,18 +890,24 @@ $O(n_v^2)$.
   $\mathbf{R}$ and $\zeta$, which multiplies the draws that the covariance
   is learned from and reduces the self-reinforcement of a single chain
   \citep{crai:rose:yang:2009}.
-\item Estimates: frequencies after a burnin (Rao--Blackwellized PIPs are
-  to come).
+\item Estimates: frequencies after a burnin, and optionally the
+  Rao--Blackwellized PIPs, the averages of
+  $\pi(\gamma_j = 1\mid\g^{(t)}_{-j},\Y)$ over the same iterations, with
+  the $\mathbf{r}_s$ of step 2 Rao--Blackwellized throughout.
 \end{enumerate}
 In \code{BAS} (\code{bas.lm(method = "AMCMC")}, in C) the chain adapts
 through \code{burnin.iterations} and \code{train.iterations}, which are not
 counted, and through the \code{MCMC.iterations} that are, every
 \code{thin}; $\lambda = n_v+1+4k$ is \code{lambda}, by default $65n_v+1$
 ($k = 16n_v$); and
-\code{amcmc.control = list(zeta = 1, eps = 0.05, forget = TRUE,
-reorder = 0.1, RB = TRUE)} sets $\zeta$, $\epsilon$, forgetting (at
-$t = 2^m\ge16$), the fraction of the run in which the variables are
-reordered, and the Rao--Blackwellized mean in the burnin.  The mean uses
+\code{amcmc.control = list(zeta = 1, eps = 0.05, forget = FALSE,
+reorder = 0.1, RB = TRUE, RB.all = FALSE, center = TRUE)} sets $\zeta$,
+$\epsilon$, forgetting (at $t = 2^m\ge16$), the fraction of the run in
+which the variables are reordered, the Rao--Blackwellized mean in the
+burnin, the Rao--Blackwellized mean throughout with the Rao--Blackwellized
+PIPs (\code{probne0.RB}), and the centring of $\bfS$ at the mean of the
+proposal (\code{center = FALSE} centres it at the running mean of the
+indicators, by Welford's update).  The mean uses
 $n_\pi = 1$ and $\kappa = 0.001$.  The conditionals of the burnin need the
 marginal likelihoods of the $n_v$ neighbours of each new state; they are
 kept, with those of the proposals rejected, in the hash table of models
@@ -882,9 +926,10 @@ proposed state), plus $O(n_v^2)$ for the rank-1 update of the factor, and
 $O(p)$ per variable for the Rao--Blackwellized PIPs of ASI.  ASI in
 \code{BAS} runs 25 chains by default, so its cost per recorded iteration is
 higher: on the tier-1 benchmark (Section~\ref{sec:prelim}; geometric
-means over the cases at each budget) ASI took 5.3 to 9.1 times as long as
-MCMC at the same number of iterations, and Algorithm~2, with its
-Rao--Blackwellized burnin, 1.4 times.
+means over the cases at each budget) ASI took 5.3 to 9.0 times as long as
+MCMC at the same number of iterations (21 to 40 times with its
+Rao--Blackwellized PIPs), and Algorithm~1, with its Rao--Blackwellized
+burnin, 1.4 to 1.5 times (2.7 to 3.2 with the Rao--Blackwellized PIPs).
 
 %=====================================================================
 \section{Exact comparisons on small problems}
@@ -899,14 +944,15 @@ dep <- sapply(tgs, max_log_or)
 For $p = 8$ we compute the posterior by enumeration and each kernel as a
 $256\times256$ matrix: acceptance, ESJD, spectral gap, and the integrated
 autocorrelation times of the PIPs and of the indicators of the ten most
-probable models, from the fundamental matrix.  No Monte Carlo is involved,
+probable models, from the fundamental matrix
+(Section~\ref{sec:efficiency}).  No Monte Carlo is involved,
 so the comparison is free of the estimation of the ESS.  Both samplers are
 given their ideal tuning (an oracle comparison): ASI uses the exact PIPs;
 AMCMC uses the dependent-Bernoulli proposal with the exact first and
 second moments of $\pi$ ($\delta = 0.025$, variables ordered by
 $|\mathrm{logit}\,\pi_j|$).  For ASI and the coupled proposal we report
 $\zeta$ tuned to a mean acceptance probability of $0.234$ (GLS's rule) and
-the $\zeta$ that minimizes the mean $\IF$ of the PIPs.
+the $\zeta$ that minimizes the mean $\IAT$ of the PIPs.
 
 The targets (largest absolute pairwise log odds ratio of the indicators in
 parentheses): an orthogonal design with three signals, under a
@@ -940,11 +986,11 @@ cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n"
 cat("\\caption{Exact comparison ($p = 8$): mean acceptance probability, ESJD,",
     "spectral gap, and the mean and maximum integrated autocorrelation times",
     "of the PIPs and of the indicators of the ten most probable models.",
-    "$\\IF<1$ is antithetic; ASI with $\\zeta = 1$ on the block target",
+    "$\\IAT<1$ is antithetic; ASI with $\\zeta = 1$ on the block target",
     "is reducible.  Rule $U(0,1)$: $\\zeta$ drawn afresh at each iteration.}\\label{tab:exact}\n")
 cat("\\begin{tabular}{@{}llllrrrrrrr@{}}\\toprule\n")
 cat("target & sampler & $\\zeta$ rule & $\\zeta$ & acc. & ESJD & gap &",
-    "\\multicolumn{2}{c}{$\\IF$ PIPs} & \\multicolumn{2}{c}{$\\IF$ models}\\\\\n")
+    "\\multicolumn{2}{c}{$\\IAT$ PIPs} & \\multicolumn{2}{c}{$\\IAT$ models}\\\\\n")
 cat("&&&&&&& mean & max & mean & max\\\\\\midrule\n")
 for (i in seq_len(nrow(tab))) {
   if (i > 1 && tab$target[i] != "") cat("\\addlinespace\n")
@@ -977,13 +1023,13 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
 \begin{enumerate}
 \item Near independence (Bernoulli prior) the theory of GLS holds: ASI
   with $\zeta = 1$ is antithetic for the PIPs
-  ($\IF = \Sexpr{fmt(g("independent","ASI","best","IF_pip"))}$), the
+  ($\IAT = \Sexpr{fmt(g("independent","ASI","best","IF_pip"))}$), the
   independence sampler is close to independent draws
   (\Sexpr{fmt(g("independent","AMCMC","indep","IF_pip"))}), and the
   coupled proposal is antithetic as well
   (\Sexpr{fmt(g("independent","AMCMC-zeta","best","IF_pip"))}).
 \item The beta-binomial prior alone creates enough dependence to make ASI
-  worse ($\IF$ of the PIPs
+  worse ($\IAT$ of the PIPs
   \Sexpr{fmt(g("independent-BB","ASI","best","IF_pip"))} at the best
   $\zeta$, \Sexpr{fmt(g("independent-BB","ASI","tuned","IF_pip"))} at
   $\tau = 0.234$), while the dependent proposals are not affected
@@ -992,7 +1038,7 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
 \item Under dependence (suppressor pairs, substitutes, \code{UScrime},
   blocks), ASI's spectral gap is at most \Sexpr{fmt(max(asi_gap), 3)}
   against \Sexpr{fmt(min(ind_gap))} to \Sexpr{fmt(max(ind_gap))} for the
-  independence sampler.  ASI's mean $\IF$ for the PIPs at the best
+  independence sampler.  ASI's mean $\IAT$ for the PIPs at the best
   $\zeta$ is \Sexpr{num(asi_best[["suppressor"]])} (suppressor pairs),
   \Sexpr{num(asi_best[["substitutes"]])} (substitutes) and
   \Sexpr{num(asi_best[["UScrime8"]])} (\code{UScrime}), against
@@ -1000,12 +1046,12 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
   \Sexpr{fmt(g("substitutes","AMCMC","indep","IF_pip"))} and
   \Sexpr{fmt(g("UScrime8","AMCMC","indep","IF_pip"))} for the independence
   sampler; on the block target it is antithetic for the PIPs (item 5).
-\item The coupled proposal has the smallest mean $\IF$ of the PIPs on
+\item The coupled proposal has the smallest mean $\IAT$ of the PIPs on
   \Sexpr{sum(best_pip == "AMCMC-zeta")} of the \Sexpr{length(tgs)} targets
   (from \Sexpr{fmt(min(cpl))} to \Sexpr{fmt(max(cpl))}): it is antithetic
   everywhere, as the informed proposal is under independence.
 \item For model probabilities the independence sampler is the more
-  robust (mean $\IF$ \Sexpr{fmt(min(mod["indep", ]))} to
+  robust (mean $\IAT$ \Sexpr{fmt(min(mod["indep", ]))} to
   \Sexpr{fmt(max(mod["indep", ]))}, against
   \Sexpr{fmt(min(mod["coupled", ]))} to
   \Sexpr{fmt(max(mod["coupled", ]))} for the coupled proposal at the $\zeta$
@@ -1019,14 +1065,14 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
   for the quantity of interest, and $\zeta\approx 1/2$-type moves (or
   the independence proposal) for BMA.
 \item Acceptance-rate tuning is a poor rule for ASI under dependence (on
-  \code{UScrime}, mean $\IF$ \Sexpr{num(g("UScrime8","ASI","tuned","IF_pip"))}
+  \code{UScrime}, mean $\IAT$ \Sexpr{num(g("UScrime8","ASI","tuned","IF_pip"))}
   at $\tau = 0.234$ against \Sexpr{fmt(g("UScrime8","ASI","best","IF_pip"))}
   at the best $\zeta$), and does not apply to the coupled proposal, whose
   acceptance is \Sexpr{fmt(cpl_acc[1])} to \Sexpr{fmt(cpl_acc[2])} over
   all $\zeta$ and targets, so that the rule $\tau = 0.234$ always gives
   $\zeta = 1$ (or the largest $\zeta$ allowed).
 \item With $\zeta$ drawn from $U(0,1)$ at each iteration (no tuning), the
-  coupled proposal is never bad: mean $\IF$ of the PIPs
+  coupled proposal is never bad: mean $\IAT$ of the PIPs
   \Sexpr{fmt(min(rnd["IF_pip", ]))} to \Sexpr{fmt(max(rnd["IF_pip", ]))}
   and of the models \Sexpr{fmt(min(rnd["IF_model", ]))} to
   \Sexpr{fmt(max(rnd["IF_model", ]))}, against
@@ -1049,11 +1095,12 @@ ga <- function(t, s, n, col = "pip_rmse") am[am$target == t & am$sampler == s & 
 @
 
 The exact comparisons give both samplers their ideal proposals.  To see
-what learning costs, the R prototype of Algorithm~2
+what learning costs, the R prototype of Algorithm~1
 (\code{R/adaptive-sampler.R}) runs on the same targets, from the same
 random starting models, for $10^4$ iterations ($10\%$ burnin), 20
 replicates: add--delete; ASI (the same code with the covariance fixed at
-$k\I$, so a product proposal; frequency rather than Rao--Blackwellized
+$k\I$, so an independent-Bernoulli proposal; frequency rather than
+Rao--Blackwellized
 PIPs); the coupled sampler with $\zeta$ tuned to $\tau = 0.234$ and with
 $\zeta\sim U(0,1)$; and the adaptive independence sampler ($\epsilon = 1$),
 each with prior weights $n_0 = 1$, $10$, $100$ and $1000$.
@@ -1087,7 +1134,7 @@ against \Sexpr{fmt(100 * ga("UScrime8", "ASI", 0))} for ASI, and with
 $n_0 = 1000$ it is \Sexpr{fmt(100 * ga("UScrime8", "coupled, tau", 1000))}.
 Second, with $n_0 = 1000$ the coupled sampler is as good as ASI or better
 on every target (on the independent ones it is ASI, as $q_t$ stays close
-to a product).  Third, the block target needs weak shrinkage: there the
+to independent-Bernoulli).  Third, the block target needs weak shrinkage: there the
 coupled sampler has \Sexpr{fmt(100 * ga("blocks", "coupled, tau", 1))}
 at $n_0 = 1$ against \Sexpr{fmt(100 * ga("blocks", "ASI", 0))} for ASI,
 and loses some of its advantage as $n_0$ grows.  In the prototype, tuning
@@ -1144,8 +1191,8 @@ and $4\times10^4$ iterations (on the dependent targets only,
 \Sexpr{fmt(v2("coupled, tau c=64", 2500, d = r_dep))},
 \Sexpr{fmt(v2("coupled, tau c=64", 10000, d = r_dep))} and
 \Sexpr{fmt(v2("coupled, tau c=64", 40000, d = r_dep))}).  The gain grows
-with the run length, as the learned proposal improves while ASI's product
-proposal cannot.  With weak shrinkage ($n_0 = p/8$, about the old \code{BAS}
+with the run length, as the learned proposal improves while ASI's
+independent-Bernoulli proposal cannot.  With weak shrinkage ($n_0 = p/8$, about the old \code{BAS}
 default) the coupled sampler is
 \Sexpr{fmt(v2("coupled, tau c=1/8", 2500))} to
 \Sexpr{fmt(v2("coupled, tau c=1/8", 10000))} times worse than ASI until
@@ -1315,68 +1362,82 @@ over variables.  This needs only the PIP estimates of each run, which
 time (each sampler run for the time of the slowest at the given number of
 iterations, or a common time budget); 200 replicate runs for $\hat r$ (as
 GLS), 10--20 for the MSE-based measures; the samplers: add--delete--swap,
-ASI (25 chains; GLS's settings), the two-stage AMCMC (Algorithm~1),
-coupled AMCMC (Algorithm~2, each $\zeta$ rule), and the hybrid.
+ASI (25 chains; GLS's settings), coupled AMCMC (Algorithm~1, each
+$\zeta$ rule), and the hybrid.
 
 \subsection{Preliminary results}
 \label{sec:prelim}
 
 <<tier1>>=
-s <- read.csv("data/tier1-summary.csv")          # Algorithm 2 (BAS now)
-s1 <- read.csv("data/tier1-summary-alg1.csv")    # Algorithm 1 (before)
+s <- read.csv("data/tier1-summary.csv")
 gm <- function(x) exp(mean(log(x[is.finite(x) & x > 0])))
 # geometric mean over the cases of the ratio of v1's error (and time) to
 # v2's, by the budget level of v2; shift = 1 gives v1 four times the budget
-rat <- function(d1, v1, d2 = s, v2 = "ASI: MC.freq", shift = 0) {
-  a <- d1[d1$variant == v1, ]
+rat <- function(v1, v2 = "ASI: MC.freq", shift = 0) {
+  a <- s[s$variant == v1, ]
   a$level <- a$level - shift
-  r <- merge(a, d2[d2$variant == v2, ], by = c("case", "level"))
+  r <- merge(a, s[s$variant == v2, ], by = c("case", "level"))
   aggregate(cbind(pip = pip_rmse.x / pip_rmse.y, tv = tv.x / tv.y,
                   fit = fit_rmse.x / fit_rmse.y, time = cpu.x / cpu.y) ~ level, r, gm)
 }
-r_alg2 <- rat(s, "AMCMC: MC.freq")
-r_alg1 <- rat(s1, "AMCMC: MC.freq", s1)
-r_mcmc <- rat(s, "MCMC: MC.freq")
-r_four <- rat(s, "AMCMC: MC.freq", shift = 1)
+r_amc <- rat("AMCMC: MC.freq")
+r_mcmc <- rat("MCMC: MC.freq")
+r_four <- rat("AMCMC: MC.freq", shift = 1)
+r_rb <- rat("AMCMC RB-all: RB")
+r_asirb <- rat("ASI RB: RB")
+r_rb_asirb <- rat("AMCMC RB-all: RB", "ASI RB: RB")
+r_rb_four <- rat("AMCMC RB-all: RB", "AMCMC: MC.freq", shift = -1)
+r_vm <- rat("AMCMC: MC.freq", "MCMC: MC.freq")
+r_norb <- rat("AMCMC no-RB: MC.freq")
+r_forget <- rat("AMCMC forget: MC.freq")
+r_rball <- rat("AMCMC RB-all: MC.freq", "AMCMC: MC.freq")
 r_n0 <- sapply(c(p = "AMCMC n0=p: MC.freq", `16p` = "AMCMC n0=16p: MC.freq",
-                 `64p` = "AMCMC: MC.freq", `256p` = "AMCMC n0=256p: MC.freq",
-                 `64p, no forgetting` = "AMCMC no-forget: MC.freq"),
-               function(v) rat(s, v)$pip)
-byc <- function(v, d = s, l = 2) {
-  x <- d[d$variant == v & d$level == l, ]
+                 `64p` = "AMCMC: MC.freq", `256p` = "AMCMC n0=256p: MC.freq"),
+               function(v) rat(v)$pip)
+t_rb <- rat("AMCMC: MC.freq", "AMCMC no-RB: MC.freq")$time
+byc <- function(v, l = 2) {
+  x <- s[s$variant == v & s$level == l, ]
   setNames(x$pip_rmse, x$case)
 }
 c2 <- byc("AMCMC: MC.freq"); cA <- byc("ASI: MC.freq"); cM <- byc("MCMC: MC.freq")
-cN <- byc("AMCMC no-RB: MC.freq")
-r_vm <- rat(s, "AMCMC: MC.freq", v2 = "MCMC: MC.freq")
-r_norb <- rat(s, "AMCMC no-RB: MC.freq")
-t_rb <- rat(s, "AMCMC: MC.freq", v2 = "AMCMC no-RB: MC.freq")$time
+cN <- byc("AMCMC no-RB: MC.freq"); cC <- byc("AMCMC no-center: MC.freq")
+# centring at the proposal mean against the running mean, by case and level
+cen <- sapply(1:3, function(l) {
+  a <- byc("AMCMC: MC.freq", l); b <- byc("AMCMC no-center: MC.freq", l)
+  a / b[names(a)] })
+cen_other <- range(cen[rownames(cen) != "tecator20", ])
 @
 
 The tier-1 benchmark (eleven cases, 10 seeds; budgets $M = 2^p/128$,
 $2^p/32$, $2^p/8$ models, but at least $512$, so that every chain runs at
 least $1024$ counted iterations; MCMC with $M/4$ burnin and ASI (25
 chains) with $M/2$, each then $2M$ iterations; AMCMC with $M/4$ burnin and
-$M/4$ training iterations, adaptive and not counted, then $2M$; all with
-Monte Carlo frequencies) gives, as geometric means over the cases of the
-ratio of each sampler's error and time to ASI's at the same budget,
-Table~\ref{tab:tier1}.  With the floor, \code{diabetes} ($p = 10$) has
-$M = 512$ at every level, and \code{bodyfat}, \code{Boston} and
-\code{protein} ($p = 13$) at the first two.
+$M/4$ training iterations, adaptive and not counted, then $2M$) gives, as
+geometric means over the cases of the ratio of each sampler's error and
+time to ASI's at the same budget, Table~\ref{tab:tier1}.  With the floor,
+\code{diabetes} ($p = 10$) has $M = 512$ at every level, and
+\code{bodyfat}, \code{Boston} and \code{protein} ($p = 13$) at the first
+two.  The estimates are Monte Carlo frequencies, except in the rows marked
+RB, whose PIPs are the Rao--Blackwellized averages of the conditional
+probabilities $\pi(\gamma_j = 1\mid\g_{-j},\Y)$ (for ASI with
+\code{asi.control = list(RB = TRUE)}, GLS's estimator; for AMCMC with
+\code{RB.all = TRUE}); their model probabilities and fitted values are
+those of the frequencies.
 
 <<tier1-table, results="asis">>=
-rows <- list("Coupled AMCMC (Algorithm 2)" = r_alg2,
-             "Two-stage AMCMC (Algorithm 1)" = r_alg1,
+rows <- list("Coupled AMCMC (Algorithm 1)" = r_amc,
+             "Algorithm 1 with 4 times the budget" = r_four,
+             "Algorithm 1, RB throughout; RB PIPs" = r_rb,
              "MCMC (add--delete--swap)" = r_mcmc,
-             "Algorithm 2 with 4 times the budget" = r_four)
+             "ASI, RB PIPs" = r_asirb)
 cat("\\begin{table}[t]\\centering\\small\n")
 cat("\\caption{Tier 1 ($p\\le20$, exact posterior): geometric means over",
     "the eleven cases of the ratio of each sampler's error, and time, to",
-    "ASI's at the same budget (in the last rows, ASI's budget is a quarter",
-    "of AMCMC's).  Budget levels 1, 2, 3 are $M = 2^p/128$, $2^p/32$,",
-    "$2^p/8$ models, at least 512 ($2M$ iterations).  Algorithm 1 is the",
-    "development version of \\code{BAS} before Algorithm 2 replaced it,",
-    "run on the same seeds; its ASI runs were identical.}\\label{tab:tier1}\n")
+    "that of ASI with frequencies at the same budget (in the second row,",
+    "ASI's budget is a quarter of AMCMC's).  Budget levels 1, 2, 3 are",
+    "$M = 2^p/128$, $2^p/32$, $2^p/8$ models, at least 512 ($2M$",
+    "iterations).  RB: Rao--Blackwellized PIPs (the model probabilities",
+    "and fitted values are from the frequencies).}\\label{tab:tier1}\n")
 cat("\\begin{tabular}{@{}llrrrr@{}}\\toprule\n")
 cat("sampler & ASI budget & PIPs & TV & fitted values & time\\\\\\midrule\n")
 for (nm in names(rows)) {
@@ -1388,54 +1449,85 @@ for (nm in names(rows)) {
 cat("\\bottomrule\\end{tabular}\\end{table}\n")
 @
 
-Algorithm~2 takes \Sexpr{fmt(min(r_alg2$time))} to
-\Sexpr{fmt(max(r_alg2$time))} of ASI's time and
+Algorithm~1 takes \Sexpr{fmt(min(r_amc$time))} to
+\Sexpr{fmt(max(r_amc$time))} of ASI's time and
 \Sexpr{fmt(min(r_vm$time))} to \Sexpr{fmt(max(r_vm$time))} times MCMC's.
 At the same number of iterations its PIP error relative to ASI's is
-\Sexpr{fmt(r_alg2$pip[1])}, \Sexpr{fmt(r_alg2$pip[2])} and
-\Sexpr{fmt(r_alg2$pip[3])} at the three budgets, against
-\Sexpr{fmt(r_alg1$pip[1])}, \Sexpr{fmt(r_alg1$pip[2])} and
-\Sexpr{fmt(r_alg1$pip[3])} for Algorithm~1, and it has
+\Sexpr{fmt(r_amc$pip[1])}, \Sexpr{fmt(r_amc$pip[2])} and
+\Sexpr{fmt(r_amc$pip[3])} at the three budgets, and it has
 \Sexpr{fmt(r_vm$pip[1])}, \Sexpr{fmt(r_vm$pip[2])} and
-\Sexpr{fmt(r_vm$pip[3])} of MCMC's.  With
-four times the budget, at less than half of ASI's time, it has
-\Sexpr{fmt(r_four$pip[1])} and \Sexpr{fmt(r_four$pip[2])} of ASI's PIP
-error.  The total variation of the model probabilities gains less
-(\Sexpr{fmt(r_alg2$tv[3])} at the largest budget), as the frequencies of
-$2M$ iterations cannot resolve the probabilities of the many models of
-small probability.  By case, at the middle budget, Algorithm~2 is far
-ahead of ASI on the flat simulated posteriors (\code{sim\_null}: PIP
-error $\times1000$ \Sexpr{fmt(1000 * c2["sim_null"], 1)} against
+\Sexpr{fmt(r_vm$pip[3])} of MCMC's.  With four times the budget, at less
+than half of ASI's time, it has \Sexpr{fmt(r_four$pip[1])} and
+\Sexpr{fmt(r_four$pip[2])} of ASI's PIP error.  The total variation of
+the model probabilities gains less (\Sexpr{fmt(r_amc$tv[3])} at the
+largest budget), as the frequencies of $2M$ iterations cannot resolve the
+probabilities of the many models of small probability.  By case, at the
+middle budget, Algorithm~1 is far ahead of ASI on the flat simulated
+posteriors (\code{sim\_null}: PIP error $\times1000$
+\Sexpr{fmt(1000 * c2["sim_null"], 1)} against
 \Sexpr{fmt(1000 * cA["sim_null"], 1)}; \code{sim\_weak}
 \Sexpr{fmt(1000 * c2["sim_weak"], 1)} against
-\Sexpr{fmt(1000 * cA["sim_weak"], 1)}), within about 10\% of it on the
-real-data cases with $p\le18$ (\code{UScrime}
-\Sexpr{fmt(1000 * c2["UScrime"], 1)} against
+\Sexpr{fmt(1000 * cA["sim_weak"], 1)}), ahead of it or level with it on
+the other real-data cases (\code{UScrime} \Sexpr{fmt(1000 * c2["UScrime"], 1)} against
 \Sexpr{fmt(1000 * cA["UScrime"], 1)}, \code{ozone}
 \Sexpr{fmt(1000 * c2["ozone"], 1)} against
-\Sexpr{fmt(1000 * cA["ozone"], 1)}), and behind it and MCMC on \code{tecator20}
+\Sexpr{fmt(1000 * cA["ozone"], 1)}, \code{Boston}
+\Sexpr{fmt(1000 * c2["Boston"], 1)} against
+\Sexpr{fmt(1000 * cA["Boston"], 1)}), and slightly ahead of it, but behind
+MCMC, on \code{tecator20}, twenty highly correlated wavelengths
 (\Sexpr{fmt(1000 * c2["tecator20"], 1)} against
 \Sexpr{fmt(1000 * cA["tecator20"], 1)} and
-\Sexpr{fmt(1000 * cM["tecator20"], 1)}), twenty highly correlated
-wavelengths.
+\Sexpr{fmt(1000 * cM["tecator20"], 1)}).
 
-The Rao--Blackwellized mean in the burnin matters on the concentrated
-posteriors: without it the PIP error relative to ASI is
-\Sexpr{paste(fmt(r_norb$pip), collapse = ", ")} at the three budgets
-(\code{bodyfat} at the middle budget \Sexpr{fmt(1000 * cN["bodyfat"], 1)}
-against \Sexpr{fmt(1000 * c2["bodyfat"], 1)}), as the mean learned from
-the chain's own early states keeps proposing models like them.  It costs
-a marginal likelihood for each neighbour of each new state in the burnin;
+\paragraph{Rao--Blackwellized PIPs.}  With the conditional probabilities
+computed at every new state, not only in the burnin, the run takes
+\Sexpr{fmt(min(r_rball$time))} to \Sexpr{fmt(max(r_rball$time))} times
+as long, and the proposal improves only a little (the PIP error of the
+frequencies
+is \Sexpr{fmt(min(r_rball$pip))} to \Sexpr{fmt(max(r_rball$pip))} of the
+default's).  But their averages, the Rao--Blackwellized PIPs, have
+\Sexpr{fmt(r_rb$pip[1])}, \Sexpr{fmt(r_rb$pip[2])} and
+\Sexpr{fmt(r_rb$pip[3])} of the error of ASI's frequencies, and
+\Sexpr{fmt(r_rb_asirb$pip[1])}, \Sexpr{fmt(r_rb_asirb$pip[2])} and
+\Sexpr{fmt(r_rb_asirb$pip[3])} of that of ASI's own Rao--Blackwellized
+PIPs, at \Sexpr{fmt(min(r_rb_asirb$time))} to
+\Sexpr{fmt(max(r_rb_asirb$time))} of its time.  At about equal time
+(against the default with four times the budget, which takes
+\Sexpr{fmt(1 / max(r_rb_four$time))} to \Sexpr{fmt(1 / min(r_rb_four$time))}
+times as long as it) their PIP error is \Sexpr{fmt(r_rb_four$pip[1])} and
+\Sexpr{fmt(r_rb_four$pip[2])} of the frequencies', while the model
+probabilities and fitted values, which have no Rao--Blackwellized form
+here, are worse (TV \Sexpr{fmt(r_rb_four$tv[1])} and
+\Sexpr{fmt(r_rb_four$tv[2])}).  The choice depends on the quantity of
+interest: the PIPs, or BMA.
+
+\paragraph{The settings.}  The Rao--Blackwellized mean in the burnin
+matters on the concentrated posteriors: without it the PIP error relative
+to ASI is \Sexpr{paste(fmt(r_norb$pip), collapse = ", ")} at the three
+budgets (\code{bodyfat} at the middle budget
+\Sexpr{fmt(1000 * cN["bodyfat"], 1)} against
+\Sexpr{fmt(1000 * c2["bodyfat"], 1)}), as the mean learned from the
+chain's own early states keeps proposing models like them.  It costs a
+marginal likelihood for each neighbour of each new state in the burnin;
 with the hash table the run takes \Sexpr{fmt(min(t_rb))} to
-\Sexpr{fmt(max(t_rb))} times as long as without it (geometric means by
-budget).  The prior weight behaves as in the prototype, flat between
+\Sexpr{fmt(max(t_rb))} times as long as without it.  Forgetting, which
+helped the prototype without the Rao--Blackwellized mean, now hurts at
+every budget (\Sexpr{paste(fmt(r_forget$pip), collapse = ", ")}), and is
+off by default.  Centring $\bfS$ at the mean of the proposal rather than
+at the running mean of the indicators (Section~\ref{sec:learning}) is
+decisive on \code{tecator20}, where it takes the PIP error from
+\Sexpr{fmt(1000 * cC["tecator20"], 1)} to
+\Sexpr{fmt(1000 * c2["tecator20"], 1)} at the middle budget
+(\Sexpr{fmt(min(cen["tecator20", ]))} to
+\Sexpr{fmt(max(cen["tecator20", ]))} of the error over the budgets), but
+costs a little elsewhere: on the other cases the ratio is
+\Sexpr{fmt(cen_other[1])} to \Sexpr{fmt(cen_other[2])}, and usually about
+1.05.  We centre at the mean of the proposal by default, for the
+robustness.  The prior weight behaves as in the prototype, flat between
 $16p$ and $256p$: the PIP error relative to ASI with $n_0 = p$, $16p$,
 $64p$ (the default) and $256p$ is
-\Sexpr{paste(fmt(r_n0[1, 1:4]), collapse = ", ")} at the smallest budget
-and \Sexpr{paste(fmt(r_n0[3, 1:4]), collapse = ", ")} at the largest.
-Forgetting, which helped the prototype without the Rao--Blackwellized
-mean, now hurts at every budget: without it the error is
-\Sexpr{paste(fmt(r_n0[, 5]), collapse = ", ")}.
+\Sexpr{paste(fmt(r_n0[1, ]), collapse = ", ")} at the smallest budget and
+\Sexpr{paste(fmt(r_n0[3, ]), collapse = ", ")} at the largest.
 
 %=====================================================================
 \section{Discussion}
@@ -1445,10 +1537,10 @@ mean, now hurts at every budget: without it the error is
 dependence among a moderate number of uncertain indicators: suppressor
 pairs, collinear blocks, factors and interactions, and the dependence
 induced by the model prior; (ii) non-additive targets of inference (model
-probabilities, BMA predictions), for which antithetic product moves can
-be poor; (iii) moderate $p$, or large $p$ with the hybrid proposal.
-\paragraph{When should individual adaptation win?}  Near-product
-posteriors and additive functionals (PIPs), where its antithetic moves
+probabilities, BMA predictions), for which antithetic independent flips
+can be poor; (iii) moderate $p$, or large $p$ with the hybrid proposal.
+\paragraph{When should individual adaptation win?}  Posteriors with
+nearly independent indicators and additive functionals (PIPs), where its antithetic moves
 beat independent sampling; very large $p$ with few uncertain variables,
 where its $O(p)$ proposals and Rao--Blackwellized PIPs are cheap.
 \paragraph{Open questions.}  The rule for the shrinkage of the learned

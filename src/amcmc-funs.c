@@ -148,13 +148,14 @@ void amc_order(const double *mu, int *ord, int n, double *work) {
    factor, u = sqrt((t-1)/t) (x - gbar_{t-1}) in the order ord (dch1up from
    qrupdate, Givens rotations, O(n^2)) */
 void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
-                const int *ord, int n, double *u, double *uo, double *w) {
+                const int *ord, int n, double *u, double *uo, double *w,
+                const double *center) {
   *t += 1.0;
   double c = sqrt((*t - 1.0) / *t);
   for (int j = 0; j < n; j++) {
     double d = x[j] - gbar[j];
     gbar[j] += d / *t;
-    u[j] = c * d;
+    u[j] = (center == NULL) ? c * d : x[j] - center[j];
   }
   for (int jc = 0; jc < n; jc++)
     for (int jr = 0; jr < n; jr++) S[jc*n + jr] += u[jr] * u[jc];

@@ -151,3 +151,15 @@ test_that("ASI chains started at the initial model", {
   # the first model stored is the initial (null) model
   expect_equal(f$which[[1]], 0)
 })
+
+test_that("ASI rejects the proposals of prior probability 0", {
+  # the truncated prior gives the models with more than 2 variables
+  # probability 0
+  data(Hald)
+  set.seed(1)
+  f <- bas.lm(Y ~ ., data = Hald, method = "ASI", modelprior = tr.beta.binomial(1, 1, 2),
+              MCMC.iterations = 2000, burnin.iterations = 200)
+  ex <- bas.lm(Y ~ ., data = Hald, method = "BAS", modelprior = tr.beta.binomial(1, 1, 2))
+  expect_lte(max(f$size), 3)                    # with the intercept
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+})

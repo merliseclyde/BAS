@@ -20,10 +20,12 @@ test_that("AMCMC estimates the inclusion probabilities of UScrime", {
   expect_equal(sum(f$freq), 20000)
   # the estimates are the frequencies after burnin and training
   expect_equal(f$probne0, f$probne0.MCMC)
-  # each setting of the proposal: zeta < 1, the independence sampler, no
-  # forgetting, no reordering, no Rao-Blackwellization in the burnin
+  # each setting of the proposal: zeta < 1, the independence sampler,
+  # forgetting, no reordering, no Rao-Blackwellization in the burnin,
+  # the sums of squares centred at their own mean
   for (ctrl in list(list(zeta = 0.5), list(eps = 1), list(eps = 0),
-                    list(forget = FALSE), list(reorder = 0), list(RB = FALSE))) {
+                    list(forget = TRUE), list(reorder = 0), list(RB = FALSE),
+                    list(center = FALSE))) {
     set.seed(2)
     g <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
                 amcmc.control = ctrl)
@@ -68,6 +70,31 @@ test_that("the Rao-Blackwellized burnin helps short runs", {
   expect_lt(err(TRUE), err(FALSE))
 })
 
+test_that("Rao-Blackwellized estimates of the inclusion probabilities", {
+  d <- crime()
+  exact <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  rmse <- function(x) sqrt(mean((x - exact$probne0)^2))
+  e <- sapply(1:3, function(s) {
+    set.seed(s)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", burnin.iterations = 128,
+                train.iterations = 128, MCMC.iterations = 1024,
+                amcmc.control = list(RB.all = TRUE))
+    expect_equal(sum(f$freq), 1024)
+    expect_length(f$probne0.RB, 16)
+    expect_equal(f$probne0.RB[1], 1)            # the intercept
+    c(rmse(f$probne0.RB), rmse(f$probne0.MCMC))
+  })
+  expect_lt(mean(e[1, ]), mean(e[2, ]))
+  # not returned without RB.all, or with importance sampling
+  set.seed(4)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 500)
+  expect_null(f$probne0.RB)
+  set.seed(4)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 500,
+              importance.sampling = TRUE, amcmc.control = list(RB.all = TRUE))
+  expect_null(f$probne0.RB)
+})
+
 test_that("the Rao-Blackwellized burnin with a singular X'X", {
   # x2 duplicates x1: the conditionals of a model with both are not
   # computed, and its indicators are used
@@ -79,6 +106,11 @@ test_that("the Rao-Blackwellized burnin with a singular X'X", {
               MCMC.iterations = 500, initial_model = c(1, 1, 1, 0))
   expect_equal(sum(f$freq), 500)
   expect_true(all(f$probne0 >= 0 & f$probne0 <= 1))
+  # throughout the run: the indicators of the models with both
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", burnin.iterations = 0,
+              MCMC.iterations = 500, initial_model = c(1, 1, 1, 0),
+              amcmc.control = list(RB.all = TRUE))
+  expect_true(all(f$probne0.RB >= 0 & f$probne0.RB <= 1))
 })
 
 test_that("AMCMC with all variables fixed", {
@@ -106,6 +138,10 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(forget = "yes")), "forget must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(RB = NA)), "RB must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(RB.all = 1)), "RB.all must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(center = "no")), "center must be")
   expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
                         amcmc.control = list(zeta = 0.5)),
                  "only used with method = \"AMCMC\"")

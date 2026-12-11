@@ -2411,18 +2411,24 @@
     <bcf:citekey order="19" intorder="1">werm:1980</bcf:citekey>
     <bcf:citekey order="20" intorder="1">nott:kohn:2005</bcf:citekey>
     <bcf:citekey order="21" intorder="1">quaq:2003</bcf:citekey>
-    <bcf:citekey order="22" intorder="1">liu:1996a</bcf:citekey>
-    <bcf:citekey order="22" intorder="2">meng:twee:1996</bcf:citekey>
-    <bcf:citekey order="23" intorder="1">liu:1996a</bcf:citekey>
-    <bcf:citekey order="24" intorder="1">robe:rose:2007</bcf:citekey>
-    <bcf:citekey order="25" intorder="1">scha:chop:2013</bcf:citekey>
-    <bcf:citekey order="26" intorder="1">denn:1991</bcf:citekey>
-    <bcf:citekey order="26" intorder="2">mink:2004</bcf:citekey>
-    <bcf:citekey order="27" intorder="1">ledo:wolf:2004</bcf:citekey>
-    <bcf:citekey order="28" intorder="1">pasa:gelm:2010</bcf:citekey>
-    <bcf:citekey order="29" intorder="1">crai:rose:yang:2009</bcf:citekey>
-    <bcf:citekey order="30" intorder="1">yang:wain:jord:2016</bcf:citekey>
-    <bcf:citekey order="31" intorder="1">scha:chop:2013</bcf:citekey>
+    <bcf:citekey order="22" intorder="1">soka:1997</bcf:citekey>
+    <bcf:citekey order="22" intorder="2">geye:1992</bcf:citekey>
+    <bcf:citekey order="23" intorder="1">kim:shep:chib:1998</bcf:citekey>
+    <bcf:citekey order="24" intorder="1">keme:snel:1960</bcf:citekey>
+    <bcf:citekey order="25" intorder="1">geye:1992</bcf:citekey>
+    <bcf:citekey order="25" intorder="2">fleg:jone:2010</bcf:citekey>
+    <bcf:citekey order="26" intorder="1">liu:1996a</bcf:citekey>
+    <bcf:citekey order="26" intorder="2">meng:twee:1996</bcf:citekey>
+    <bcf:citekey order="27" intorder="1">liu:1996a</bcf:citekey>
+    <bcf:citekey order="28" intorder="1">robe:rose:2007</bcf:citekey>
+    <bcf:citekey order="29" intorder="1">scha:chop:2013</bcf:citekey>
+    <bcf:citekey order="30" intorder="1">denn:1991</bcf:citekey>
+    <bcf:citekey order="30" intorder="2">mink:2004</bcf:citekey>
+    <bcf:citekey order="31" intorder="1">ledo:wolf:2004</bcf:citekey>
+    <bcf:citekey order="32" intorder="1">pasa:gelm:2010</bcf:citekey>
+    <bcf:citekey order="33" intorder="1">crai:rose:yang:2009</bcf:citekey>
+    <bcf:citekey order="34" intorder="1">yang:wain:jord:2016</bcf:citekey>
+    <bcf:citekey order="35" intorder="1">scha:chop:2013</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="nyt">

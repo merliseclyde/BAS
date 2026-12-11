@@ -35,9 +35,17 @@
 # AMCMC n0=cp: AMCMC (the coupled adaptive sampler) with the prior of the
 # covariance of the indicators worth c p observations (lambda = p + 1 + c p;
 # the default, lambda = 65 p + 1, is worth 64 p), MC.freq and normalize.ML
-# only.  AMCMC no-forget: the default without forgetting the early draws;
-# AMCMC no-RB: with the mean of the proposal in the burnin from the
-# indicators rather than the Rao-Blackwellized conditionals.
+# only.  Variants of the default (amcmc.control): AMCMC forget: halving
+# the weight of the draws so far at t = 2^m; AMCMC no-RB: the mean of the
+# proposal in the burnin from the indicators rather than the
+# Rao-Blackwellized conditionals; AMCMC no-center: the sums of squares of
+# the indicators centred at their own running mean rather than at the mean
+# of the proposal (in the burnin the Rao-Blackwellized one); AMCMC RB-all:
+# the Rao-Blackwellized conditionals throughout, not only in the burnin,
+# and the Rao-Blackwellized PIPs.  ASI RB: ASI with asi.control = list(RB =
+# TRUE).
+# The samplers that return probne0.RB (AMCMC RB-all, ASI RB) have the
+# estimator RB as well: MC.freq with the Rao-Blackwellized PIPs.
 #   n_models     distinct models with positive probability
 #
 #   Rscript tools/benchmarks/bfps-models.R --lib=<lib> --out=<dir> --reps=10 \
@@ -127,10 +135,15 @@ budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 3
 # ---- the samplers ------------------------------------------------------------
 
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
-              "AMCMC no-forget", "AMCMC no-RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
+              "AMCMC forget", "AMCMC no-RB", "AMCMC no-center", "AMCMC RB-all",
+              "ASI RB", "AMCMC-IS", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) samplers <- intersect(samplers, strsplit(only_samplers, ",")[[1]])
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
-is_amcmc_chain <- function(sampler) sampler %in% c("AMCMC no-forget", "AMCMC no-RB") ||
+amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
+                       "AMCMC no-RB" = list(RB = FALSE),
+                       "AMCMC no-center" = list(center = FALSE),
+                       "AMCMC RB-all" = list(RB.all = TRUE))
+is_amcmc_chain <- function(sampler) sampler %in% c(names(amcmc_variants), "ASI RB") ||
   is_amcmc_n0(sampler)
 
 run_sampler <- function(case, sampler, M, keep = FALSE) {
@@ -146,19 +159,20 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
                   burnin.iterations = burn, train.iterations = burn,
                   lambda = p + 1 + cp))
   }
+  if (sampler %in% names(amcmc_variants)) {
+    return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                  burnin.iterations = burn, train.iterations = burn,
+                  amcmc.control = amcmc_variants[[sampler]]))
+  }
   switch(sampler,
     "MCMC" = bas.lm(f, data = d, method = "MCMC", MCMC.iterations = 2 * M,
                     burnin.iterations = burn),
     "ASI" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
                    burnin.iterations = max(1, M %/% 2)),
+    "ASI RB" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
+                      burnin.iterations = max(1, M %/% 2), asi.control = list(RB = TRUE)),
     "AMCMC" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                      burnin.iterations = burn, train.iterations = burn),
-    "AMCMC no-forget" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
-                               burnin.iterations = burn, train.iterations = burn,
-                               amcmc.control = list(forget = FALSE)),
-    "AMCMC no-RB" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
-                           burnin.iterations = burn, train.iterations = burn,
-                           amcmc.control = list(RB = FALSE)),
     "AMCMC-IS" = bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
                         MCMC.iterations = 2 * M, burnin.iterations = burn,
                         train.iterations = burn),
@@ -202,6 +216,7 @@ estimates <- function(tr, X, f, sampler, n.draws) {
     rows[["MC.freq"]] <- score(tr, X, f, w, w, f$probne0.MCMC)
     rows[["normalize.ML"]] <- score(tr, X, f, f$postprobs.RN, f$postprobs.RN,
                                     f$probne0.RN)
+    if (!is.null(f$probne0.RB)) rows[["RB"]] <- score(tr, X, f, w, w, f$probne0.RB)
     return(rows)
   }
   ests <- c(if (sampler == "AMCMC-IS") list(HT = c("HT", "Basu", "q"),
@@ -270,7 +285,8 @@ write.csv(s, file.path(out, "bfps-models-summary.csv"), row.names = FALSE)
 
 main <- c("MCMC: MC.freq", "ASI: MC.freq", "AMCMC: MC.freq",
           "AMCMC n0=p: MC.freq", "AMCMC n0=16p: MC.freq", "AMCMC n0=256p: MC.freq",
-          "AMCMC no-forget: MC.freq", "AMCMC no-RB: MC.freq",
+          paste0(names(amcmc_variants), ": MC.freq"), "AMCMC RB-all: RB",
+          "ASI RB: MC.freq", "ASI RB: RB",
           "MCMC: normalize.ML",
           "AMCMC-IS: HT", "AMCMC-IS: HH", "AMCMC-IS: BFPS Basu.q", "AMCMC-IS: BFPS GS.pi",
           "MCMC+BAS ind: normalize.ML, kept", "MCMC+BAS ind: BFPS Basu.q",
