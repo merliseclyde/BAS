@@ -75,23 +75,27 @@ test_that("importance sampling with a defensive mixture", {
   # proposal that are returned (sampleprobs), without and with the
   # independent component
   data(Hald)
-  for (a in c(0, 0.5)) {
+  # independent (defensive.delta = 0) or flattened dependent component
+  for (ctrl in list(list(defensive = 0), list(defensive = 0.5, defensive.delta = 0),
+                    list(defensive = 0.5))) {
     set.seed(6)
     f <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", burnin.iterations = 200,
                 MCMC.iterations = 40000, importance.sampling = TRUE,
-                amcmc.control = list(defensive = a))
+                amcmc.control = ctrl)
     k <- f$freq > 0
     expect_lt(max(abs(f$freq[k] / sum(f$freq) - f$sampleprobs[k])), 0.01)
     expect_true(all(f$Pq >= 0 & f$Pq <= 1))
   }
-  # the estimates stay accurate, also with every draw from the independent
-  # component (where the marginals of the proposal are its means)
+  # the estimates stay accurate, also with every draw from the defensive
+  # component (for the independent one the marginals of the proposal are its
+  # means)
   d <- crime()
   exact <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
-  for (a in c(0.2, 1)) {
+  for (ctrl in list(list(defensive = 0.2), list(defensive = 1),
+                    list(defensive = 1, defensive.delta = 0))) {
     set.seed(7)
     h <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
-                importance.sampling = TRUE, amcmc.control = list(defensive = a))
+                importance.sampling = TRUE, amcmc.control = ctrl)
     expect_lt(sqrt(mean((h$probne0 - exact$probne0)^2)), 0.03)
   }
 })
@@ -162,6 +166,9 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(reorder = NA)), "reorder must be in")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(defensive = 1.5)), "defensive must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(defensive.delta = 0.5)),
+               "defensive.delta must be in")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(forget = "yes")), "forget must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",

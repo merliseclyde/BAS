@@ -552,13 +552,17 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' squares of the models visited, from which the dependence of the proposal
 #' is learned, are centred at the mean of the proposal (in the burnin the
 #' Rao-Blackwellized one) rather than at the running mean of the models
-#' (default TRUE); and \code{defensive}, with importance sampling, the
-#' probability that a model is drawn from the independent Bernoulli
-#' proposal with the means of the learned one rather than from the learned
-#' dependent proposal (a defensive mixture, which bounds the importance
-#' weights of the models that the dependent proposal nearly excludes;
-#' default 0; ignored without importance sampling).  Ignored with the other
-#' methods.
+#' (default TRUE); \code{defensive}, with importance sampling, the
+#' probability that a model is drawn from a defensive component rather than
+#' from the learned dependent proposal (a defensive mixture, which bounds
+#' the importance weights of the models that the dependent proposal nearly
+#' excludes; default 0; ignored without importance sampling); and
+#' \code{defensive.delta}, the defensive component: the learned dependent
+#' proposal with its conditional probabilities kept in
+#' [\code{defensive.delta}, 1 - \code{defensive.delta}] rather than
+#' [\code{delta}, 1 - \code{delta}] (heavier tails, the dependence kept;
+#' default 0.1), or with 0 the independent Bernoulli proposal with the same
+#' means.  Ignored with the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 #' \code{method = "MCMC+BAS"}).
@@ -1471,7 +1475,8 @@ bas.lm <- function(formula,
       update = as.integer(update),
       Rbestmodel = as.integer(bestmodel),
       Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder, amc$RB,
-                             amc$RB.all, amc$center, amc$defensive)),
+                             amc$RB.all, amc$center, amc$defensive,
+                             amc$defensive.delta)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1665,7 +1670,8 @@ bas.lm <- function(formula,
 .amcmc.control <- function(control) {
   if (!is.list(control)) stop("amcmc.control must be a list")
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
-                   RB.all = FALSE, center = TRUE, defensive = 0)
+                   RB.all = FALSE, center = TRUE, defensive = 0,
+                   defensive.delta = 0.1)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1676,6 +1682,9 @@ bas.lm <- function(formula,
   if (!in01(out$eps)) stop("amcmc.control$eps must be in [0, 1]")
   if (!in01(out$reorder)) stop("amcmc.control$reorder must be in [0, 1]")
   if (!in01(out$defensive)) stop("amcmc.control$defensive must be in [0, 1]")
+  if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
+    stop("amcmc.control$defensive.delta must be in [0, 0.5)")
+  }
   for (nm in c("forget", "RB", "RB.all", "center")) {
     if (!(is.logical(out[[nm]]) && length(out[[nm]]) == 1 && !is.na(out[[nm]]))) {
       stop("amcmc.control$", nm, " must be TRUE or FALSE")

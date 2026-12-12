@@ -140,7 +140,8 @@ budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 3
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
               "AMCMC forget", "AMCMC no-RB", "AMCMC no-center", "AMCMC RB-all",
               "AMCMC no-reorder", "ASI RB", "AMCMC-IS", "AMCMC-IS def=0.05",
-              "AMCMC-IS def=0.1", "AMCMC-IS def=0.2", "MCMC+BAS ind", "MCMC+BAS dep")
+              "AMCMC-IS def=0.1", "AMCMC-IS def=0.2", "AMCMC-IS ddef=0.1",
+              "AMCMC-IS ddef=0.2", "AMCMC-IS ddef=0.1 d=0.2", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) {
   wanted <- strsplit(only_samplers, ",")[[1]]
   if (length(bad <- setdiff(wanted, samplers)))
@@ -148,9 +149,25 @@ if (!is.na(only_samplers)) {
   samplers <- intersect(samplers, wanted)
 }
 is_amcmc_n0 <- function(sampler) grepl("^AMCMC n0=", sampler)
-# importance sampling after AMCMC, "AMCMC-IS def=<a>" with the defensive
-# mixture of weight a (amcmc.control$defensive)
+# importance sampling after AMCMC: "AMCMC-IS def=<a>" with the defensive
+# mixture of weight a (amcmc.control$defensive) with the independent
+# component (defensive.delta = 0), "AMCMC-IS ddef=<a>" with the
+# flattened dependent one, "AMCMC-IS ddef=<a> d=<d>" with defensive.delta =
+# d (default 0.1)
 is_amcmc_is <- function(sampler) grepl("^AMCMC-IS", sampler)
+is_control <- function(sampler) {
+  if (sampler == "AMCMC-IS") return(list(defensive = 0))
+  v <- as.numeric(strsplit(sub("^AMCMC-IS d?def=", "", sampler), " d=")[[1]])
+  if (grepl("^AMCMC-IS def=", sampler)) return(list(defensive = v[1], defensive.delta = 0))
+  list(defensive = v[1], defensive.delta = if (length(v) > 1) v[2] else 0.1)
+}
+# the Pareto k of the importance weights of the draws (PSIS, Vehtari et al.;
+# above 0.7 the estimates are unreliable)
+khat_of <- function(f) {
+  k <- f$freq > 0
+  lr <- rep(f$logmarg[k] + f$logprior[k] - log(f$sampleprobs[k]), f$freq[k])
+  suppressWarnings(loo::psis(lr, r_eff = 1)$diagnostics$pareto_k)
+}
 amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
                        "AMCMC no-RB" = list(RB = FALSE),
                        "AMCMC no-center" = list(center = FALSE),
@@ -173,10 +190,9 @@ run_sampler <- function(case, sampler, M, keep = FALSE) {
                   lambda = p + 1 + cp))
   }
   if (is_amcmc_is(sampler)) {
-    a <- if (sampler == "AMCMC-IS") 0 else as.numeric(sub("^AMCMC-IS def=", "", sampler))
     return(bas.lm(f, data = d, method = "AMCMC", postprob.method = "HT",
                   MCMC.iterations = 2 * M, burnin.iterations = burn,
-                  train.iterations = burn, amcmc.control = list(defensive = a)))
+                  train.iterations = burn, amcmc.control = is_control(sampler)))
   }
   if (sampler %in% names(amcmc_variants)) {
     return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
@@ -262,7 +278,11 @@ run_task <- function(i) {
   t <- tasks[i, ]
   file <- file.path(out, "tasks", sprintf("%s_%d_%s_%d.rds", t$case, t$level,
                                           gsub("[^A-Za-z0-9]", "", t$sampler), t$seed))
-  if (file.exists(file)) return(readRDS(file))
+  if (file.exists(file)) {
+    res <- readRDS(file)
+    if (is.null(res$khat)) res$khat <- NA_real_       # cached before khat
+    return(res)
+  }
   cs <- cases[[t$case]]
   tr <- truth_for(cs)
   X <- centered_X(cs)
@@ -284,6 +304,7 @@ run_task <- function(i) {
   res <- do.call(rbind, lapply(names(rows), function(e)
     data.frame(t, estimator = e, t(rows[[e]]), cpu = cpu[[e]],
                cpu_time = ctime[[e]], row.names = NULL)))
+  res$khat <- if (is_amcmc_is(t$sampler)) khat_of(f) else NA_real_
   saveRDS(res, file)
   res
 }
@@ -297,8 +318,9 @@ write.csv(res, file.path(out, "bfps-models.csv"), row.names = FALSE)
 # ---- summaries ------------------------------------------------------------
 
 res$variant <- paste0(res$sampler, ": ", res$estimator)
+res$khat_bad <- res$khat > 0.7                         # the fraction of runs
 metrics <- c("pip_rmse", "tv", "post_rmse", "fit_rmse", "dmissing", "cpu", "cpu_time",
-             "n_models")
+             "n_models", "khat", "khat_bad")
 s <- aggregate(res[, metrics], by = res[, c("case", "level", "M", "variant")],
                FUN = mean, na.action = na.pass)
 s$logC_rmse <- aggregate(res$dlogC^2, by = res[, c("case", "level", "M", "variant")],

@@ -486,13 +486,17 @@ model, about twice the time); and \code{center}, whether the sums of
 squares of the models visited, from which the dependence of the proposal
 is learned, are centred at the mean of the proposal (in the burnin the
 Rao-Blackwellized one) rather than at the running mean of the models
-(default TRUE); and \code{defensive}, with importance sampling, the
-probability that a model is drawn from the independent Bernoulli
-proposal with the means of the learned one rather than from the learned
-dependent proposal (a defensive mixture, which bounds the importance
-weights of the models that the dependent proposal nearly excludes;
-default 0; ignored without importance sampling).  Ignored with the other
-methods.}
+(default TRUE); \code{defensive}, with importance sampling, the
+probability that a model is drawn from a defensive component rather than
+from the learned dependent proposal (a defensive mixture, which bounds
+the importance weights of the models that the dependent proposal nearly
+excludes; default 0; ignored without importance sampling); and
+\code{defensive.delta}, the defensive component: the learned dependent
+proposal with its conditional probabilities kept in
+[\code{defensive.delta}, 1 - \code{defensive.delta}] rather than
+[\code{delta}, 1 - \code{delta}] (heavier tails, the dependence kept;
+default 0.1), or with 0 the independent Bernoulli proposal with the same
+means.  Ignored with the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
 \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
