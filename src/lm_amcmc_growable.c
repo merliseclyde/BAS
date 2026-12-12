@@ -202,6 +202,19 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   /* the draws from each component, and for a dependent defensive component
      the sums of its conditionals (its marginals, as Pq) */
   double ndep = 0.0, ndef = 0.0, *Pqdef = NULL;
+  /* the kernel of the burnin iterations: 0 the coupled proposal; 1
+     add-delete-swap (the moves of method = "MCMC", a swap with probability
+     problocal); 2 ASI's proposal (one chain: each indicator flipped
+     independently, with the mean of the proposal and zeta adapted to an
+     acceptance rate of 0.25 as in lm_asi.c).  The proposal learns from the
+     states of the burnin whatever the kernel; the training and the
+     MCMC_Iterations use the coupled proposal. */
+  int bkernel = (int) REAL(Rcontrol)[9];
+  double problocal = REAL(Rcontrol)[10];
+  /* local: after the burnin, the probability of an add-delete-swap move in
+     place of the coupled proposal (adaptive iterations only), so that the
+     chain moves where the proposal puts little mass on the current model */
+  double plocalmix = REAL(Rcontrol)[11];
 
   Ywork = REAL(RYwork);
   Xwork = REAL(RXwork);
@@ -257,6 +270,13 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   double *xcur = (double *) R_alloc(nn, sizeof(double));
   double *yprop = (double *) R_alloc(nn, sizeof(double));
   int *ord = (int *) R_alloc(nn, sizeof(int));
+  int *varin = (int *) R_alloc(p, sizeof(int));
+  int *varout = (int *) R_alloc(p, sizeof(int));
+  /* ASI's kernel: the identity (no dependence), and zeta on the scale of
+     lm_asi.c, logit((zeta - a) / (b - a)) in [-3, 3], a = 0.1 / n,
+     b = 1 - a, starting at zeta = 1 / (w n) (w the prior inclusion
+     probability; nu = 1) */
+  double *Rid = NULL, asi_a = 0.1 / (double) nn, asi_lz = 0.0, asi_zeta = 1.0;
   marg_probs = (double *) R_alloc(nn, sizeof(double));
   memset(gbar, 0, nn * sizeof(double));
   memset(SS, 0, nn * nn * sizeof(double));
@@ -303,6 +323,18 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   }
   /* q_0 = the product of the prior means: R = sqrt(k) I */
   if (n > 0) amc_refactor(Rf, SS, ord, n, kridge);
+  if (bkernel == 2 && n > 0 && burn > 0) {
+    Rid = (double *) R_alloc(nn * nn, sizeof(double));
+    memset(Rid, 0, nn * nn * sizeof(double));
+    for (i = 0; i < n; i++) Rid[i * n + i] = 1.0;
+    double wstar = 0.0;
+    for (i = 0; i < n; i++) wstar += mu0[i];
+    wstar /= (double) n;
+    double zh = 1.0 / (wstar * (double) n);
+    if (zh > 1.0) zh = 0.1;
+    if (zh <= asi_a) zh = 2.0 * asi_a;
+    asi_lz = log(zh - asi_a) - log(1.0 - asi_a - zh);
+  }
 
   GetRNGstate();
 
@@ -352,6 +384,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      rejected or thinned out, and the neighbours of the current model whose
      conditionals the Rao-Blackwellized burnin computes; model_cache.c) */
   model_cache *cache = model_cache_create(n, REAL(RcacheMB)[0]);
+  /* the conditionals of the Rao-Blackwellized burnin (and RB.all) have
+     their own table: their marginal likelihoods of the neighbours, from
+     rank-one updates of the inverse of X_g'X_g without pivoting, can differ
+     from those of FitModel() (pivoted Cholesky) on nearly collinear
+     designs, by several units on the log scale and in the rank, and the
+     Metropolis-Hastings ratio must use FitModel()'s, the posterior of the
+     other samplers */
+  model_cache *rbcache = (rbcond != NULL) ? model_cache_create(n, REAL(RcacheMB)[0]) : NULL;
   model_cache_store(cache, model, vars, 0, REAL(Rlogmarg)[0]);
   int found, cwhere, fitted;
 
@@ -421,6 +461,24 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                     amc_logq_dep(real_model, n, marg_probs, Cov, ddelta) :
                                     amc_logq_ind(real_model, marg_probs, n), defensive);
       }
+    } else if (n > 0 && ((m < burn && bkernel == 1) ||
+                         (m >= burn && plocalmix > 0.0 && unif_rand() < plocalmix))) {
+      /* add-delete-swap, as method = "MCMC" (lm_mcmc_grow.c) */
+      AMC_MEAN(mu);
+      double r = GetNextModelCandidate(pmodel_old, n, n_sure, model, vars, problocal,
+                                       varin, varout, Rparents);
+      int pm = n_sure;
+      for (i = 0; i < n; i++) pm += model[vars[i].index];
+      if (!has_heredity(Rparents) && (pm == n_sure || pm == n + n_sure))
+        r = 1.0 / (1.0 - problocal);
+      lqdiff = -log(r);
+    } else if (n > 0 && m < burn && bkernel == 2) {
+      /* ASI's proposal: the coupled proposal without dependence */
+      AMC_MEAN(mu);
+      asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
+      amc_conditionals(xcur, mu, Rid, ord, n, delta, acur, zw);
+      lqdiff = amc_propose(xcur, yprop, mu, Rid, ord, n, delta, asi_zeta, 0, acur, zw);
+      for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     } else if (n > 0) {
       AMC_MEAN(mu);
       amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
@@ -463,7 +521,20 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     }
 
     bool counted = (m >= Bt) && (((m - Bt) % thin) == 0);
-    if (unif_rand() < MH) {
+    int accepted = unif_rand() < MH;
+    if (Rid != NULL && m < burn) {
+      /* ASI's adaptation of zeta: Robbins-Monro to the acceptance rate
+         0.25, then at least one expected change (lm_asi.c) */
+      asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);
+      double z = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz)), expec = 0.0;
+      for (i = 0; i < n; i++) {
+        double pr = fmin2(fmax2(mu[i], delta), 1.0 - delta);
+        expec += 2.0 * pr * (1.0 - pr) * z * fmin2(1.0 / pr, 1.0 / (1.0 - pr));
+      }
+      if (expec < 1.0 && expec > 0.0) asi_lz -= log(expec);
+      asi_lz = fmin2(fmax2(asi_lz, -3.0), 3.0);
+    }
+    if (accepted) {
       if (newmodel == 1) {
         if (m < Bt || counted) {
           if (!fitted) {
@@ -559,7 +630,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                     yty, SSY, alpha, INTEGER(method)[0], RSquareFull,
                                     modelprior, noInclusionIs1, bernoulli, hyper,
                                     Swork, posS, Awork, bwork, betawork, wwork,
-                                    rbcond, cache) ? 1 : -1;
+                                    rbcond, rbcache) ? 1 : -1;
       for (i = 0; i < n; i++)
         sumpi[i] += (rbcond != NULL && m < rb_until && rbstatus == 1) ? rbcond[i] : xcur[i];
       /* the Rao-Blackwellized PIPs (RB.all): the conditionals of the models

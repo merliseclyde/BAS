@@ -269,7 +269,8 @@ median probability model.}
 \item{prob.local}{A future option to allow sampling of models "near" the
 median probability model.  Not used at this time.}
 
-\item{prob.rw}{For "MCMC" and "MCMC+BAS", probability of using the
+\item{prob.rw}{For "MCMC", "MCMC+BAS" (and "AMCMC" with
+\code{amcmc.control$burnin = "add-delete-swap"}), probability of using the
 random-walk Metropolis proposal; otherwise use a random "flip" move
 to propose swap a variable that is excluded with a variable in the model.}
 
@@ -496,7 +497,19 @@ proposal with its conditional probabilities kept in
 [\code{defensive.delta}, 1 - \code{defensive.delta}] rather than
 [\code{delta}, 1 - \code{delta}] (heavier tails, the dependence kept;
 default 0.1), or with 0 the independent Bernoulli proposal with the same
-means.  Ignored with the other methods.}
+means; and \code{burnin}, the moves of the burnin iterations
+(\code{burnin.iterations}): \code{"coupled"} (the default), the coupled
+proposal from the start; \code{"add-delete-swap"}, the moves of
+\code{method = "MCMC"} (with \code{prob.rw}); or \code{"ASI"}, the
+proposal of ASI (one chain: each indicator is flipped independently,
+with the scale adapted to an acceptance rate of 0.25).  The proposal
+learns from the models of the burnin whatever its moves, and the training
+iterations and the rest of the run use the coupled proposal; and
+\code{local}, in [0, 1), the probability of an add-delete-swap move in
+place of the coupled proposal at each iteration after the burnin
+(default 0; not with importance sampling, whose draws are from the
+frozen proposal), so that the chain still moves where the proposal puts
+little mass on the current model.  Ignored with the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
 \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for

@@ -21,7 +21,10 @@
 # list(RB.all = TRUE); AMCMC-noreorder has list(reorder = 0) (the column order
 # of X); AMCMC-init0.1 has initprobs 0.1 (the mean of the first proposal
 # and the null start; on tecator100 the default, 0.5, proposes models of
-# about 50 variables, and the chain stays among them).  The estimator RB is the Rao-Blackwellized PIPs
+# about 50 variables, and the chain stays among them); AMCMC-ads and
+# AMCMC-asi have the burnin moves amcmc.control$burnin = "add-delete-swap"
+# and "ASI", AMCMC-ads-local has "add-delete-swap" and local = 0.5, and
+# AMCMC-4x-ads is AMCMC-4x with "add-delete-swap".  The estimator RB is the Rao-Blackwellized PIPs
 # (probne0.RB) with the frequencies for the rest.  The tier 2 reference is
 # from --ref.methods (default MCMC,AMCMC-RB), four runs of --ref.iterations
 # each.  Metrics, against the exact
@@ -174,7 +177,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
@@ -206,6 +209,21 @@ run_sampler <- function(case, method, M, p) {
                                burnin.iterations = max(1, M %/% 4),
                                train.iterations = max(1, M %/% 4),
                                amcmc.control = list(reorder = 0)),
+    "AMCMC-ads" = , "AMCMC-asi" = bas.lm(f, data = d, method = "AMCMC",
+                                         MCMC.iterations = 2 * M,
+                                         burnin.iterations = max(1, M %/% 4),
+                                         train.iterations = max(1, M %/% 4),
+                                         amcmc.control = list(burnin = c(
+                                           "AMCMC-ads" = "add-delete-swap",
+                                           "AMCMC-asi" = "ASI")[[method]])),
+    "AMCMC-ads-local" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+                               burnin.iterations = max(1, M %/% 4),
+                               train.iterations = max(1, M %/% 4),
+                               amcmc.control = list(burnin = "add-delete-swap",
+                                                    local = 0.5)),
+    "AMCMC-4x-ads" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 8 * M,
+                            burnin.iterations = M, train.iterations = M,
+                            amcmc.control = list(burnin = "add-delete-swap")),
     "AMCMC-init0.1" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                              burnin.iterations = max(1, M %/% 4),
                              train.iterations = max(1, M %/% 4),
@@ -235,7 +253,8 @@ estimators_for <- function(f, method, M) {
     "BAS" = list(renorm = list(post = f$postprobs, bma = f$postprobs, pip = f$probne0,
                                missing = 0, logC = log_sum_exp(lw))),
     "MCMC" = , "AMCMC" = , "AMCMC-4x" = , "AMCMC-noreorder" = ,
-    "AMCMC-init0.1" = list(freq = freq, renorm = renorm),
+    "AMCMC-init0.1" = , "AMCMC-ads" = , "AMCMC-asi" = ,
+    "AMCMC-ads-local" = , "AMCMC-4x-ads" = list(freq = freq, renorm = renorm),
     "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
     # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest
     "AMCMC-RB" = , "ASI-RB" = list(freq = freq, renorm = renorm,

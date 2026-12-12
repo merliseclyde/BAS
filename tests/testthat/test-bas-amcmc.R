@@ -25,7 +25,9 @@ test_that("AMCMC estimates the inclusion probabilities of UScrime", {
   # the sums of squares centred at their own mean
   for (ctrl in list(list(zeta = 0.5), list(eps = 1), list(eps = 0),
                     list(forget = TRUE), list(reorder = 0), list(RB = FALSE),
-                    list(center = FALSE))) {
+                    list(center = FALSE), list(burnin = "add-delete-swap"),
+                    list(burnin = "ASI"),
+                    list(burnin = "add-delete-swap", local = 0.3))) {
     set.seed(2)
     g <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
                 amcmc.control = ctrl)
@@ -152,6 +154,58 @@ test_that("AMCMC with all variables fixed", {
   expect_equal(sum(f$freq), 100)
 })
 
+test_that("the moves of the burnin", {
+  data(Hald)
+  exact <- bas.lm(Y ~ ., data = Hald, method = "BAS", n.models = 16)
+  # add-delete-swap with only flips (prob.rw = 1) or mostly swaps, and
+  # ASI's proposal; the null model (a boundary of the flips) is visited
+  for (k in list(list("add-delete-swap", 1), list("add-delete-swap", 0.2),
+                 list("add-delete-swap", 0.5), list("ASI", 0.5))) {
+    set.seed(4)
+    f <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", MCMC.iterations = 20000,
+                burnin.iterations = 2000, prob.rw = k[[2]],
+                amcmc.control = list(burnin = k[[1]]))
+    expect_lt(max(abs(f$probne0 - exact$probne0)), 0.03)
+    expect_equal(sum(f$freq), 20000)
+  }
+  # the burnin moves do not change the run without a burnin
+  set.seed(5)
+  a <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", MCMC.iterations = 500,
+              burnin.iterations = 0, amcmc.control = list(burnin = "ASI"))
+  set.seed(5)
+  b <- bas.lm(Y ~ ., data = Hald, method = "AMCMC", MCMC.iterations = 500,
+              burnin.iterations = 0)
+  expect_equal(a$probne0, b$probne0)
+})
+
+test_that("the Rao-Blackwellized burnin does not change the posterior of the chain", {
+  # 30 predictors of rank 3 up to noise of 1e-5: the marginal likelihoods
+  # of the neighbours from the rank-one updates of the conditionals differ
+  # from FitModel()'s.  They have their own table, so that the
+  # Metropolis-Hastings ratio uses FitModel()'s: the add-delete-swap burnin
+  # visits the same models with and without RB (with one table, 703 models
+  # against 1356).
+  set.seed(42)
+  n <- 100
+  Z <- matrix(rnorm(n * 3), n, 3)
+  X <- Z %*% matrix(runif(90), 3, 30) + 1e-5 * matrix(rnorm(n * 30), n, 30)
+  d <- data.frame(y = drop(X[, c(3, 10, 20)] %*% c(1, -1, 0.5)) + rnorm(n), X)
+  run <- function(rb) {
+    set.seed(1)
+    bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 0,
+           burnin.iterations = 2000, train.iterations = 1, keep.first.stage = TRUE,
+           amcmc.control = list(burnin = "add-delete-swap", RB = rb))
+  }
+  a <- run(TRUE)
+  b <- run(FALSE)
+  # the models of the burnin (the training iteration uses the mean, which RB
+  # changes)
+  k <- min(a$n.models, b$n.models) - 1
+  expect_gt(k, 1000)
+  expect_identical(a$which[seq_len(k)], b$which[seq_len(k)])
+  expect_equal(a$logmarg[seq_len(k)], b$logmarg[seq_len(k)])
+})
+
 test_that("amcmc.control is checked", {
   data(Hald)
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC", amcmc.control = 1),
@@ -177,6 +231,10 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(RB.all = 1)), "RB.all must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(center = "no")), "center must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(burnin = "MCMC")), "burnin must be one of")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(local = 1)), "local must be in")
   expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
                         amcmc.control = list(zeta = 0.5)),
                  "only used with method = \"AMCMC\"")

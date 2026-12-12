@@ -349,7 +349,8 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' median probability model.
 #' @param prob.local A future option to allow sampling of models "near" the
 #' median probability model.  Not used at this time.
-#' @param prob.rw For "MCMC" and "MCMC+BAS", probability of using the
+#' @param prob.rw For "MCMC", "MCMC+BAS" (and "AMCMC" with
+#' \code{amcmc.control$burnin = "add-delete-swap"}), probability of using the
 #' random-walk Metropolis proposal; otherwise use a random "flip" move
 #' to propose swap a variable that is excluded with a variable in the model.
 #' @param burnin.iterations Number of burnin iterations for the MCMC sampler; the
@@ -562,7 +563,19 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' [\code{defensive.delta}, 1 - \code{defensive.delta}] rather than
 #' [\code{delta}, 1 - \code{delta}] (heavier tails, the dependence kept;
 #' default 0.1), or with 0 the independent Bernoulli proposal with the same
-#' means.  Ignored with the other methods.
+#' means; and \code{burnin}, the moves of the burnin iterations
+#' (\code{burnin.iterations}): \code{"coupled"} (the default), the coupled
+#' proposal from the start; \code{"add-delete-swap"}, the moves of
+#' \code{method = "MCMC"} (with \code{prob.rw}); or \code{"ASI"}, the
+#' proposal of ASI (one chain: each indicator is flipped independently,
+#' with the scale adapted to an acceptance rate of 0.25).  The proposal
+#' learns from the models of the burnin whatever its moves, and the training
+#' iterations and the rest of the run use the coupled proposal; and
+#' \code{local}, in [0, 1), the probability of an add-delete-swap move in
+#' place of the coupled proposal at each iteration after the burnin
+#' (default 0; not with importance sampling, whose draws are from the
+#' frozen proposal), so that the chain still moves where the proposal puts
+#' little mass on the current model.  Ignored with the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 #' \code{method = "MCMC+BAS"}).
@@ -1476,7 +1489,8 @@ bas.lm <- function(formula,
       Rbestmodel = as.integer(bestmodel),
       Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder, amc$RB,
                              amc$RB.all, amc$center, amc$defensive,
-                             amc$defensive.delta)),
+                             amc$defensive.delta, amc$burnin.code,
+                             1.0 - prob.rw, amc$local)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1671,7 +1685,7 @@ bas.lm <- function(formula,
   if (!is.list(control)) stop("amcmc.control must be a list")
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
                    RB.all = FALSE, center = TRUE, defensive = 0,
-                   defensive.delta = 0.1)
+                   defensive.delta = 0.1, burnin = "coupled", local = 0)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1682,9 +1696,16 @@ bas.lm <- function(formula,
   if (!in01(out$eps)) stop("amcmc.control$eps must be in [0, 1]")
   if (!in01(out$reorder)) stop("amcmc.control$reorder must be in [0, 1]")
   if (!in01(out$defensive)) stop("amcmc.control$defensive must be in [0, 1]")
+  if (!(in01(out$local) && out$local < 1)) stop("amcmc.control$local must be in [0, 1)")
   if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
     stop("amcmc.control$defensive.delta must be in [0, 0.5)")
   }
+  kernels <- c("coupled", "add-delete-swap", "ASI")
+  if (!(is.character(out$burnin) && length(out$burnin) == 1 &&
+        out$burnin %in% kernels)) {
+    stop("amcmc.control$burnin must be one of ", paste0('"', kernels, '"', collapse = ", "))
+  }
+  out$burnin.code <- match(out$burnin, kernels) - 1
   for (nm in c("forget", "RB", "RB.all", "center")) {
     if (!(is.logical(out[[nm]]) && length(out[[nm]]) == 1 && !is.na(out[[nm]]))) {
       stop("amcmc.control$", nm, " must be TRUE or FALSE")
