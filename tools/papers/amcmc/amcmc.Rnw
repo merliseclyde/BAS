@@ -14,6 +14,12 @@
 % "AMCMC n0=256p","AMCMC forget","AMCMC no-RB","AMCMC no-center",
 % "AMCMC RB-all","AMCMC no-reorder" --min-models=512 --reps=10; run with
 % VECLIB_MAXIMUM_THREADS=1 at normal priority; times are CPU, user + system);
+% data/tier2-summary.csv and data/tier2-reference.csv are from
+% R/tier2-summary.R, from tools/benchmarks/run.R --tier=2 --reps=10
+% --methods=MCMC,ASI,ASI-RB,AMCMC,AMCMC-4x,AMCMC-RB,AMCMC-noreorder and,
+% for tecator100, --cases=tecator100 --ref.methods=MCMC
+% --ref.iterations=1e7 with AMCMC-init0.1 added (~/bas-bench/tier2.sh and
+% tier2-tec.sh);
 % data/adaptive-study*.rds from R/run-adaptive-study.R (the R prototype of
 % Algorithm 1; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
 % 8 cores).
@@ -899,7 +905,9 @@ largest remaining conditional variance first) adds little to the run.  On
 the tier-1 benchmark the order is a second-order effect
 (Section~\ref{sec:prelim}): keeping the column order of $\X$ changes the
 PIP error by $5\%$ or less on average, though by up to about $20\%$ either
-way on single cases, and reordering helps on the correlated designs.
+way on single cases, and reordering helps on the correlated designs.  On
+tier 2 (Section~\ref{sec:tier2}) the column order is slightly better on
+average, so the rule is not settled.
 
 With heredity constraints (an interaction only with its main effects) the
 order must put each variable after those it requires, so that its
@@ -1635,7 +1643,227 @@ Reordering helps on the correlated designs (without it, the PIP error is
 \Sexpr{fmt(min(ord["UScrime", ]))} on \code{UScrime}); with 10 seeds
 these ratios are about $\pm15\%$ uncertain.  We keep the most certain
 first, for the correlated designs, where the dependent proposal matters
-most.
+most (but see tier 2, Section~\ref{sec:tier2}).
+
+\subsection{Tier 2: $41\le p\le100$}
+\label{sec:tier2}
+
+<<tier2>>=
+s2 <- read.csv("data/tier2-summary.csv")
+ref2 <- read.csv("data/tier2-reference.csv")
+five <- c("FLS", "diabetes64", "ozone54", "sim_ar09_100", "sim_indep100")
+# as rat() for tier 1, over the cases in 'cases'; eff is the MSE-based
+# efficiency of v1 relative to v2, (rmse_2^2 t_2) / (rmse_1^2 t_1)
+rat2 <- function(v1, v2 = "ASI: freq", shift = 0, cases = five) {
+  a <- s2[s2$variant == v1 & s2$case %in% cases, ]
+  a$budget <- a$budget - shift
+  r <- merge(a, s2[s2$variant == v2, ], by = c("case", "budget"))
+  aggregate(cbind(pip = pip_rmse.x / pip_rmse.y, fit = fit_rmse.x / fit_rmse.y,
+                  time = cpu.x / cpu.y,
+                  eff = pip_rmse.y^2 * cpu.y / (pip_rmse.x^2 * cpu.x)) ~ budget, r, gm)
+}
+t2_amc <- rat2("AMCMC: freq"); t2_four <- rat2("AMCMC-4x: freq", shift = 1)
+t2_rb <- rat2("AMCMC-RB: RB"); t2_mcmc <- rat2("MCMC: freq")
+t2_asirb <- rat2("ASI-RB: RB"); t2_ord <- rat2("AMCMC-noreorder: freq", "AMCMC: freq")
+t2_vm <- rat2("AMCMC: freq", "MCMC: freq")
+t2_rb_four <- rat2("AMCMC-RB: RB", "AMCMC-4x: freq")
+# absolute PIP errors, geometric means over the five cases, by budget
+abs2 <- function(v) { x <- s2[s2$variant == v & s2$case %in% five, ]
+  tapply(x$pip_rmse, x$budget, gm) }
+a_amc <- abs2("AMCMC: freq"); a_mcmc <- abs2("MCMC: freq"); a_asi <- abs2("ASI: freq")
+ord2 <- with(s2[s2$variant == "AMCMC-noreorder: freq" & s2$case %in% five, ],
+  setNames(pip_rmse, paste(case, budget))) /
+  with(s2[s2$variant == "AMCMC: freq" & s2$case %in% five, ],
+  setNames(pip_rmse, paste(case, budget)))[
+    names(with(s2[s2$variant == "AMCMC-noreorder: freq" & s2$case %in% five, ],
+               setNames(pip_rmse, paste(case, budget))))]
+rf <- ref2[ref2$case %in% five, ]
+@
+
+\paragraph{Design and reference.}  The tier-2 cases are FLS ($p = 41$),
+\code{diabetes64}, \code{ozone54}, \code{tecator100} (the 100
+absorbances, GLS Section~4.2) and two simulations with $p = 100$
+(independent predictors, and AR(1) predictors with correlation $0.9$),
+with budgets of $M = 2^{12}$, $2^{14}$ and $2^{16}$ models, the iterations
+of Section~\ref{sec:prelim}, and 10 seeds.  As the posterior cannot be
+enumerated, the errors are those of the PIPs and the BMA fitted values
+against a reference: the mean of four runs of MCMC ($2\times10^6$
+iterations after $2\times10^5$ of burnin) and four of Algorithm~1 with
+the Rao--Blackwellized PIPs ($2\times10^6$ iterations).  On five of the
+six cases the two samplers agree: the RMS difference of their mean PIPs is
+\Sexpr{fmt(1000 * min(rf$diff_rmse), 1)} to
+\Sexpr{fmt(1000 * max(rf$diff_rmse), 1)} $\times10^{-3}$ (at most
+\Sexpr{fmt(max(rf$diff_max), 3)} for a single variable), about the size
+of the MCMC runs' own spread
+(\Sexpr{fmt(1000 * min(rf$sd_MCMC), 1)} to
+\Sexpr{fmt(1000 * max(rf$sd_MCMC), 1)} $\times10^{-3}$ across its four
+runs; Algorithm~1's runs agree to
+\Sexpr{fmt(1000 * max(rf$sd_AMCMC_RB), 1)} $\times10^{-3}$ or better).
+The reference therefore has a standard error of about
+\Sexpr{fmt(1000 * min(rf$se_ref), 1)} to
+\Sexpr{fmt(1000 * max(rf$se_ref), 1)} $\times10^{-3}$, which is a floor
+for the smallest errors below: at the largest budget the best samplers
+are within a factor of a few of it, so their ratios understate the gains.
+Six further runs of MCMC of $1.6\times10^7$ iterations each agree with
+the reference to within
+0.2 to 1.9
+$\times10^{-3}$ (RMS over the variables), two to three of their own
+standard errors.
+\code{tecator100}, where the two disagree, is treated separately below.
+
+<<tier2-table, results="asis">>=
+rows2 <- list("Coupled AMCMC (Algorithm 1)" = t2_amc,
+              "Algorithm 1 with 4 times the budget" = t2_four,
+              "Algorithm 1, RB throughout; RB PIPs" = t2_rb,
+              "Algorithm 1, column order of X" = rat2("AMCMC-noreorder: freq"),
+              "MCMC (add--delete--swap)" = t2_mcmc,
+              "ASI, RB PIPs" = t2_asirb)
+cat("\\begin{table}[t]\\centering\\small\n")
+cat("\\caption{Tier 2 (FLS, \\code{diabetes64}, \\code{ozone54} and the two",
+    "simulations with $p = 100$; reference from long runs): geometric means",
+    "over the five cases of the ratio of each sampler's error, and time, to",
+    "that of ASI with frequencies at the same budget (in the second row,",
+    "ASI's budget is a quarter of AMCMC's), and the efficiency",
+    "$(s^2_{\\mathrm{ASI}}t_{\\mathrm{ASI}})/(s^2t)$, $s$ the RMSE of the",
+    "PIPs and $t$ the CPU time.  Budget levels 1, 2, 3 are $M = 2^{12}$,",
+    "$2^{14}$, $2^{16}$ models ($2M$ iterations).}\\label{tab:tier2}\n")
+cat("\\begin{tabular}{@{}llrrrr@{}}\\toprule\n")
+cat("sampler & ASI budget & PIPs & fitted values & time & efficiency\\\\\\midrule\n")
+for (nm in names(rows2)) {
+  r <- rows2[[nm]]
+  for (i in seq_len(nrow(r)))
+    cat(if (i == 1) nm else "", "&", r$budget[i], "&", fmt(r$pip[i]), "&",
+        fmt(r$fit[i]), "&", fmt(r$time[i]), "&",
+        if (r$eff[i] >= 10) fmt(r$eff[i], 0) else fmt(r$eff[i], 1), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Results on the five cases.}  Table~\ref{tab:tier2}.  At the
+smallest budget Algorithm~1 is no better than ASI or MCMC (PIP error
+\Sexpr{fmt(t2_amc$pip[1])} of ASI's): with $M/4 = 1024$ training
+iterations and $n_v$ near $100$ its proposal has not yet learned the
+dependence.  Its error then falls much faster than $M^{-1/2}$: the
+geometric mean over the cases is
+\Sexpr{fmt(1000 * a_amc[1], 1)}, \Sexpr{fmt(1000 * a_amc[2], 1)} and
+\Sexpr{fmt(1000 * a_amc[3], 1)} $\times10^{-3}$ at the three budgets, a
+factor of about $4$ for each fourfold increase, where MCMC's
+(\Sexpr{fmt(1000 * a_mcmc[1], 1)}, \Sexpr{fmt(1000 * a_mcmc[2], 1)},
+\Sexpr{fmt(1000 * a_mcmc[3], 1)}) falls by the factor $2$ of the central
+limit theorem and ASI's (\Sexpr{fmt(1000 * a_asi[1], 1)},
+\Sexpr{fmt(1000 * a_asi[2], 1)}, \Sexpr{fmt(1000 * a_asi[3], 1)}) by
+less.  At the largest budget Algorithm~1 has \Sexpr{fmt(t2_amc$pip[3])} of
+ASI's PIP error and \Sexpr{fmt(t2_vm$pip[3])} of MCMC's, at
+\Sexpr{fmt(t2_amc$time[3])} of ASI's time; with four times the budget, at
+\Sexpr{fmt(min(t2_four$time), 1)} to \Sexpr{fmt(max(t2_four$time), 1)}
+times ASI's time at the lower budget, it has
+\Sexpr{fmt(t2_four$pip[1])} and \Sexpr{fmt(t2_four$pip[2])} of its
+error.  The gain is largest on the correlated designs
+(\code{diabetes64}, with its interactions and squares, and
+\code{sim\_ar09\_100}), where ASI's error is
+\Sexpr{fmt(with(s2[s2$budget == 3, ], pip_rmse[case == "diabetes64" & variant == "ASI: freq"] / pip_rmse[case == "diabetes64" & variant == "AMCMC: freq"]), 0)}
+and
+\Sexpr{fmt(with(s2[s2$budget == 3, ], pip_rmse[case == "sim_ar09_100" & variant == "ASI: freq"] / pip_rmse[case == "sim_ar09_100" & variant == "AMCMC: freq"]), 0)}
+times Algorithm~1's at the largest budget.
+
+\paragraph{Equal time.}  MCMC is the cheapest per iteration (Algorithm~1
+takes \Sexpr{fmt(min(t2_vm$time), 1)} to \Sexpr{fmt(max(t2_vm$time), 1)}
+times as long), so per CPU second it is ahead of Algorithm~1 at the
+smallest budget (efficiency of Algorithm~1 relative to MCMC
+\Sexpr{fmt(t2_vm$eff[1])}), level at the middle one
+(\Sexpr{fmt(t2_vm$eff[2])}) and behind at the largest
+(\Sexpr{fmt(t2_vm$eff[3], 1)}).  ASI, with 25 chains, is the most
+expensive per recorded iteration (\Sexpr{fmt(min(1 / t2_mcmc$time), 1)}
+to \Sexpr{fmt(max(1 / t2_mcmc$time), 1)} times MCMC's time), and is
+behind MCMC at every budget (efficiency of MCMC relative to ASI
+\Sexpr{paste(fmt(t2_mcmc$eff, 1), collapse = ", ")}) and behind
+Algorithm~1 at all but the smallest, where they are level.  The efficiency of a sampler whose proposal learns is not
+a constant, and comparisons at a single budget can go either way.
+
+\paragraph{Rao--Blackwellized PIPs.}  At tier 2 they do not pay for
+themselves.  Computing the conditionals at every new state makes the run
+\Sexpr{fmt(min(t2_rb$time / t2_amc$time), 1)} to
+\Sexpr{fmt(max(t2_rb$time / t2_amc$time), 1)} times as long, and with
+four times the budget, in \Sexpr{fmt(1 / max(t2_rb_four$time))} to
+\Sexpr{fmt(1 / min(t2_rb_four$time))} of the time, the frequencies have
+\Sexpr{fmt(1 / max(t2_rb_four$pip))} to
+\Sexpr{fmt(1 / min(t2_rb_four$pip))} of the error of the
+Rao--Blackwellized PIPs.  ASI's Rao--Blackwellized PIPs have
+\Sexpr{fmt(min(t2_asirb$pip))} to \Sexpr{fmt(max(t2_asirb$pip))} of
+the error of its frequencies at \Sexpr{fmt(min(t2_asirb$time), 1)} to
+\Sexpr{fmt(max(t2_asirb$time), 1)} times the time, an efficiency of
+\Sexpr{fmt(min(t2_asirb$eff))} to \Sexpr{fmt(max(t2_asirb$eff))}.
+
+\paragraph{The order.}  Keeping the column order of $\X$ gives
+\Sexpr{paste(fmt(t2_ord$pip), collapse = ", ")} of the default's PIP
+error at the three budgets, at the same time: the order is again a
+second-order effect, but here, unlike tier 1, the column order is
+slightly better on average (by case and budget the ratio is
+\Sexpr{fmt(min(ord2))} to \Sexpr{fmt(max(ord2))}, and it is above $1$ on
+\code{sim\_ar09\_100} at two of the three budgets).  Neither benchmark
+supports the most-certain-first rule over the column order, and the
+order-sensitive criterion of Section~\ref{sec:learning} is the next thing
+to try.
+
+<<tier2-tecator>>=
+tec <- s2[s2$case == "tecator100", ]
+tv <- function(v, b = 3, col = "pip_rmse") tec[tec$variant == v & tec$budget == b, col]
+rt <- ref2[ref2$case == "tecator100", ]
+rt7 <- ref2[ref2$case == "tecator100 (MCMC, 1e7)", ]
+@
+
+\paragraph{\code{tecator100}.}  Here the two references disagree: the
+RMS difference of the mean PIPs is \Sexpr{fmt(rt$diff_rmse)} (up to
+\Sexpr{fmt(rt$diff_max)} for one absorbance), and Algorithm~1's four runs
+disagree with each other (spread \Sexpr{fmt(rt$sd_AMCMC_RB)}) while
+MCMC's agree (\Sexpr{fmt(rt$sd_MCMC, 3)}).  MCMC is right.  In shorter
+runs ($2\times10^5$ iterations, four seeds each) the best model MCMC found
+had log posterior $266.2$ to $266.3$ (relative to the null model's
+marginal likelihood), with $12$ variables and a mean model size near
+$13$; the best that Algorithm~1 found had $224$ to $232$, with $26$ to
+$33$ variables and a mean size of $51$ to $57$.  Algorithm~1 starts at the
+null model with $q_0$ the product of the prior inclusion probabilities,
+$1/2$ under the default, so its first proposals have about $50$ of the
+$100$ highly correlated absorbances; such a model fits far better than the
+null, the chain moves to it, and the proposal, learned from where the
+chain has been, keeps proposing models of that size.  An independence
+proposal cannot then reach the sparse mode, $e^{34}$ or more times as
+probable per model.  It is the trap that ASI's chains can fall into when they start at
+models drawn with inclusion probability $1/2$ (ASI was not trapped here:
+its 25 chains start at models drawn from $q_0$, but adapt each inclusion
+probability separately, toward the frequencies of all chains).  We therefore score
+\code{tecator100} against MCMC alone, four runs of $10^7$ iterations
+(standard error of the reference \Sexpr{fmt(rt7$se_ref, 3)}), in a
+separate run whose times are not comparable with those of the other cases
+(about twice as long for every sampler).
+
+At the largest budget the PIP error is \Sexpr{fmt(tv("MCMC: freq"), 3)}
+for MCMC, \Sexpr{fmt(tv("ASI: freq"), 3)} for ASI and
+\Sexpr{fmt(tv("AMCMC: freq"), 3)} for Algorithm~1
+(\Sexpr{fmt(tv("AMCMC-4x: freq"), 3)} with four times the budget): the
+default is trapped at every budget, and without the reorder it is no
+different (\Sexpr{fmt(tv("AMCMC-noreorder: freq"), 3)}).  Starting the
+proposal at inclusion probability $0.1$ (\code{initprobs}, which sets
+$q_0$; the start is still the null model) removes the trap: its error is
+\Sexpr{fmt(tv("AMCMC-init0.1: freq", 1), 3)},
+\Sexpr{fmt(tv("AMCMC-init0.1: freq", 2), 3)} and
+\Sexpr{fmt(tv("AMCMC-init0.1: freq", 3), 3)} at the three budgets,
+against MCMC's \Sexpr{fmt(tv("MCMC: freq", 1), 3)},
+\Sexpr{fmt(tv("MCMC: freq", 2), 3)} and
+\Sexpr{fmt(tv("MCMC: freq", 3), 3)}, at
+\Sexpr{fmt(tv("AMCMC-init0.1: freq", 3, "cpu") / tv("MCMC: freq", 3, "cpu"), 1)}
+times MCMC's time at the largest budget.  So even when it finds the mode,
+Algorithm~1 is behind MCMC and ASI on \code{tecator100}.  Its posterior
+is spread over many sparse models that differ by substituting one
+absorbance for a neighbouring one, which a local swap reaches in one
+move; a proposal with linear conditionals has to learn the negative
+dependence of about a hundred neighbouring pairs from a few thousand
+distinct models.  Two changes follow: $q_0$ should not propose models of
+half the variables when $p$ is large (a prior inclusion probability
+matched to an expected model size, or a $q_0$ from a short run of
+MCMC), and a mixture with local add--delete--swap moves, whose models go
+into the same hash table, would cover the case where the proposal is
+still learning.
 
 %=====================================================================
 \section{Discussion}
