@@ -1,42 +1,44 @@
-# The tier-2 summaries for the paper, from tools/benchmarks/run.R:
-#   Rscript R/tier2-summary.R <tier2 out> <tecator100 out>
-# <tier2 out>: --tier=2 --reps=10, the reference from MCMC and AMCMC-RB;
-# <tecator100 out>: --cases=tecator100 --ref.methods=MCMC
-# --ref.iterations=1e7 (the AMCMC-RB reference is wrong there: its chains
-# stay among models of about 50 variables).  Writes data/tier2-summary.csv
-# (means over the seeds, by case, variant and budget) and
-# data/tier2-reference.csv (the agreement of the reference runs).
+# The tier-2 summaries for the paper:
+#   Rscript R/tier2-summary.R <tier2 out> <mcmc-reference out>
+# <tier2 out>: tools/benchmarks/run.R --tier=2 --reps=10 --ref.methods=MCMC
+# --ref.iterations=1e7 (~/bas-bench/tier2-v2.sh); <mcmc-reference out>:
+# tools/benchmarks/mcmc-reference.R (~/bas-bench/mcmc-ref.sh), six runs of
+# MCMC per case, of which the longest (1.6e7 iterations) are compared with
+# the reference.  Writes data/tier2-summary.csv (means over the seeds, by
+# case, variant and budget) and data/tier2-reference.csv (the spread of the
+# reference runs, and their agreement with the long runs).
 args <- commandArgs(TRUE)
-main <- args[1]; tec <- args[2]
+main <- args[1]; long <- args[2]
 r <- read.csv(file.path(main, "results.csv"))
-r <- r[r$case != "tecator100", ]
-r <- rbind(r, read.csv(file.path(tec, "results.csv")))
 stopifnot(all(is.na(r$error)))
 r$variant <- paste0(r$method, ": ", r$estimator)
 s <- aggregate(cbind(pip_rmse, pip_max, fit_rmse, cpu = cpu_time, n_models) ~
                  case + variant + budget + M, r, mean)
 write.csv(s, "data/tier2-summary.csv", row.names = FALSE)
 
-# the reference runs: the RMS over the variables of the standard deviation
-# across a sampler's four runs, the RMS difference between the samplers'
-# means, and the standard error of the reference (the mean of all runs)
-ref <- function(file, name) {
-  x <- readRDS(file)
-  P <- x$pips[-1, , drop = FALSE]; cn <- colnames(P)
-  sdw <- function(s) if (any(cn == s)) sqrt(mean(apply(P[, cn == s], 1, var))) else NA
-  d <- if (all(c("MCMC", "AMCMC-RB") %in% cn))
-         x$pip_sampler[-1, "MCMC"] - x$pip_sampler[-1, "AMCMC-RB"] else NA
-  v <- rowSums(sapply(unique(cn), function(s)
-         sum(cn == s) * apply(P[, cn == s, drop = FALSE], 1, var))) / ncol(P)^2
-  data.frame(case = name, file = basename(dirname(dirname(file))),
-             iterations = x$ref_iterations, p = x$p,
-             sd_MCMC = sdw("MCMC"), sd_AMCMC_RB = sdw("AMCMC-RB"),
-             diff_rmse = sqrt(mean(d^2)), diff_max = max(abs(d)),
-             se_ref = sqrt(mean(v)),
-             cpu_MCMC = mean(x$ref_cpu[cn == "MCMC"]),
-             cpu_AMCMC_RB = mean(x$ref_cpu[cn == "AMCMC-RB"]))
+# the reference: the RMS over the variables of the standard deviation across
+# its four runs, and its standard error; the long runs: the RMS over the
+# variables of the difference between each run and the reference (range
+# over the runs), and of the difference of their mean, against its
+# standard error (that of the reference and of the mean of the long runs)
+ref <- function(file) {
+  x <- readRDS(file); case <- sub("\\.rds$", "", basename(file))
+  P <- x$pips[-1, , drop = FALSE]
+  v_ref <- apply(P, 1, var) / ncol(P)
+  L <- lapply(list.files(file.path(long, "runs"),
+                         pattern = paste0("^", case, "-[0-9]+-1.6e\\+07\\.rds$"),
+                         full.names = TRUE), readRDS)
+  Q <- sapply(L, function(z) z$mc[-1])
+  ref_pip <- rowMeans(P)
+  d <- sqrt(colMeans((Q - ref_pip)^2))
+  data.frame(case = case, iterations = x$ref_iterations, p = x$p,
+             runs = ncol(P), sd_MCMC = sqrt(mean(apply(P, 1, var))),
+             se_ref = sqrt(mean(v_ref)),
+             long_runs = ncol(Q), long_iterations = L[[1]]$L,
+             long_diff_min = min(d), long_diff_max = max(d),
+             long_mean_diff = sqrt(mean((rowMeans(Q) - ref_pip)^2)),
+             long_mean_se = sqrt(mean(v_ref + apply(Q, 1, var) / ncol(Q))))
 }
 files <- list.files(file.path(main, "truth"), full.names = TRUE)
-out <- do.call(rbind, lapply(files, function(f) ref(f, sub("\\.rds$", "", basename(f)))))
-out <- rbind(out, ref(file.path(tec, "truth", "tecator100.rds"), "tecator100 (MCMC, 1e7)"))
-write.csv(out, "data/tier2-reference.csv", row.names = FALSE)
+write.csv(do.call(rbind, lapply(files, ref)), "data/tier2-reference.csv",
+          row.names = FALSE)
