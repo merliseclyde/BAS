@@ -575,7 +575,19 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' place of the coupled proposal at each iteration after the burnin
 #' (default 0; not with importance sampling, whose draws are from the
 #' frozen proposal), so that the chain still moves where the proposal puts
-#' little mass on the current model.  Ignored with the other methods.
+#' little mass on the current model; \code{chains}, the number of chains
+#' (default 1), which run in turn, so that the iterations are totals over
+#' the chains, all from \code{initial_model}: in the burnin each chain
+#' learns its own proposal, and at its end their moments are pooled, with
+#' the spread between the chains, into a proposal that they share (and one
+#' table of the models), so that a chain that has learned a poor region can
+#' move to where another has been; \code{burnin} may then give the moves of
+#' each chain (recycled); and \code{q0}, the mean of each chain's first
+#' proposal, the same for every variable, in (0, 1), or \code{NA} for
+#' \code{initprobs} (recycled; default \code{NA} with one chain, and with
+#' several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
+#' sparse; chains with the same start learn the same region).  Ignored with
+#' the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
 #' \code{method = "MCMC+BAS"}).
@@ -1489,8 +1501,9 @@ bas.lm <- function(formula,
       Rbestmodel = as.integer(bestmodel),
       Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder, amc$RB,
                              amc$RB.all, amc$center, amc$defensive,
-                             amc$defensive.delta, amc$burnin.code,
-                             1.0 - prob.rw, amc$local)),
+                             amc$defensive.delta, amc$burnin.code[1],
+                             1.0 - prob.rw, amc$local, amc$chains,
+                             .amcmc.q0(amc, p), amc$burnin.code)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1685,7 +1698,8 @@ bas.lm <- function(formula,
   if (!is.list(control)) stop("amcmc.control must be a list")
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
                    RB.all = FALSE, center = TRUE, defensive = 0,
-                   defensive.delta = 0.1, burnin = "coupled", local = 0)
+                   defensive.delta = 0.1, burnin = "coupled", local = 0,
+                   chains = 1L, q0 = NULL)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1700,18 +1714,45 @@ bas.lm <- function(formula,
   if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
     stop("amcmc.control$defensive.delta must be in [0, 0.5)")
   }
-  kernels <- c("coupled", "add-delete-swap", "ASI")
-  if (!(is.character(out$burnin) && length(out$burnin) == 1 &&
-        out$burnin %in% kernels)) {
-    stop("amcmc.control$burnin must be one of ", paste0('"', kernels, '"', collapse = ", "))
+  if (!(is.numeric(out$chains) && length(out$chains) == 1 && !is.na(out$chains) &&
+        out$chains >= 1 && out$chains == round(out$chains))) {
+    stop("amcmc.control$chains must be a positive integer")
   }
-  out$burnin.code <- match(out$burnin, kernels) - 1
+  out$chains <- as.integer(out$chains)
+  kernels <- c("coupled", "add-delete-swap", "ASI")
+  if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&
+        length(out$burnin) <= out$chains && all(out$burnin %in% kernels))) {
+    stop("amcmc.control$burnin must be one of ", paste0('"', kernels, '"', collapse = ", "),
+         " (or one for each chain)")
+  }
+  out$burnin.code <- rep_len(match(out$burnin, kernels) - 1, out$chains)
+  if (!is.null(out$q0) &&
+      !(is.numeric(out$q0) || all(is.na(out$q0))) ||
+      length(out$q0) > out$chains ||
+      any(!is.na(out$q0) & !(out$q0 > 0 & out$q0 < 1))) {
+    stop("amcmc.control$q0 must be NULL, or one value in (0, 1) or NA for each chain")
+  }
   for (nm in c("forget", "RB", "RB.all", "center")) {
     if (!(is.logical(out[[nm]]) && length(out[[nm]]) == 1 && !is.na(out[[nm]]))) {
       stop("amcmc.control$", nm, " must be TRUE or FALSE")
     }
   }
   out
+}
+
+# q_0 of each chain of AMCMC, for C: the mean of its first proposal for
+# every variable, -1 for the initial inclusion probabilities (initprobs).
+# The default with several chains alternates initprobs and min(1/2, 10/p),
+# a first proposal of about 10 variables, so that the chains start broad
+# and sparse.
+.amcmc.q0 <- function(amc, p) {
+  K <- amc$chains
+  q0 <- if (is.null(amc$q0)) {
+    if (K > 1) c(NA, min(0.5, 10 / max(1, p - 1))) else NA
+  } else amc$q0
+  q0 <- rep_len(as.numeric(q0), K)
+  q0[is.na(q0)] <- -1
+  q0
 }
 
 # settings of the ASI sampler (method = "ASI")

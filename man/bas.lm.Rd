@@ -509,7 +509,19 @@ iterations and the rest of the run use the coupled proposal; and
 place of the coupled proposal at each iteration after the burnin
 (default 0; not with importance sampling, whose draws are from the
 frozen proposal), so that the chain still moves where the proposal puts
-little mass on the current model.  Ignored with the other methods.}
+little mass on the current model; \code{chains}, the number of chains
+(default 1), which run in turn, so that the iterations are totals over
+the chains, all from \code{initial_model}: in the burnin each chain
+learns its own proposal, and at its end their moments are pooled, with
+the spread between the chains, into a proposal that they share (and one
+table of the models), so that a chain that has learned a poor region can
+move to where another has been; \code{burnin} may then give the moves of
+each chain (recycled); and \code{q0}, the mean of each chain's first
+proposal, the same for every variable, in (0, 1), or \code{NA} for
+\code{initprobs} (recycled; default \code{NA} with one chain, and with
+several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
+sparse; chains with the same start learn the same region).  Ignored with
+the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
 \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for

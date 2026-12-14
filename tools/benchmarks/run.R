@@ -24,7 +24,9 @@
 # about 50 variables, and the chain stays among them); AMCMC-init10p has
 # initprobs min(1/2, 10/p), a first proposal of about 10 variables (on
 # sim_indep100, n = p = 100, the default's chain can stay among models of
-# 30 or more variables at M = 2^12); AMCMC-ads and
+# 30 or more variables at M = 2^12); AMCMC-2ch and AMCMC-4ch have
+# amcmc.control$chains = 2 and 4 (mixed starts: q0 alternating initprobs and
+# min(1/2, 10/p)), AMCMC-2ch-same two chains with the same q0; AMCMC-ads and
 # AMCMC-asi have the burnin moves amcmc.control$burnin = "add-delete-swap"
 # and "ASI", AMCMC-ads-local has "add-delete-swap" and local = 0.5, and
 # AMCMC-4x-ads is AMCMC-4x with "add-delete-swap".  The estimator RB is the Rao-Blackwellized PIPs
@@ -180,7 +182,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
@@ -231,6 +233,13 @@ run_sampler <- function(case, method, M, p) {
                              burnin.iterations = max(1, M %/% 4),
                              train.iterations = max(1, M %/% 4),
                              initprobs = c(1, rep(0.1, p))),
+    "AMCMC-2ch" = , "AMCMC-4ch" = , "AMCMC-2ch-same" =
+      bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+             burnin.iterations = max(1, M %/% 4), train.iterations = max(1, M %/% 4),
+             amcmc.control = switch(method,
+                                    "AMCMC-2ch" = list(chains = 2),
+                                    "AMCMC-4ch" = list(chains = 4),
+                                    "AMCMC-2ch-same" = list(chains = 2, q0 = NA))),
     "AMCMC-init10p" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                              burnin.iterations = max(1, M %/% 4),
                              train.iterations = max(1, M %/% 4),
@@ -260,7 +269,8 @@ estimators_for <- function(f, method, M) {
     "BAS" = list(renorm = list(post = f$postprobs, bma = f$postprobs, pip = f$probne0,
                                missing = 0, logC = log_sum_exp(lw))),
     "MCMC" = , "AMCMC" = , "AMCMC-4x" = , "AMCMC-noreorder" = ,
-    "AMCMC-init0.1" = , "AMCMC-init10p" = , "AMCMC-ads" = , "AMCMC-asi" = ,
+    "AMCMC-init0.1" = , "AMCMC-init10p" = ,
+    "AMCMC-2ch" = , "AMCMC-4ch" = , "AMCMC-2ch-same" = , "AMCMC-ads" = , "AMCMC-asi" = ,
     "AMCMC-ads-local" = , "AMCMC-4x-ads" = list(freq = freq, renorm = renorm),
     "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
     # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest

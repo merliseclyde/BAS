@@ -206,6 +206,68 @@ test_that("the Rao-Blackwellized burnin does not change the posterior of the cha
   expect_equal(a$logmarg[seq_len(k)], b$logmarg[seq_len(k)])
 })
 
+test_that("several chains with mixed starts", {
+  # n = p = 40, four predictors: a chain whose first proposals have half of
+  # the variables learns models of that size (they fit well when n = p) and
+  # stays among them; two chains with the same q0 learn the same region, and
+  # a second chain from a sparse q0 (the default with several chains) lets
+  # the pooled proposal reach the posterior
+  set.seed(10)
+  X <- matrix(rnorm(40 * 40), 40, 40)
+  d <- data.frame(y = drop(X[, 1:4] %*% c(2, -2, 1.5, 1)) + rnorm(40), X)
+  set.seed(1)
+  ref <- bas.lm(y ~ ., data = d, method = "MCMC", MCMC.iterations = 2e5)$probne0.MCMC
+  err <- function(ctrl) {
+    sapply(1:3, function(s) {
+      set.seed(s)
+      f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 2000,
+                  burnin.iterations = 256, train.iterations = 256,
+                  amcmc.control = ctrl)
+      expect_equal(sum(f$freq), 2000)
+      sqrt(mean((f$probne0 - ref)^2))
+    })
+  }
+  expect_gt(min(err(list())), 0.1)
+  expect_gt(min(err(list(chains = 2, q0 = NA))), 0.1)
+  expect_lt(max(err(list(chains = 2))), 0.02)
+
+  # each chain's settings, and the paths of the pooling (the sums of squares
+  # about the running means, no reordering at the pooling), with UScrime
+  dc <- crime()
+  exact <- bas.lm(y ~ ., data = dc, method = "BAS", n.models = 2^15)
+  rmse <- function(f) sqrt(mean((f$probne0 - exact$probne0)^2))
+  for (ctrl in list(list(chains = 2),
+                    list(chains = 3, q0 = c(NA, 0.2, 0.3),
+                         burnin = c("coupled", "add-delete-swap", "ASI")),
+                    list(chains = 2, center = FALSE, reorder = 0),
+                    list(chains = 2, RB.all = TRUE, forget = TRUE))) {
+    set.seed(2)
+    g <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 20000,
+                amcmc.control = ctrl)
+    expect_lt(rmse(g), 0.03)
+    expect_equal(sum(g$freq), 20000)
+  }
+  # without a burnin the chains share the proposal from the start; thinning
+  # counts every thin-th iteration of each chain; importance sampling
+  set.seed(3)
+  g <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 20000,
+              burnin.iterations = 0, thin = 2, amcmc.control = list(chains = 2))
+  expect_equal(sum(g$freq), 10000)
+  expect_lt(rmse(g), 0.03)
+  set.seed(3)
+  h <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 20000,
+              importance.sampling = TRUE, amcmc.control = list(chains = 2))
+  expect_lt(rmse(h), 0.03)
+  # one chain with q0 is the start of initprobs = q0
+  set.seed(4)
+  a <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 500,
+              amcmc.control = list(q0 = 0.2))
+  set.seed(4)
+  b <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 500,
+              initprobs = c(1, rep(0.2, 15)))
+  expect_equal(a$probne0.MCMC, b$probne0.MCMC)
+})
+
 test_that("amcmc.control is checked", {
   data(Hald)
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC", amcmc.control = 1),
@@ -235,6 +297,16 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(burnin = "MCMC")), "burnin must be one of")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(local = 1)), "local must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(chains = 0)), "chains must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(chains = 2,
+                                           burnin = rep("coupled", 3))),
+               "burnin must be one of")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(q0 = 1)), "q0 must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(q0 = c(0.1, 0.2))), "q0 must be")
   expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
                         amcmc.control = list(zeta = 0.5)),
                  "only used with method = \"AMCMC\"")

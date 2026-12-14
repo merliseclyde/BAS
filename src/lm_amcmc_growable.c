@@ -215,6 +215,23 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      place of the coupled proposal (adaptive iterations only), so that the
      chain moves where the proposal puts little mass on the current model */
   double plocalmix = REAL(Rcontrol)[11];
+  /* several chains (amcmc.control$chains): K chains in turn, one iteration
+     each, so that the iterations are totals over the chains.  In the burnin
+     each chain learns its own proposal, from its own q_0 (chain_q0[c], the
+     mean of the first proposal for every variable; < 0 the initial
+     inclusion probabilities) and with its own kernel (chain_kernel[c], as
+     bkernel); at the end of the burnin their moments are pooled, with the
+     spread between the chains, so that the dependent proposal they then
+     share puts mass where each chain has been, and a chain trapped in a
+     poor region can leave it by an independence-type move to the others.
+     One hash table of the models for all chains. */
+  int K = (int) REAL(Rcontrol)[12];
+  if (K < 1) K = 1;
+  const double *chain_q0 = REAL(Rcontrol) + 13;
+  const double *chain_kernel = REAL(Rcontrol) + 13 + K;
+  int sepburn = (K > 1 && burn > 0);
+  int any_asi = 0;
+  for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
   Ywork = REAL(RYwork);
   Xwork = REAL(RXwork);
@@ -310,30 +327,69 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     bwork = (double *) R_alloc(p, sizeof(double));
     betawork = (double *) R_alloc(p, sizeof(double));
     wwork = (double *) R_alloc(p, sizeof(double));
-    rbcond = (double *) R_alloc(n, sizeof(double));
+    rbcond = (double *) R_alloc((size_t) K * n, sizeof(double));  /* one per chain */
     if (rb_all && nadapt_rb > Bt) {
       RRBprobs = PROTECT(allocVector(REALSXP, p)); ++nProtected;
       RBprobs = REAL(RRBprobs);
       for (i = 0; i < p; i++) RBprobs[i] = REAL(MCMCprobs)[i];
     }
   }
+  /* q_0: the mean of chain c's first proposal */
+#define AMC_Q0(c, i) ((chain_q0[c] < 0.0) ? vars[i].prob : chain_q0[c])
   for (i = 0; i < n; i++) {
-    mu0[i] = vars[i].prob;
+    mu0[i] = 0.0;
+    for (int c = 0; c < K; c++) mu0[i] += AMC_Q0(c, i) / (double) K;
     ord[i] = i;
   }
-  /* q_0 = the product of the prior means: R = sqrt(k) I */
+  /* q_0 = the product of the means: R = sqrt(k) I */
   if (n > 0) amc_refactor(Rf, SS, ord, n, kridge);
-  if (bkernel == 2 && n > 0 && burn > 0) {
+  /* the proposal of each chain in the burnin (sepburn); the shared one
+     (above) after it */
+  double *gbar_sh = gbar, *SS_sh = SS, *Rf_sh = Rf, *sumpi_sh = sumpi, *mu0_sh = mu0;
+  int *ord_sh = ord;
+  double *ch_tmom = NULL, *ch_count = NULL, *ch_gbar = NULL, *ch_SS = NULL,
+    *ch_Rf = NULL, *ch_sumpi = NULL, *ch_mu0 = NULL;
+  int *ch_ord = NULL, *ch_it = NULL;
+  if (sepburn && n > 0) {
+    ch_tmom = (double *) R_alloc(K, sizeof(double));
+    ch_count = (double *) R_alloc(K, sizeof(double));
+    ch_it = (int *) R_alloc(K, sizeof(int));
+    ch_gbar = (double *) R_alloc((size_t) K * n, sizeof(double));
+    ch_sumpi = (double *) R_alloc((size_t) K * n, sizeof(double));
+    ch_mu0 = (double *) R_alloc((size_t) K * n, sizeof(double));
+    ch_ord = (int *) R_alloc((size_t) K * n, sizeof(int));
+    ch_SS = (double *) R_alloc((size_t) K * n * n, sizeof(double));
+    ch_Rf = (double *) R_alloc((size_t) K * n * n, sizeof(double));
+    memset(ch_gbar, 0, (size_t) K * n * sizeof(double));
+    memset(ch_sumpi, 0, (size_t) K * n * sizeof(double));
+    memset(ch_SS, 0, (size_t) K * n * n * sizeof(double));
+    for (int c = 0; c < K; c++) {
+      ch_tmom[c] = 0.0; ch_count[c] = 0.0; ch_it[c] = 0;
+      for (i = 0; i < n; i++) {
+        ch_mu0[c * n + i] = AMC_Q0(c, i);
+        ch_ord[c * n + i] = i;
+      }
+      amc_refactor(ch_Rf + (size_t) c * n * n, ch_SS + (size_t) c * n * n,
+                   ch_ord + c * n, n, kridge);
+    }
+  }
+  /* ASI's kernel: the scale of each chain that uses it */
+  double *ch_lz = (double *) R_alloc(K, sizeof(double));
+  for (int c = 0; c < K; c++) ch_lz[c] = 0.0;
+  if (any_asi && n > 0 && burn > 0) {
     Rid = (double *) R_alloc(nn * nn, sizeof(double));
     memset(Rid, 0, nn * nn * sizeof(double));
     for (i = 0; i < n; i++) Rid[i * n + i] = 1.0;
-    double wstar = 0.0;
-    for (i = 0; i < n; i++) wstar += mu0[i];
-    wstar /= (double) n;
-    double zh = 1.0 / (wstar * (double) n);
-    if (zh > 1.0) zh = 0.1;
-    if (zh <= asi_a) zh = 2.0 * asi_a;
-    asi_lz = log(zh - asi_a) - log(1.0 - asi_a - zh);
+    for (int c = 0; c < K; c++) {
+      double wstar = 0.0;
+      for (i = 0; i < n; i++) wstar += AMC_Q0(c, i);
+      wstar /= (double) n;
+      double zh = 1.0 / (wstar * (double) n);
+      if (zh > 1.0) zh = 0.1;
+      if (zh <= asi_a) zh = 2.0 * asi_a;
+      ch_lz[c] = log(zh - asi_a) - log(1.0 - asi_a - zh);
+    }
+    asi_lz = ch_lz[0];
   }
 
   GetRNGstate();
@@ -379,6 +435,25 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   postold =  REAL(Rlogmarg)[m] + REAL(priorprobs)[m];
   memcpy(modelold, model, sizeof(int)*p);
   for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
+  /* the state of each chain (several chains): all start at the initial
+     model; with one chain these are not used */
+  int *ch_model = NULL, *ch_pmodel = NULL, *ch_loc = NULL, *ch_rb = NULL;
+  double *ch_x = NULL, *ch_post = NULL, *ch_pig = NULL, *rbcond_all = rbcond;
+  if (K > 1) {
+    ch_model = (int *) R_alloc((size_t) K * p, sizeof(int));
+    ch_x = (double *) R_alloc((size_t) K * nn, sizeof(double));
+    ch_pmodel = (int *) R_alloc(K, sizeof(int));
+    ch_loc = (int *) R_alloc(K, sizeof(int));
+    ch_rb = (int *) R_alloc(K, sizeof(int));
+    ch_post = (double *) R_alloc(K, sizeof(double));
+    ch_pig = (double *) R_alloc(K, sizeof(double));
+    for (int c = 0; c < K; c++) {
+      memcpy(ch_model + (size_t) c * p, modelold, sizeof(int) * p);
+      memcpy(ch_x + (size_t) c * nn, xcur, sizeof(double) * nn);
+      ch_pmodel[c] = pmodel_old; ch_loc[c] = old_loc; ch_rb[c] = 0;
+      ch_post[c] = postold; ch_pig[c] = 0.0;
+    }
+  }
   /* the models visited, as in MCMC: where the stored models are, and the
      log marginal likelihoods of models fit but not stored (proposals
      rejected or thinned out, and the neighbours of the current model whose
@@ -409,6 +484,62 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
   while (m < total) {
     bool frozen = IS && m >= Bt;
+
+    if (sepburn && n > 0 && m == burn) {
+      /* the end of the burnin of several chains: pool their moments into
+         the shared proposal.  The counts and sums add; S, the sums of
+         squares of each chain about its own mean (the proposal mean with
+         center, else the running mean), gets the spread between the
+         chains, sum_c t_c (m_c - m)(m_c - m)^T, about the pooled mean m */
+      gbar = gbar_sh; SS = SS_sh; Rf = Rf_sh; sumpi = sumpi_sh; mu0 = mu0_sh;
+      ord = ord_sh;
+      tmom = 0.0; countpi = 0.0;
+      for (int c = 0; c < K; c++) { tmom += ch_tmom[c]; countpi += ch_count[c]; }
+      for (i = 0; i < n; i++) {
+        gbar[i] = 0.0; sumpi[i] = 0.0; mu0[i] = 0.0;
+        for (int c = 0; c < K; c++) {
+          gbar[i] += ch_tmom[c] * ch_gbar[c * n + i] / tmom;  /* tmom >= burn > 0 */
+          sumpi[i] += ch_sumpi[c * n + i];
+          mu0[i] += ch_mu0[c * n + i] / (double) K;
+        }
+      }
+      AMC_MEAN(mu);
+      memset(SS, 0, (size_t) n * n * sizeof(double));
+      for (int c = 0; c < K; c++) {
+        const double *Sc = ch_SS + (size_t) c * n * n;
+        for (i = 0; i < n * n; i++) SS[i] += Sc[i];
+        for (i = 0; i < n; i++) {
+          double mc = center ?
+            fmin2(fmax2((n_pi * ch_mu0[c * n + i] + ch_sumpi[c * n + i]) /
+                        (n_pi + ch_count[c]), kappa), 1.0 - kappa) :
+            ch_gbar[c * n + i];
+          uw[i] = mc - (center ? mu[i] : gbar[i]);
+        }
+        for (int jc = 0; jc < n; jc++)
+          for (int jr = 0; jr < n; jr++) SS[jc * n + jr] += ch_tmom[c] * uw[jr] * uw[jc];
+      }
+      if ((double) burn <= reorder_until) amc_order(mu, ord, n, uw);
+      else memcpy(ord, ch_ord, n * sizeof(int));
+      amc_refactor(Rf, SS, ord, n, kridge);
+    }
+
+    /* the chain of this iteration */
+    int chain = m % K;
+    bkernel = (int) chain_kernel[chain];
+    if (K > 1) {
+      modelold = ch_model + (size_t) chain * p;
+      xcur = ch_x + (size_t) chain * nn;
+      if (rbcond_all != NULL) rbcond = rbcond_all + (size_t) chain * n;
+      pmodel_old = ch_pmodel[chain]; postold = ch_post[chain];
+      old_loc = ch_loc[chain]; rbstatus = ch_rb[chain];
+      pigammaold = ch_pig[chain]; asi_lz = ch_lz[chain];
+    }
+    if (sepburn && n > 0 && m < burn) {
+      gbar = ch_gbar + chain * n; sumpi = ch_sumpi + chain * n;
+      mu0 = ch_mu0 + chain * n; ord = ch_ord + chain * n;
+      SS = ch_SS + (size_t) chain * n * n; Rf = ch_Rf + (size_t) chain * n * n;
+      tmom = ch_tmom[chain]; countpi = ch_count[chain];
+    }
 
     if (frozen && m == Bt) {
       /* freeze the proposal: the conditionals in vars order from k I + S,
@@ -520,9 +651,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       MH = frozen ? 1.0 : exp(postnew - postold - lqdiff);
     }
 
-    bool counted = (m >= Bt) && (((m - Bt) % thin) == 0);
+    /* every thin-th iteration of each chain after the burnin and training */
+    bool counted = (m >= Bt) && ((((m - Bt) / K) % thin) == 0);
     int accepted = unif_rand() < MH;
-    if (Rid != NULL && m < burn) {
+    if (Rid != NULL && m < burn && bkernel == 2) {
       /* ASI's adaptation of zeta: Robbins-Monro to the acceptance rate
          0.25, then at least one expected change (lm_asi.c) */
       asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);
@@ -639,7 +771,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         for (i = 0; i < n; i++)
           RBprobs[vars[i].index] += (rbstatus == 1) ? rbcond[i] : xcur[i];
       countpi += 1.0;
-      int it = m + 1;
+      /* the schedule of each chain in the burnin, then of all */
+      int it = (sepburn && m < burn) ? ++ch_it[chain] : m + 1;
       if (it >= 16 && (it & (it - 1)) == 0) {
         if (forget) {
           tmom /= 2.0;
@@ -653,6 +786,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         }
         amc_refactor(Rf, SS, ord, n, kridge);
       }
+    }
+    if (sepburn && n > 0 && m < burn) {
+      ch_tmom[chain] = tmom; ch_count[chain] = countpi;
+    }
+    if (K > 1) {
+      ch_pmodel[chain] = pmodel_old; ch_post[chain] = postold;
+      ch_loc[chain] = old_loc; ch_rb[chain] = rbstatus;
+      ch_pig[chain] = pigammaold; ch_lz[chain] = asi_lz;
     }
 
     if (nUnique >= nModels && m < total + 1){
