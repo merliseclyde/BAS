@@ -510,7 +510,7 @@ place of the coupled proposal at each iteration after the burnin
 (default 0; not with importance sampling, whose draws are from the
 frozen proposal), so that the chain still moves where the proposal puts
 little mass on the current model; \code{chains}, the number of chains
-(default 1), which run in turn, so that the iterations are totals over
+(default 2), which run in turn, so that the iterations are totals over
 the chains, all from \code{initial_model}: in the burnin each chain
 learns its own proposal, and at its end their moments are pooled, with
 the spread between the chains, into a proposal that they share (and one

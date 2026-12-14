@@ -1,15 +1,26 @@
 # The tier-2 summaries for the paper:
-#   Rscript R/tier2-summary.R <tier2 out> <mcmc-reference out>
+#   Rscript R/tier2-summary.R <tier2 out> <mcmc-reference out> [<pilot out> ...]
 # <tier2 out>: tools/benchmarks/run.R --tier=2 --reps=10 --ref.methods=MCMC
 # --ref.iterations=1e7 (~/bas-bench/tier2-v2.sh); <mcmc-reference out>:
 # tools/benchmarks/mcmc-reference.R (~/bas-bench/mcmc-ref.sh), six runs of
 # MCMC per case, of which the longest (1.6e7 iterations) are compared with
 # the reference.  Writes data/tier2-summary.csv (means over the seeds, by
 # case, variant and budget) and data/tier2-reference.csv (the spread of the
-# reference runs, and their agreement with the long runs).
+# reference runs, and their agreement with the long runs).  A <pilot out>
+# (run.R on the same cases, seeds and references, e.g. ~/bas-bench/pilot-chains)
+# adds its methods; those that <tier2 out> also has are named
+# <method>@<basename of pilot out> (e.g. AMCMC@pilot-chains), so that a pilot
+# is compared with its own baseline at equal time (the CPU times of two runs
+# of the benchmark differ by up to about 25%).
 args <- commandArgs(TRUE)
 main <- args[1]; long <- args[2]
 r <- read.csv(file.path(main, "results.csv"))
+m0 <- unique(r$method)
+for (extra in args[-(1:2)]) {
+  x <- read.csv(file.path(extra, "results.csv"))[, names(r)]
+  x$method <- ifelse(x$method %in% m0, paste0(x$method, "@", basename(extra)), x$method)
+  r <- rbind(r, x)
+}
 stopifnot(all(is.na(r$error)))
 r$variant <- paste0(r$method, ": ", r$estimator)
 s <- aggregate(cbind(pip_rmse, pip_max, fit_rmse, cpu = cpu_time, n_models) ~

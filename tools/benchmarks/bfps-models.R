@@ -45,7 +45,8 @@
 # the indicators centred at their own running mean rather than at the mean
 # of the proposal (in the burnin the Rao-Blackwellized one); AMCMC RB-all:
 # the Rao-Blackwellized conditionals throughout, not only in the burnin,
-# and the Rao-Blackwellized PIPs.  ASI RB: ASI with asi.control = list(RB =
+# and the Rao-Blackwellized PIPs; AMCMC 1ch: one chain (the default before
+# BAS on branch cabs-chains, two chains with mixed starts).  ASI RB: ASI with asi.control = list(RB =
 # TRUE).
 # The samplers that return probne0.RB (AMCMC RB-all, ASI RB) have the
 # estimator RB as well: MC.freq with the Rao-Blackwellized PIPs.
@@ -139,7 +140,7 @@ budget_models <- function(p, level) max(min_models, round(2^p * c(1 / 128, 1 / 3
 
 samplers <- c("MCMC", "ASI", "AMCMC", "AMCMC n0=p", "AMCMC n0=16p", "AMCMC n0=256p",
               "AMCMC forget", "AMCMC no-RB", "AMCMC no-center", "AMCMC RB-all",
-              "AMCMC no-reorder", "ASI RB", "AMCMC-IS", "AMCMC-IS def=0.05",
+              "AMCMC no-reorder", "AMCMC 1ch", "ASI RB", "AMCMC-IS", "AMCMC-IS def=0.05",
               "AMCMC-IS def=0.1", "AMCMC-IS def=0.2", "AMCMC-IS ddef=0.1",
               "AMCMC-IS ddef=0.2", "AMCMC-IS ddef=0.1 d=0.2", "MCMC+BAS ind", "MCMC+BAS dep")
 if (!is.na(only_samplers)) {
@@ -172,7 +173,8 @@ amcmc_variants <- list("AMCMC forget" = list(forget = TRUE),
                        "AMCMC no-RB" = list(RB = FALSE),
                        "AMCMC no-center" = list(center = FALSE),
                        "AMCMC RB-all" = list(RB.all = TRUE),
-                       "AMCMC no-reorder" = list(reorder = 0))
+                       "AMCMC no-reorder" = list(reorder = 0),
+                       "AMCMC 1ch" = list(chains = 1))
 is_amcmc_chain <- function(sampler) sampler %in% c(names(amcmc_variants), "ASI RB") ||
   is_amcmc_n0(sampler)
 

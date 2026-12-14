@@ -210,7 +210,7 @@ test_that("several chains with mixed starts", {
   # n = p = 40, four predictors: a chain whose first proposals have half of
   # the variables learns models of that size (they fit well when n = p) and
   # stays among them; two chains with the same q0 learn the same region, and
-  # a second chain from a sparse q0 (the default with several chains) lets
+  # a second chain from a sparse q0 (the default: two chains) lets
   # the pooled proposal reach the posterior
   set.seed(10)
   X <- matrix(rnorm(40 * 40), 40, 40)
@@ -227,9 +227,9 @@ test_that("several chains with mixed starts", {
       sqrt(mean((f$probne0 - ref)^2))
     })
   }
-  expect_gt(min(err(list())), 0.1)
+  expect_gt(min(err(list(chains = 1))), 0.1)
   expect_gt(min(err(list(chains = 2, q0 = NA))), 0.1)
-  expect_lt(max(err(list(chains = 2))), 0.02)
+  expect_lt(max(err(list())), 0.02)
 
   # each chain's settings, and the paths of the pooling (the sums of squares
   # about the running means, no reordering at the pooling), with UScrime
@@ -261,10 +261,10 @@ test_that("several chains with mixed starts", {
   # one chain with q0 is the start of initprobs = q0
   set.seed(4)
   a <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 500,
-              amcmc.control = list(q0 = 0.2))
+              amcmc.control = list(chains = 1, q0 = 0.2))
   set.seed(4)
   b <- bas.lm(y ~ ., data = dc, method = "AMCMC", MCMC.iterations = 500,
-              initprobs = c(1, rep(0.2, 15)))
+              initprobs = c(1, rep(0.2, 15)), amcmc.control = list(chains = 1))
   expect_equal(a$probne0.MCMC, b$probne0.MCMC)
 })
 
@@ -306,7 +306,7 @@ test_that("amcmc.control is checked", {
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(q0 = 1)), "q0 must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
-                      amcmc.control = list(q0 = c(0.1, 0.2))), "q0 must be")
+                      amcmc.control = list(q0 = c(0.1, 0.2, 0.3))), "q0 must be")
   expect_warning(bas.lm(Y ~ ., data = Hald, method = "MCMC", MCMC.iterations = 100,
                         amcmc.control = list(zeta = 0.5)),
                  "only used with method = \"AMCMC\"")

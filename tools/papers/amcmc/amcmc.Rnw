@@ -18,7 +18,11 @@
 % R/tier2-summary.R, from tools/benchmarks/run.R --tier=2 --reps=10
 % --ref.methods=MCMC --ref.iterations=1e7
 % --methods=MCMC,ASI,ASI-RB,AMCMC,AMCMC-4x,AMCMC-RB,AMCMC-noreorder,
-% AMCMC-ads,AMCMC-ads-local (~/bas-bench/tier2-v2.sh, BAS at 139aaa30) and
+% AMCMC-ads,AMCMC-ads-local (~/bas-bench/tier2-v2.sh, BAS at 139aaa30; one
+% chain), with the methods of two pilots on the same seeds and references,
+% AMCMC-init0.1,AMCMC-init10p (~/bas-bench/pilot-q0.sh, BAS at 194a4daf) and
+% AMCMC-2ch,AMCMC-4ch,AMCMC-2ch-same (~/bas-bench/pilot-chains.sh, BAS at
+% a716fd57, whose one-chain AMCMC equals tier2-v2's run for run), and
 % tools/benchmarks/mcmc-reference.R (~/bas-bench/mcmc-ref.sh);
 % data/adaptive-study*.rds from R/run-adaptive-study.R (the R prototype of
 % Algorithm 1; run it with VECLIB_MAXIMUM_THREADS=1, about half an hour on
@@ -981,10 +985,19 @@ $O(n_v^2)$.
   the others have $\rhoj = \hat\pi_j^{(t)}$, as in ASI.  A variable enters
   the dependent set when its $\hat\pi_j^{(t)}$ enters the interval (a
   column appended to $\mathbf{R}$).  Cost $O(n_v^2 + p)$ per proposal.
-\item \emph{Several chains} (not yet implemented; as ASI in \code{BAS}) share $\bar\g$, $\bfS$,
-  $\mathbf{R}$ and $\zeta$, which multiplies the draws that the covariance
-  is learned from and reduces the self-reinforcement of a single chain
-  \citep{crai:rose:yang:2009}.
+\item \emph{Several chains} ($K = 2$ by default in \code{BAS}) take
+  turns, the iterations being totals over the chains, all from the null
+  model.  In the burnin chain $c$ has its own $q_0$, the same mean
+  $q_{0c}$ for every variable (by default the prior inclusion
+  probabilities for the first chain and $\min(1/2, 10/p)$, a first
+  proposal of about ten variables, for the second), and learns its own
+  $\bar\g_c$ and $\bfS_c$ from its $t_c$ states.  At the end of the
+  burnin these are pooled, $\bar\g = \sum_c t_c\bar\g_c/\sum_c t_c$ and
+  $\bfS = \sum_c \bfS_c + \sum_c t_c(\bar\g_c - \bar\g)(\bar\g_c -
+  \bar\g)^T$, and from then on the chains share the proposal (and the
+  table of models), so that a chain that has learned a poor region can
+  move to where another has been; this reduces the self-reinforcement of
+  a single chain \citep{crai:rose:yang:2009}.
 \item Estimates: frequencies after a burnin, and optionally the
   Rao--Blackwellized PIPs, the averages of
   $\pi(\gamma_j = 1\mid\g^{(t)}_{-j},\Y)$ over the same iterations, with
@@ -1682,6 +1695,16 @@ ord2 <- sapply(six, function(k) sapply(1:3, function(b)
   c2(k, "AMCMC-noreorder: freq", b) / c2(k, "AMCMC: freq", b)))
 ads2 <- sapply(six, function(k) sapply(1:3, function(b)
   c2(k, "AMCMC-ads: freq", b) / c2(k, "AMCMC: freq", b)))
+# efficiency of v1 relative to v2 by case, geometric mean over the budgets
+effc <- function(v1, v2 = "AMCMC@pilot-chains: freq") sapply(six, function(k) gm(sapply(1:3,
+  function(b) c2(k, v2, b)^2 * c2(k, v2, b, "cpu") /
+                (c2(k, v1, b)^2 * c2(k, v1, b, "cpu")))))
+e_2ch <- effc("AMCMC-2ch: freq"); e_4ch <- effc("AMCMC-4ch: freq")
+e_same <- effc("AMCMC-2ch-same: freq"); e_ads <- effc("AMCMC-ads: freq", "AMCMC: freq")
+e_2ch_vm <- sapply(six, function(k) sapply(1:3, function(b)
+  c2(k, "MCMC: freq", b)^2 * c2(k, "MCMC: freq", b, "cpu") /
+    (c2(k, "AMCMC-2ch: freq", b)^2 * c2(k, "AMCMC-2ch: freq", b, "cpu"))))
+oth <- setdiff(six, c("FLS", "sim_indep100"))
 rf <- ref2[ref2$case %in% six, ]
 @
 
@@ -1851,10 +1874,62 @@ better at the two larger budgets) and costs on \code{tecator100}, where
 its error is \Sexpr{fmt(ads2[3, "tecator100"], 1)} times the default's at
 the largest budget (why is not yet clear: the proposal mean it learns
 from the add--delete--swap states may be more concentrated than the
-coupled burnin's).  So neither burnin dominates; a $q_0$ matched to
-the expected model size under the prior, rather than $1/2$, would remove
-the failure at small budgets without changing the burnin, and is to
-be tested.
+coupled burnin's).  So neither burnin dominates.
+
+\paragraph{Several chains.}  A $q_0$ matched to the expected model size
+under the prior is $1/2$ again under the beta-binomial(1, 1) prior, so we
+tried a sparse $q_0$ instead.  With $q_0 = \min(1/2, 10/p)$ the error on
+\code{sim\_indep100} at the smallest budget is
+\Sexpr{fmt(c2("sim_indep100", "AMCMC-init10p: freq", 1), 4)}, and on FLS
+at the largest \Sexpr{fmt(c2("FLS", "AMCMC-init10p: freq", 3), 4)}
+(against \Sexpr{fmt(c2("FLS", "AMCMC: freq", 3), 4)}), but on
+\code{tecator100} at the largest budget it is
+\Sexpr{fmt(c2("tecator100", "AMCMC-init10p: freq", 3), 3)}, against
+\Sexpr{fmt(c2("tecator100", "AMCMC: freq", 3), 3)}: the chain learns one
+of several sparse modes and stays there.  Both failures are the
+self-reinforcement of a single chain, which learns its proposal from its
+own early states, and the sparse start only moves it from one case to
+another.  Two chains with mixed starts (the last items of
+Algorithm~1: one from the prior inclusion probabilities and one from
+$\min(1/2, 10/p)$, pooled at the end of the burnin) remove both: the
+error on \code{sim\_indep100} at the smallest budget is
+\Sexpr{fmt(c2("sim_indep100", "AMCMC-2ch: freq", 1), 4)}, on FLS
+\Sexpr{fmt(c2("FLS", "AMCMC-2ch: freq", 1), 3)},
+\Sexpr{fmt(c2("FLS", "AMCMC-2ch: freq", 2), 4)} and
+\Sexpr{fmt(c2("FLS", "AMCMC-2ch: freq", 3), 4)} at the three budgets
+(one chain: \Sexpr{fmt(c2("FLS", "AMCMC: freq", 1), 3)},
+\Sexpr{fmt(c2("FLS", "AMCMC: freq", 2), 3)},
+\Sexpr{fmt(c2("FLS", "AMCMC: freq", 3), 4)}), and on \code{tecator100}
+at the largest \Sexpr{fmt(c2("tecator100", "AMCMC-2ch: freq", 3), 3)}.
+The second chain costs almost no time, so at equal time two chains are
+\Sexpr{fmt(e_2ch["FLS"], 1)} (FLS) and
+\Sexpr{fmt(e_2ch["sim_indep100"], 1)} (\code{sim\_indep100}) times as
+efficient as one (geometric mean over the budgets), and
+\Sexpr{fmt(min(e_2ch[oth]))} to \Sexpr{fmt(max(e_2ch[oth]))} on the
+other four cases.  The gain is from the mixed starts, not the second
+chain: two chains from the same $q_0$ are
+\Sexpr{fmt(e_same["FLS"])} and \Sexpr{fmt(e_same["sim_indep100"])} as
+efficient as one on those two cases.  Four chains, alternating the two
+starts, gain as much there (\Sexpr{fmt(e_4ch["FLS"], 1)} and
+\Sexpr{fmt(e_4ch["sim_indep100"], 1)}) but lose on \code{tecator100}
+(\Sexpr{fmt(e_4ch["tecator100"])}), where a quarter of the burnin is
+too short for a chain to find the main mode.  The add--delete--swap
+burnin (against one chain in its own run) is
+\Sexpr{fmt(e_ads["FLS"])} times as efficient on FLS and
+\Sexpr{fmt(e_ads["sim_indep100"], 1)} on \code{sim\_indep100} (more
+than two chains on the latter, less on the former), but \Sexpr{fmt(e_ads["tecator100"])} on
+\code{tecator100} and \Sexpr{fmt(e_ads["diabetes64"])} on
+\code{diabetes64}.
+Against MCMC at equal time two chains are
+\Sexpr{fmt(min(e_2ch_vm[, setdiff(six, "tecator100")]), 1)}
+to \Sexpr{fmt(max(e_2ch_vm[, setdiff(six, "tecator100")]), 1)} times as
+efficient on five cases (by case and budget; the times are from two
+runs of the benchmark), and
+\Sexpr{fmt(min(e_2ch_vm[, "tecator100"]))} to
+\Sexpr{fmt(max(e_2ch_vm[, "tecator100"]))} on \code{tecator100}, where
+the spread over the seeds is as wide with two chains as with one, a
+case of slow mixing rather than a trap.  Two chains are now the default
+of \code{BAS}; the tables above, with one chain, are to be rerun.
 
 %=====================================================================
 \section{Discussion}
