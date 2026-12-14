@@ -1,7 +1,7 @@
-% Draft: adaptive dependent-Bernoulli MCMC (Paper I).  Build from this
-% directory with
-%   BAS_LIB=<library with the BAS build> Rscript -e 'knitr::knit("amcmc.Rnw")'
-%   latexmk -pdf amcmc.tex          (runs biber)
+% Draft: adaptive dependent-Bernoulli MCMC 
+%   Build from this directory with
+%   BAS_LIB=<library with the BAS build> 
+%   Rscript -e 'knitr::knit("amcmc.Rnw")' latexmk -pdf amcmc.tex          (runs biber)
 % TinyTeX's universal biber can fail with "extracting arm64 binary with lipo
 % failed"; then extract it once and put it first on the PATH:
 %   lipo ~/Library/TinyTeX/bin/universal-darwin/biber -thin arm64 -output <dir>/biber
@@ -86,9 +86,8 @@
   authors (to be removed)}\par\smallskip}{\end{shaded}}
 \newenvironment{algbox}[1]{\begin{framed}\noindent\textbf{#1}\par}{\end{framed}}
 
-\title{Adaptive dependent-Bernoulli proposals for Bayesian variable
-  selection: coupling, antithetic moves, and when they beat individually
-  adapted proposals\\[0.5ex]
+\title{Coupling Adaptive Bernoulli Proposals for Bayesian Variable
+  Selection\\[0.5ex]
   \large Draft outline}
 \author{Merlise A. Clyde \and \todo{coauthors}}
 \date{\today}
@@ -169,11 +168,7 @@ comparison at equal computing time.  \todo{Rewrite once results are in.}
   (\emph{JASA T\&M}, \emph{Bayesian Analysis}, \emph{JRSS-B}).  Material:
   \code{tools/notes/BFPS.tex} and \code{tools/benchmarks/bfps-models.R}.
 \end{enumerate}
-\emph{Why two.}  Paper~I is about the Markov chain (mixing, jumping
-distance, adaptation), Paper~II about estimation from a sample of models
-(design- versus model-based inference); a combined paper would need two
-theory sections and two empirical studies with different metrics.
-Paper~II cites Paper~I for $q$.
+
 
 \emph{What Paper~I has to show.}  That the coupled AMCMC beats ASI and
 add--delete--swap at equal computing time where the indicators are
@@ -202,14 +197,14 @@ not copied, so keys cited in the proposal but missing from
 \section{Introduction}
 \label{sec:intro}
 
-In the canonical setting of Bayesian variable selection (BVS) and Bayesian
-model averaging (BMA) in the normal linear model,
+Bayesian approaches to variable selection or uncertainty quantification using Bayesian Model averaging frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model. In the canonical setting of Bayesian variable selection (BVS) and Bayesian
+model averaging (BMA) for Gaussian regression, models are encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$, 
 \begin{equation}
   \label{eq:regression}
   \Y = \one_n\beta_0 + \Xg\bg + \eps, \qquad \eps\sim\N(\zero,\sigma^2\I_n),
 \end{equation}
-$\g\in\G\equiv\{0,1\}^p$ is the vector of indicators, with $\gamma_j = 1$
-when $\X_j$ is in the design matrix $\Xg$ of model $\Mg$, and $\bg$ is the
+where $\gamma_j = 1$ corresponds to $\beta_j \neq 0$ with
+$\X_j$ included in the design matrix $\Xg$ of model $\Mg$, while $\gamma_j = 0$ corresponds to $\beta_j = 0$, with $\bg$ representing the
 vector of the $\pg = \sum_j\gamma_j$ coefficients of the model.  The
 posterior distribution over models is
 \begin{equation}
@@ -222,25 +217,19 @@ $\E[\D\mid\Y] = \sum_{\g\in\G}\E[\D\mid\Y,\Mg]\,\pi(\g)$
 \citep{hoet:madi:raft:voli:1999,clyd:geor:2004}.  Under conjugate and
 mixtures of $g$-priors the marginal likelihood $p(\Y\mid\Mg)$ is available
 in closed form, or accurately approximated in generalized linear models
-\citep{zell:1986,lian:etal:2008,baya:etal:2012,li:clyd:2018}, so that the
-difficulty is the size of $\G$: the posterior inclusion probabilities
-(PIPs) $\pi_j = \Pr(\gamma_j = 1\mid\Y)$, model probabilities and BMA
-predictions are expectations under $\pi$ that, for $p$ beyond about 25,
-are estimated from a sample of models.  Here they are the Monte Carlo
-frequencies of a Markov chain on $\G$.
+\citep{zell:1986,lian:etal:2008,baya:etal:2012,li:clyd:2018}. For $p$ greater than 25-35, enumeration of $\G$ is infeasible, and Markov chain Monte Carlo (MCMC) methods are used to construct a sample from $\pi$ with posterior inclusion probabilities
+(PIPs) $\pi_j = \Pr(\gamma_j = 1\mid\Y)$, model probabilities, and expectations  under BMA estimated from the resulting sample of models in $\G$.
 
-\paragraph{Local and adaptive samplers.}  The most common proposals are
-local: add or delete one variable, or swap an included variable for an
-excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011},
-which changes at most two indicators per step and mixes slowly when $p$ is
-large or the predictors are collinear.  Adaptive Markov chain Monte Carlo
-learns the proposal from the past of the chain
-\citep{andr:thom:2008,robe:rose:2009}; in variable selection it has given
-large gains
-\citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,lian:livi:grif:2023,stae:etal:2024},
-in particular with global proposals that change many indicators at once,
-with an expected squared jumping distance \citep{gelm:etal:1996} far
-larger than that of local moves.
+The most widely used Markov Chain Monte Carlo methods for BVS uses local proposals: at each iteration, add or delete one variable as in the random walk MC$^3$ algorithm of \cite{madi:york:1995} or Gibbs sampler on $\G$, SSVS, of  \citet{geor:mccu:1997}, or randomly swap an included variable for an
+excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011}.
+While \citet{yang:wain:jord:2016} provide conditions for rapid mixing, convergence may be slow when $p$ is
+extremely large or the predictors are collinear as at most two varialbes are changing at each iteration.  
+
+A key feature of many of the latest generation of Monte Carlo
+algorithms is the ability to adapt proposal distributions based on
+past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}. \citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
+rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency.  
+
 
 \paragraph{Individually adapted proposals.}
 \citet{grif:latu:stee:2021} (GLS below) consider proposals that flip each
