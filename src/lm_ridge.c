@@ -192,12 +192,16 @@ static int ridge_hc_nodes(const ridge_hc *hc, double *u, double *lf, double *ste
    df) of the mean at each row of Xnew, ybar + x'beta: for a fixed g,
    S/(n - 1) (1/sum(w) + x'(A + I/g)^{-1}x); with a prior on g, the scale
    of the t with the variance of the mixture over g,
-   E[S]/(n - 3)/sum(w) + sum_k (x'U)_k^2 E[S w_k]/(n - 3) + Var(x'v). */
+   E[S]/(n - 3)/sum(w) + sum_k (x'U)_k^2 E[S w_k]/(n - 3) + Var(x'v).
+   With moments = 0 (the samplers with coefficients = FALSE) only the log
+   marginal likelihood, R2 and the MSE are computed: the coefficients and
+   standard errors are left at 0, which saves the O(q^2) work at each node
+   of the quadrature (and the inverse for a fixed g). */
 static double ridge_fit(double *coef, double *se, const double *XtY, const double *XtX,
                         const int *model_m, double *XtYwork, double *XtXwork,
                         double SSY, int pmodel, int p, int nobs, double *pmse_m,
                         int *rank_m, double alpha, int method, double *logmarg,
-                        const double *Xnew, int nnew, double *fit2) {
+                        const double *Xnew, int nnew, double *fit2, int moments) {
   int q = 0, info = 0, inc = 1, ipos = -1;
   int *col = (int *) R_alloc(pmodel, sizeof(int));
   for (int j = 0; j < pmodel; j++) {
@@ -231,6 +235,10 @@ static double ridge_fit(double *coef, double *se, const double *XtY, const doubl
     S = SSY - F77_NAME(ddot)(&q, beta, &inc, b, &inc);
     if (!(S > 0.0)) S = DBL_MIN * SSY;
     *logmarg = ridge_logBF_fixed(q, logdet, S, nobs, g, SSY);
+    if (!moments && nnew == 0) {
+      *pmse_m = S / df;
+      return 1.0 - S / SSY;
+    }
     F77_NAME(dpotri)("U", &q, A, &q, &info FCONE);
     for (int i = 0; i < q; i++) {
       coef[col[i]] = beta[i];
@@ -296,6 +304,7 @@ static double ridge_fit(double *coef, double *se, const double *XtY, const doubl
       ridge_hc_logf(u[i], &hc, &Si);
       tot += wi;
       ES += wi * Si;
+      if (!moments && nnew == 0) continue;
       for (int k = 0; k < q; k++) {
         double wk = 1.0 / (d[k] + t);
         Ew[k] += wi * wk;
@@ -314,6 +323,10 @@ static double ridge_fit(double *coef, double *se, const double *XtY, const doubl
     }
     *logmarg = lfmax + log(h * tot);
     S = ES / tot;
+    if (!moments && nnew == 0) {
+      *pmse_m = S / df;
+      return 1.0 - S / SSY;
+    }
     /* E[g | y] infinite: the prior variance along the null space of A */
     double tau = (method == RIDGE_HYPER_G) ? 0.5 * alpha : 2.0;
     if (hc.rank < q && 0.5 * hc.rank + tau <= 2.0)
@@ -363,7 +376,7 @@ double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *
     const void *vmax = vmaxget();
     double R2 = ridge_fit(REAL(Rcoef_m), REAL(Rse_m), XtY, XtX, model_m, XtYwork,
                           XtXwork, SSY, pmodel, p, nobs, pmse_m, rank_m, alpha,
-                          method, logmarg, NULL, 0, NULL);
+                          method, logmarg, NULL, 0, NULL, bas_store_coef());
     vmaxset(vmax);
     *shrinkage = 1.0;
     return R2;
@@ -414,7 +427,7 @@ SEXP lm_ridge_fit(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodel, SEXP Ralpha, SEXP 
   double R2 = ridge_fit(REAL(coef), REAL(se), XtY, XtX, INTEGER(Rmodel), XtYwork,
                         XtXwork, SSY, pmodel, p, nobs, &mse_m, &rank_m,
                         REAL(Ralpha)[0], INTEGER(Rmethod)[0], &logmarg, NULL, 0,
-                        NULL);
+                        NULL, 1);
   SEXP ans = PROTECT(allocVector(VECSXP, 5));
   SEXP nms = PROTECT(allocVector(STRSXP, 5));
   SET_VECTOR_ELT(ans, 0, ScalarReal(logmarg)); SET_STRING_ELT(nms, 0, mkChar("logmarg"));
@@ -452,7 +465,7 @@ SEXP lm_ridge_predict(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodels, SEXP Ralpha,
     double *se = (double *) R_alloc(pmodel, sizeof(double));
     ridge_fit(coef, se, XtY, XtX, INTEGER(Rmodel), XtYwork, XtXwork, SSY, pmodel, p,
               nobs, &mse_m, &rank_m, REAL(Ralpha)[0], INTEGER(Rmethod)[0], &logmarg,
-              REAL(Xnew), nnew, REAL(ans) + (size_t) m * nnew);
+              REAL(Xnew), nnew, REAL(ans) + (size_t) m * nnew, 1);
     REAL(mse)[m] = mse_m;
     vmaxset(vmax);
   }

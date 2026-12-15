@@ -1,0 +1,280 @@
+# PIPs over repeated runs, as in Griffin, Latuszynski and Steel (2021,
+# supplement Sec. 5.1): their prior (beta | sigma^2 ~ N(0, sigma^2 g I),
+# g = 100, on the centred, unscaled predictors, a flat intercept,
+# p(sigma^2) ~ 1/sigma^2, and independent inclusion with probability
+# h = 0.05: ridge_fixed(100, scaled.X = FALSE), Bernoulli(0.05)) for
+# add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI.  Other
+# priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
+# 3: the standardized predictors, with the hyper-g prior on g), and
+# --gamma=bb is beta.binomial(1, 1); use a separate --out for each prior.
+#
+#   # repeated runs at one budget (cached; rerun to add reps)
+#   Rscript tools/benchmarks/gls-pips.R --case=tecator100 --M=16384 --reps=200 \
+#     --cores=8 --lib=<lib> --out=<dir>
+#   # reference: --ref.chains runs of --ref.method (ADS or ASI) with
+#   # --ref.iterations iterations each
+#   Rscript tools/benchmarks/gls-pips.R --reference --case=tecator100 \
+#     --ref.method=ADS --ref.iterations=1e8 --ref.chains=8 --cores=8 \
+#     --lib=<lib> --out=<dir>
+#   # figures for one budget, and the table of errors over all budgets
+#   Rscript tools/benchmarks/gls-pips.R --plot --case=tecator100 --M=16384 --out=<dir>
+#   Rscript tools/benchmarks/gls-pips.R --summary --out=<dir>
+#
+# Cases: those of tier 2 (cases.R; the main effects of Boston103,
+# concrete91 and protein88 are standardized before the products are formed)
+# and concrete91raw, the construction of GLS's run_concrete.m: the 8
+# components and the logs of cement, water, coarse, fine and age, with the
+# products of the raw variables (centred by bas.lm(), not scaled).  GLS give
+# code only for tecator and concrete; for Boston and protein their scaling
+# is not known.
+#
+# Each run is cached in <out>/runs/<case>-<method>-M<M>-<rep>.rds (PIPs,
+# CPU time, models), the reference in <out>/ref/<case>-<method>-<chain>.rds.  --plot
+# makes <out>/<case>-M<M>-pips.pdf (two runs against each other for each
+# method) and -pips-box.pdf (for each variable, the 10% to 90% range of the
+# runs as a box and their range as a line, as GLS's central 80% and tails;
+# the dash is the reference, or the mean of all runs without one).
+# --summary writes <out>/summary.csv: for each case, method and budget, the
+# RMS over variables of the run-to-run sd and of the error against the
+# reference, the median CPU time, and the efficiency against ADS at equal
+# time (MSE x time of ADS over that of the method; above 1 is better).  The
+# reference is the ADS one when there is one (else ASI's); with both,
+# ref.diff is the RMS difference between their PIPs, and ref.max.diff the
+# largest (the references disagree when it is large compared with ref.rms.se).  The
+# budgets are those of tier 2 (run.R): MCMC.iterations = 2M, burnin M/4
+# (ASI M/2) and training M/4.
+
+args <- commandArgs(TRUE)
+opt <- function(name, default) {
+  a <- grep(paste0("^--", name, "="), args, value = TRUE)
+  if (length(a)) sub(paste0("^--", name, "="), "", a[1]) else default
+}
+case.name <- opt("case", "tecator100")
+M <- as.numeric(opt("M", 2^14))
+reps <- as.integer(opt("reps", 10))
+cores <- as.integer(opt("cores", 8))
+lib <- opt("lib", NULL)
+out <- opt("out", "gls-pips")
+methods <- strsplit(opt("methods", "ADS,CABS,ASI"), ",")[[1]]
+g <- as.numeric(opt("g", 100))
+h <- as.numeric(opt("h", 0.05))
+beta.opt <- opt("beta", "gls")
+gamma.opt <- opt("gamma", "bern")
+a.hg <- as.numeric(opt("a", 3))
+ref.iterations <- as.numeric(opt("ref.iterations", 1e7))
+ref.chains <- as.integer(opt("ref.chains", 4))
+ref.method <- opt("ref.method", "ADS")
+mode <- if ("--plot" %in% args) "plot" else if ("--summary" %in% args) "summary" else
+  if ("--reference" %in% args) "reference" else "runs"
+
+suppressMessages(if (is.null(lib)) library(BAS) else library(BAS, lib.loc = lib))
+for (d in c("runs", "ref")) dir.create(file.path(out, d), recursive = TRUE, showWarnings = FALSE)
+
+get.case <- function(name) {
+  source(file.path("tools", "benchmarks", "cases.R"), local = TRUE)
+  if (name == "concrete91raw") {
+    cc <- read.csv(file.path(bench_data_dir(), "concrete.csv"))
+    cx <- as.matrix(cc[, setdiff(names(cc), "strength")])
+    for (v in c("cement", "water", "coarse", "fine", "age")) {
+      cx <- cbind(cx, setNames(data.frame(log(cc[[v]])), paste0("lg", v)))
+    }
+    cx <- as.matrix(cx)
+    out <- cx
+    for (i in 1:(ncol(cx) - 1)) for (j in (i + 1):ncol(cx)) {
+      out <- cbind(out, cx[, i] * cx[, j])
+      colnames(out)[ncol(out)] <- paste0(colnames(cx)[i], "x", colnames(cx)[j])
+    }
+    return(list(name = name, formula = y ~ ., data = data.frame(y = cc$strength, out)))
+  }
+  cs <- Filter(function(cs) cs$name == name, tier2_cases())
+  if (!length(cs)) stop("unknown case ", name)
+  cs[[1]]
+}
+
+prior <- switch(beta.opt,
+  "gls" = ridge_fixed(g, scaled.X = FALSE),
+  "hg-scaled" = ridge_hyper_g(a.hg, scaled.X = TRUE),
+  stop("--beta must be gls or hg-scaled"))
+mp <- switch(gamma.opt,
+  "bern" = Bernoulli(h),
+  "bb" = beta.binomial(1, 1),
+  stop("--gamma must be bern or bb"))
+prior.lab <- paste0(
+  switch(beta.opt, "gls" = sprintf("ridge, g = %g, unscaled X", g),
+         "hg-scaled" = sprintf("ridge, hyper-g (a = %g) on g, scaled X", a.hg)),
+  "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "bb" = "beta-binomial(1, 1)"))
+tm.cpu <- function(t0) {
+  tm <- proc.time() - t0
+  tm[["user.self"]] + tm[["sys.self"]]
+}
+
+run.file <- function(case.name, method, M, rep) {
+  file.path(out, "runs", sprintf("%s-%s-M%d-%03d.rds", case.name, method, M, rep))
+}
+
+one.run <- function(case, method, rep) {
+  file <- run.file(case$name, method, M, rep)
+  if (file.exists(file)) return(readRDS(file))
+  set.seed(1000 * rep + match(method, c("ADS", "CABS", "ASI")))
+  f <- case$formula
+  d <- case$data
+  t0 <- proc.time()
+  fit <- switch(method,
+    "ADS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "MCMC",
+                   MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                   coefficients = FALSE),
+    "CABS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+                    MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                    train.iterations = max(1, M %/% 4), coefficients = FALSE),
+    "ASI" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "ASI",
+                   MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 2),
+                   coefficients = FALSE),
+    stop("unknown method ", method)
+  )
+  res <- list(case = case$name, method = method, rep = rep, M = M,
+              pip = fit$probne0[-1], names = fit$namesx[-1], cpu = tm.cpu(t0),
+              n.models = fit$n.models, size = sum(fit$probne0[-1]))
+  saveRDS(res, file)
+  res
+}
+
+read.runs <- function(case.name = NULL) {
+  pat <- if (is.null(case.name)) "\\.rds$" else sprintf("^%s-.*\\.rds$", case.name)
+  lapply(list.files(file.path(out, "runs"), pattern = pat, full.names = TRUE), readRDS)
+}
+
+read.ref <- function(case.name, method = c("ADS", "ASI")) {
+  for (m in method) {
+    files <- list.files(file.path(out, "ref"),
+                        pattern = sprintf("^%s-%s-[0-9]+\\.rds$", case.name, m),
+                        full.names = TRUE)
+    if (length(files)) break
+  }
+  if (!length(files)) return(NULL)
+  rr <- lapply(files, readRDS)
+  P <- do.call(rbind, lapply(rr, `[[`, "pip"))
+  list(pip = colMeans(P), se = apply(P, 2, sd) / sqrt(nrow(P)), chains = nrow(P),
+       method = m)
+}
+
+if (mode == "runs") {
+  case <- get.case(case.name)
+  grid <- expand.grid(rep = seq_len(reps), method = methods, stringsAsFactors = FALSE)
+  res <- parallel::mclapply(seq_len(nrow(grid)), function(i) {
+    one.run(case, grid$method[i], grid$rep[i])
+  }, mc.cores = cores, mc.preschedule = FALSE)
+  bad <- vapply(res, inherits, logical(1), "try-error")
+  if (any(bad)) print(res[bad])
+  tab <- do.call(rbind, lapply(res[!bad], function(r) {
+    data.frame(method = r$method, cpu = r$cpu, n.models = r$n.models, size = r$size)
+  }))
+  cat(case.name, "M =", M, "\n")
+  print(aggregate(cbind(cpu, n.models, size) ~ method, tab, median))
+  quit(save = "no")
+}
+
+if (mode == "reference") {
+  case <- get.case(case.name)
+  res <- parallel::mclapply(seq_len(ref.chains), function(k) {
+    file <- file.path(out, "ref", sprintf("%s-%s-%d.rds", case.name, ref.method, k))
+    if (file.exists(file)) return(readRDS(file))
+    set.seed(777 + k)
+    t0 <- proc.time()
+    fit <- bas.lm(case$formula, data = case$data, prior = prior, modelprior = mp,
+                  method = c(ADS = "MCMC", ASI = "ASI")[[ref.method]],
+                  MCMC.iterations = ref.iterations,
+                  burnin.iterations = ref.iterations / 10, coefficients = FALSE)
+    r <- list(pip = fit$probne0[-1], cpu = tm.cpu(t0), iterations = ref.iterations)
+    saveRDS(r, file)
+    r
+  }, mc.cores = min(cores, ref.chains), mc.preschedule = FALSE)
+  ref <- read.ref(case.name, ref.method)
+  cat(case.name, ":", ref.method, "reference from", ref$chains, "chains; max se of the PIPs",
+      signif(max(ref$se), 3), "; RMS se", signif(sqrt(mean(ref$se^2)), 3), "\n")
+  quit(save = "no")
+}
+
+summ <- function(runs, ref) {
+  key <- unique(do.call(rbind, lapply(runs, function(r) data.frame(method = r$method, M = r$M))))
+  do.call(rbind, lapply(seq_len(nrow(key)), function(i) {
+    rr <- Filter(function(r) r$method == key$method[i] && r$M == key$M[i], runs)
+    P <- do.call(rbind, lapply(rr, `[[`, "pip"))
+    target <- if (is.null(ref)) colMeans(P) else ref$pip
+    data.frame(method = key$method[i], M = key$M[i], runs = nrow(P),
+               sd = sqrt(mean(apply(P, 2, var))),
+               rmse = sqrt(mean(sweep(P, 2, target)^2)),
+               cpu = median(vapply(rr, `[[`, 0, "cpu")),
+               size = median(vapply(rr, `[[`, 0, "size")))
+  }))
+}
+
+if (mode == "summary") {
+  runs <- read.runs()
+  cases <- unique(vapply(runs, `[[`, "", "case"))
+  tab <- do.call(rbind, lapply(cases, function(cn) {
+    ref <- read.ref(cn)
+    s <- summ(Filter(function(r) r$case == cn, runs), ref)
+    r2 <- read.ref(cn, "ASI")
+    two <- !is.null(ref) && !is.null(r2) && ref$method != r2$method
+    s <- cbind(case = cn, s,
+               ref = if (is.null(ref)) NA else ref$method,
+               ref.rms.se = if (is.null(ref)) NA else sqrt(mean(ref$se^2)),
+               ref.diff = if (two) sqrt(mean((ref$pip - r2$pip)^2)) else NA,
+               ref.max.diff = if (two) max(abs(ref$pip - r2$pip)) else NA)
+    ads <- s[s$method == "ADS", ]
+    s$eff.vs.ADS <- (ads$rmse^2 * ads$cpu)[match(s$M, ads$M)] / (s$rmse^2 * s$cpu)
+    s[order(s$M, s$method), ]
+  }))
+  write.csv(tab, file.path(out, "summary.csv"), row.names = FALSE)
+  print(tab, digits = 3, row.names = FALSE)
+  quit(save = "no")
+}
+
+# ---- plot --------------------------------------------------------------------
+runs <- Filter(function(r) r$M == M && r$method %in% methods, read.runs(case.name))
+pip <- lapply(methods, function(m) {
+  rr <- Filter(function(r) r$method == m, runs)
+  rr <- rr[order(vapply(rr, `[[`, 1L, "rep"))]
+  do.call(rbind, lapply(rr, `[[`, "pip"))
+})
+names(pip) <- methods
+cpu <- vapply(methods, function(m) {
+  median(vapply(Filter(function(r) r$method == m, runs), `[[`, 0, "cpu"))
+}, 0)
+p <- ncol(pip[[1]])
+ref <- read.ref(case.name)
+target <- if (is.null(ref)) colMeans(do.call(rbind, pip)) else ref$pip
+target.lab <- if (is.null(ref)) "mean of all runs" else
+  sprintf("reference (%d %s runs)", ref$chains, ref$method)
+cols <- c(ADS = "#1b9e77", CABS = "#d95f02", ASI = "#7570b3")
+
+pdf(file.path(out, sprintf("%s-M%d-pips.pdf", case.name, M)), width = 11, height = 4)
+op <- par(mfrow = c(1, length(methods)), mar = c(4, 4, 3, 1))
+for (m in methods) {
+  plot(pip[[m]][1, ], pip[[m]][2, ], xlim = c(0, 1), ylim = c(0, 1), pch = 19,
+       col = cols[[m]], xlab = "PIP, run 1", ylab = "PIP, run 2",
+       main = sprintf("%s (median %.1f s, %d runs)", m, cpu[[m]], nrow(pip[[m]])))
+  abline(0, 1, lty = 2, col = "grey50")
+}
+par(op)
+dev.off()
+
+pdf(file.path(out, sprintf("%s-M%d-pips-box.pdf", case.name, M)), width = 11, height = 8.5)
+op <- par(mfrow = c(length(methods), 1), mar = c(3, 4, 2.5, 1), oma = c(2, 0, 2, 0))
+for (m in methods) {
+  q <- apply(pip[[m]], 2, quantile, probs = c(0, 0.1, 0.9, 1))
+  plot(NA, xlim = c(0.5, p + 0.5), ylim = c(0, 1), xlab = "", ylab = "PIP",
+       main = sprintf("%s: median CPU %.1f s, %d runs", m, cpu[[m]], nrow(pip[[m]])),
+       xaxt = "n")
+  axis(1, at = pretty(seq_len(p)))
+  segments(seq_len(p), q[1, ], seq_len(p), q[4, ], col = "grey40")
+  rect(seq_len(p) - 0.35, q[2, ], seq_len(p) + 0.35, q[3, ], col = cols[[m]],
+       border = cols[[m]])
+  points(seq_len(p), target, pch = "-", col = "black", cex = 1.2)
+}
+mtext("variable", side = 1, outer = TRUE, line = 0.5)
+mtext(sprintf("%s, %s; M = %d; box: 10%% to 90%% of runs, line: range, dash: %s",
+              case.name, prior.lab, M, target.lab), outer = TRUE, line = 0.5, cex = 0.8)
+par(op)
+dev.off()
+cat("wrote", file.path(out, sprintf("%s-M%d-pips*.pdf", case.name, M)), "\n")
