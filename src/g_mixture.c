@@ -58,7 +58,7 @@ typedef struct gmix_params
   double umode;  /* mode of the log integrand in u = log(g) */
   double scale;  /* u = umode + scale * v */
   double lmax;   /* log integrand at the mode */
-  int shrinkage; /* 1 to multiply the integrand by g/(1 + g) */
+  int shrinkage; /* k to multiply the integrand by (g/(1 + g))^k */
 } gmix_params;
 
 /* log of the integrand, as a function of u = log(g), including the Jacobian */
@@ -117,7 +117,7 @@ static void gmix_integrand(double *x, int n, void *ex)
   for (i = 0; i < n; i++) {
     u = par->umode + par->scale * x[i];
     val = gmix_logf(u, par) - par->lmax;
-    if (par->shrinkage) val -= log1pExp(-u);  /* log(g/(1 + g)) */
+    if (par->shrinkage) val -= par->shrinkage * log1pExp(-u);  /* k log(g/(1 + g)) */
     x[i] = exp(val);
   }
 }
@@ -139,20 +139,42 @@ static double gmix_integrate(gmix_params *par)
   return result;
 }
 
+/* the log Bayes factor and E[s | Y] and, if shrinkage2 is not NULL,
+   E[s^2 | Y], s = g/(1 + g) */
+static void gmix_moments(int prior, double R2, int n, int d, double alpha,
+                         double *logmarg, double *shrinkage, double *shrinkage2);
+
 void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
                             double *logmarg, double *shrinkage)
+{
+  gmix_moments(prior, R2, n, d, alpha, logmarg, shrinkage, NULL);
+}
+
+/* the first two posterior moments of the shrinkage s = g/(1 + g) (for the
+   posterior variances of the coefficients, coef.bas()) */
+void gmix_shrinkage_moments(int prior, double R2, int n, int d, double alpha,
+                            double *shrinkage, double *shrinkage2)
+{
+  double logmarg;
+  gmix_moments(prior, R2, n, d, alpha, &logmarg, shrinkage, shrinkage2);
+}
+
+static void gmix_moments(int prior, double R2, int n, int d, double alpha,
+                         double *logmarg, double *shrinkage, double *shrinkage2)
 {
   double integral, integral_shrinkage, lower, upper, h, curv;
   gmix_params par;
 
   *logmarg = 0.0;
   *shrinkage = 1.0;
+  if (shrinkage2 != NULL) *shrinkage2 = 1.0;
   if (d <= 1) return;
   if (d >= n) {
     /* saturated model: the Bayes factor is 1, and the shrinkage is the
-       prior mean of g/(1 + g) */
+       prior mean of g/(1 + g), Beta(1, alpha/2 - 1) for hyper-g */
     if (prior == GMIX_HYPERG) {
       *shrinkage = 2.0 / alpha;
+      if (shrinkage2 != NULL) *shrinkage2 = 8.0 / (alpha * (alpha + 2.0));
       return;
     }
     R2 = 1.0;
@@ -204,4 +226,8 @@ void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
   /* for a saturated model the integral is that of the prior, which is 1 */
   *logmarg = (d >= n) ? 0.0 : log(integral) + log(par.scale) + par.lmax;
   *shrinkage = integral_shrinkage / integral;
+  if (shrinkage2 != NULL) {
+    par.shrinkage = 2;
+    *shrinkage2 = gmix_integrate(&par) / integral;
+  }
 }

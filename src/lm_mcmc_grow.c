@@ -188,12 +188,11 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	model_m = GetModel_m(Rmodel_m, model, p);
 	//evaluate logmarg_m and shrinkage
 
-	R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel,
-                 p, nobs, m, &mse_m, &rank_m, pivot, tol);
+	R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel,
+                 p, nobs, m, &mse_m, &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 	INTEGER(rank)[0] = rank_m;
 
-	gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m,
-               &shrinkage_m);
 
 
 	logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
@@ -257,9 +256,9 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		      PROTECT(Rse_m = NEW_NUMERIC(pmodel));
 		      model_m = GetModel_m(Rmodel_m, model, p);
 
-		      R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
-                        &rank_m, pivot, tol);
-		      gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
+		      R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
+                        &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 		      fitted = 1;
 		    }
 		    postnew = logmarg_m + logprior_m;
@@ -282,9 +281,9 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		      PROTECT(Rcoef_m = NEW_NUMERIC(pmodel));
 		      PROTECT(Rse_m = NEW_NUMERIC(pmodel));
 		      model_m = GetModel_m(Rmodel_m, model, p);
-		      R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
-                        &rank_m, pivot, tol);
-		      gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
+		      R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pmodel, p, nobs, m, &mse_m,
+                        &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 		      fitted = 1;
 		    }
 		    new_loc = nUnique;
@@ -329,10 +328,9 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 		    PROTECT(Rcoef_m = NEW_NUMERIC(pmodel_old));
 		    PROTECT(Rse_m = NEW_NUMERIC(pmodel_old));
 		    model_m = GetModel_m(Rmodel_m, modelold, p);
-		    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
-		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol);
-		    gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY,
-		                  &logmarg_m, &shrinkage_m);
+		    R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+		                    pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 		    logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
 		    model_cache_store(cache, modelold, vars, nUnique, logmarg_m);
 		    INTEGER(modeldim)[nUnique] = pmodel_old;

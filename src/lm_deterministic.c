@@ -157,9 +157,10 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 
 //      R2_m = 1.0 - (mse_m * (double) ( nobs - pmodel))/SSY;
 
-      R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
+      R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
                       yty, SSY, pmodel, p, nobs, m, &mse_m, &rank_m,
-                      pivot, tol);
+                      pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
       INTEGER(rank)[m] = rank_m;
 
       if (bas_store_coef()) {
@@ -170,8 +171,6 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
       REAL(R2)[m] = R2_m;
       REAL(mse)[m] = mse_m;
 
-      gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull,
-                    SSY, &logmarg_m, &shrinkage_m);
       REAL(logmarg)[m] = logmarg_m;
       REAL(priorprobs)[m] = compute_prior_probs( model, pmodel,p, modelprior, noInclusionIs1);
       REAL(shrinkage)[m] = shrinkage_m;

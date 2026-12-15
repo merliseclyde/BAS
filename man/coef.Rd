@@ -37,7 +37,9 @@ not have been sampled.}
 following:
  \item{conditionalmeans}{a matrix with conditional posterior means
 for each model}
- \item{conditionalsd}{ standard deviations for each model }
+ \item{conditionalsd}{the scales of the t distributions of the
+coefficients given each model (\code{bas.lm()}; see Details), or their
+standard deviations (\code{bas.glm()})}
  \item{postmean}{marginal posterior means of each regression coefficient
 using BMA}
  \item{postsd}{marginal posterior standard deviations using BMA}
@@ -51,12 +53,35 @@ marginal inclusions probabilities under Bayesian Model Averaging from an
 object of class 'bas'
 }
 \details{
-Calculates posterior means and (approximate) standard deviations of the
-regression coefficients under Bayesian Model averaging using g-priors and
-mixtures of g-priors.  Print returns overall summaries. For fully Bayesian
-methods that place a prior on g, the posterior standard deviations do not
-take into account full uncertainty regarding g. Will be updated in future
-releases.
+Calculates posterior means and standard deviations of the regression
+coefficients under Bayesian Model averaging.  Print returns overall
+summaries.
+
+For \code{bas.lm()}, given each model the coefficients have (or, with a
+prior on g, are summarized by) a t distribution with \code{df} degrees of
+freedom, location \code{conditionalmeans} and scale
+\code{conditionalsd}, whose variance is \code{conditionalsd^2 df/(df -
+2)}.  With the g-priors, with s = g/(1 + g) and the shrinkage E[s | Y],
+this is exact for a fixed g (\code{"g-prior"}; \code{"EB-local"} and
+\code{"EB-global"}, with the estimate of g): the scale is that of the
+posterior t with n - 1 degrees of freedom, \eqn{s S V_{jj}/(n - 1)},
+with \eqn{S = SSY (1 - s R^2)} and V the inverse of X'X (X centred).
+With a prior on g (\code{"hyper-g"}, \code{"hyper-g-n"}, \code{"JZS"})
+the posterior is a mixture over g, and the scale is that of the t with
+its exact variance, \eqn{SSY (E[s] - R^2 E[s^2]) V_{jj}/(n - 3) +
+Var(s) \hat\beta_j^2}, where \eqn{E[s^2 | Y]} is obtained by
+numerical integration over g (for the Laplace approximations
+\code{"ZS-null"} and \code{"hyper-g-laplace"} it is that of
+\code{"JZS"} and \code{"hyper-g"}; for \code{"ZS-full"} Var(s) is
+taken to be 0).  With \code{"BIC"} and \code{"AIC"} the scale is the
+standard error of the MLE, with n - p degrees of freedom.  With the ridge
+priors (\code{\link{ridge_fixed}}) the means and scales are those
+computed in \code{bas.lm()}.  \code{postsd} is the standard deviation of
+the mixture over models of these distributions.  Before BAS 2.2.0 the
+scales with the g-priors were the standard errors of the MLE times the
+square root of the shrinkage, and \code{postsd} took them as standard
+deviations.  For \code{bas.glm()} the summaries are, as before, from
+the MLE and its standard error, with the shrinkage.
 }
 \note{
 With highly correlated variables, marginal summaries may not be

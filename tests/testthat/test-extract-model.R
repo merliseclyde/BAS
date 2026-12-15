@@ -23,7 +23,10 @@ test_that("HPM, MPM and BPM for linear models", {
     # predictions from the single model agree with the estimator
     pred_best <- predict(best, se.fit = TRUE)
     expect_equal(as.vector(pred_best$fit), as.vector(pred$fit))
-    expect_equal(as.vector(pred_best$se.bma.fit), as.vector(pred$se.fit))
+    # se.fit is the scale of the t (df), se.bma.fit the standard deviation
+    df <- pred$df
+    expect_equal(as.vector(pred_best$se.bma.fit),
+                 as.vector(pred$se.fit) * sqrt(df / (df - 2)))
   }
 
   # coefficients agree with coef(..., estimator = )

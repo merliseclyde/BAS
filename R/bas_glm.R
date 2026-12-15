@@ -915,6 +915,9 @@ bas.glm <- function(formula, family = binomial(link = "logit"),
   betaprior$hyper.parameters$loglik_null <- loglik_null
   #  	browser()
 
+  if (betaprior$family %in% c("ridge_fixed", "ridge_half_cauchy", "ridge_hyper_g")) {
+    stop("the ridge priors are available only in bas.lm()")
+  }
   if (betaprior$family == "BIC" & is.null(betaprior$n)) {
     betaprior <- bic.prior(as.numeric(nobs))
   }

@@ -56,11 +56,13 @@ test_that("gaussian bas.glm agrees with bas.lm", {
                    tolerance = 1e-8)
     }
   }
-  # predictions and their standard errors
-  a <- bas.lm(Y ~ ., data = Hald[, 1:5], prior = "hyper-g", alpha = 3,
+  # predictions and their standard errors: with a fixed g (bas.lm() also
+  # includes the posterior variance of g/(1 + g) with a prior on g, which
+  # bas.glm() does not)
+  a <- bas.lm(Y ~ ., data = Hald[, 1:5], prior = "g-prior", alpha = 13,
               modelprior = uniform())
   b <- bas.glm(Y ~ ., data = Hald[, 1:5], family = gaussian(),
-               betaprior = hyper.g(3), modelprior = uniform(), method = "BAS")
+               betaprior = g.prior(13), modelprior = uniform(), method = "BAS")
   for (est in c("BMA", "HPM", "MPM", "BPM")) {
     pa <- predict(a, estimator = est, se.fit = TRUE)
     pb <- predict(b, estimator = est, se.fit = TRUE)

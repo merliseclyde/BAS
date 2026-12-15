@@ -54,8 +54,17 @@
 #'  \item{postprobs}{renormalized probabilities of
 #' the top models}
 #' \item{best}{index of top models included}
-#' \item{se.fit, se.bma.fit}{posterior standard deviations of the mean, for
-#' each model and under BMA, if \code{se.fit = TRUE}}
+#' \item{se.fit, se.bma.fit}{if \code{se.fit = TRUE}: for linear models
+#' (\code{bas.lm()}), \code{se.fit} holds the scales of the t distributions
+#' (\code{df} degrees of freedom) of the mean given each model, as used by
+#' \code{\link{confint.pred.bas}}.  With a fixed g they are those of the
+#' posterior t; with a prior on g, those of the t with the exact posterior
+#' variance of the mixture over g (see \code{\link{coef.bas}}).
+#' \code{se.bma.fit} is the posterior standard deviation of the mean under
+#' BMA (each model contributes the variance of its t, scale^2 df/(df - 2),
+#' so that for a single model it is \code{se.fit} times sqrt(df/(df - 2))).
+#' For \code{bas.glm()}, posterior standard deviations of the mean, for each
+#' model and under BMA}
 #' \item{se.pred, se.bma.pred}{for \code{type = "response"}, posterior
 #' predictive standard deviations of a new observation with weight
 #' \code{weights}, sqrt(Var(mu) + E[dispersion V(mu) / weights]); a summary of
@@ -772,6 +781,16 @@ fitted.bas <- function(object,
 .se.fit <- function(yhat, X, object, insample) {
   model <- attr(yhat, "model")
   best <- attr(yhat, "best")
+  if (is.null(.bas.family(object))) {
+    # linear models: the scales of the t distributions (df)
+    sc <- .lm.scales(object, best, X)
+    return(list(
+      se.fit = sqrt(sc$fit2[, 1]),
+      se.pred = sqrt(sc$pred2[, 1]),
+      residual.scale = sqrt(sc$mse),
+      theta = NULL
+    ))
+  }
 
   df <- object$df[best]
   shrinkage <- object$shrinkage[best]
@@ -800,6 +819,26 @@ fitted.bas <- function(object,
 
 .se.bma <- function(fit, Xnew, Ypred, best, object, insample) {
   df <- object$df[best]
+  postprobs <- .bma.weights(object)[best]
+  if (is.null(.bas.family(object))) {
+    # linear models: the scales of the t distributions for each model, and
+    # the standard deviations of the mixture over the models, from the
+    # variances of the t's, scale^2 df/(df - 2)
+    sc <- .lm.scales(object, best, Xnew)
+    tvar <- ifelse(df > 2, df / (df - 2), Inf)
+    var.efit <- as.vector(postprobs %*% (sweep(Ypred, 2, fit))^2)
+    vfit <- sweep(sc$fit2, 2, tvar, FUN = "*")
+    vpred <- sweep(sc$pred2, 2, tvar, FUN = "*")
+    vfit[sc$fit2 == 0] <- 0
+    return(list(
+      se.bma.fit = sqrt(as.vector(vfit %*% postprobs) + var.efit),
+      se.bma.pred = sqrt(as.vector(vpred %*% postprobs) + var.efit),
+      se.fit = t(sqrt(sc$fit2)),
+      se.pred = t(sqrt(sc$pred2)),
+      residual.scale = sqrt(sc$mse),
+      theta = NULL
+    ))
+  }
   shrinkage <- object$shrinkage[best]
 
   Xnew <- cbind(1, Xnew)
@@ -883,4 +922,68 @@ variable.names.pred.bas <- function(object, ...) {
   if (inherits(object, "pred.bas")) {
     object$best.vars
   }
+}
+
+# Linear models (bas.lm()): for the models 'best' and the rows of Xnew (the
+# predictors centred as in fitting, without the intercept), the squared
+# scales of the t distributions (object$df degrees of freedom) of the mean,
+# fit2, and of a new observation with unit weight, pred2 (nrow(Xnew) x
+# length(best)), and the MSE of each model.
+#
+# The g-priors: with s = g/(1 + g), h = xc'(Xc'W Xc)^-1 xc and b = xc'beta-hat
+# (the MLE), given g the mean is t with scale^2 S(g) (1/sum(W) + s h)/(n - 1),
+# S(g) = SSY (1 - s R2), and location ybar + s b; over the posterior of g its
+# variance is
+#   [SSY (1 - E[s] R2)/sum(W) + SSY (E[s] - R2 E[s^2]) h]/(n - 3) + Var(s) b^2,
+# and fit2 is that times (n - 3)/(n - 1), the scale^2 of the t with that
+# variance (exact for a fixed g, where Var(s) = 0).  A new observation adds
+# E[sigma^2] = SSY (1 - E[s] R2)/(n - 3).  AIC and BIC: s = 1 and df = n - p.
+# The ridge priors: from the quadrature over g in C (lm_ridge_predict()).
+.lm.scales <- function(object, best, Xnew) {
+  Xnew1 <- cbind(1, Xnew)
+  storage.mode(Xnew1) <- "double"
+  if (.is.ridge(object$prior)) {
+    pos <- object$weights > 0
+    X <- .Xold.centered(object)[pos, , drop = FALSE]
+    storage.mode(X) <- "double"
+    if (!is.null(object$scale.x)) {
+      X[, -1] <- sweep(X[, -1, drop = FALSE], 2, object$scale.x, FUN = "/")
+      Xnew1[, -1] <- sweep(Xnew1[, -1, drop = FALSE], 2, object$scale.x, FUN = "/")
+    }
+    fit2 <- .Call(C_lm_ridge_predict,
+      Y = as.numeric(object$Y[pos]), X = X,
+      Rweights = sqrt(as.numeric(object$weights[pos])),
+      Rmodels = lapply(object$which[best], as.integer),
+      Ralpha = as.numeric(object$alpha),
+      Rmethod = as.integer(switch(object$prior, "ridge-fixed" = 10,
+        "ridge-half-cauchy" = 11, "ridge-hyper-g" = 12)),
+      Xnew = Xnew1
+    )
+    mse <- attr(fit2, "mse")
+    attr(fit2, "mse") <- NULL
+    return(list(fit2 = fit2, pred2 = sweep(fit2, 2, mse, FUN = "+"), mse = mse))
+  }
+  Xold <- .Xold.centered(object)
+  XtWX <- .XtWX.lm(Xold, object)
+  sumw <- sum(object$weights)
+  nnew <- nrow(Xnew1)
+  h <- matrix(unlist(lapply(best, function(b) {
+    cols <- object$which[[b]] + 1
+    .quadform.XtWXinv(Xnew1[, cols, drop = FALSE], XtWX[cols, cols, drop = FALSE]) -
+      1 / sumw
+  })), nrow = nnew)
+  bx <- matrix(unlist(lapply(best, function(b) {
+    cols <- object$which[[b]] + 1
+    Xnew1[, cols[-1], drop = FALSE] %*% object$mle[[b]][-1]
+  })), nrow = nnew)
+  SSY <- .weighted.ssy(object)
+  R2 <- object$R2[best]
+  s1 <- object$shrinkage[best]
+  s2 <- .shrinkage.moments(object, best)
+  df <- object$df[best]
+  mse <- SSY * (1 - s1 * R2) / df
+  fit2 <- sweep(h, 2, SSY * (s1 - R2 * s2) / df, FUN = "*") +
+    matrix(mse / sumw, nnew, length(best), byrow = TRUE) +
+    sweep(bx^2, 2, (s2 - s1^2) * ifelse(df > 2, (df - 2) / df, 0), FUN = "*")
+  list(fit2 = fit2, pred2 = sweep(fit2, 2, mse, FUN = "+"), mse = mse)
 }

@@ -37,6 +37,7 @@ Other beta priors:
 \code{\link[=hyper.g]{hyper.g()}},
 \code{\link[=hyper.g.n]{hyper.g.n()}},
 \code{\link[=intrinsic]{intrinsic()}},
+\code{\link[=ridge_fixed]{ridge_fixed()}},
 \code{\link[=tCCH]{tCCH()}},
 \code{\link[=testBF.prior]{testBF.prior()}}
 }

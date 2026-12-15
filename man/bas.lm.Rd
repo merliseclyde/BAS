@@ -126,7 +126,23 @@ within each model
 global estimate of g, averaged over all models.  When it is not possible to
 enumerate all models, the EM algorithm uses only the
 models sampled under EB-local.
-}}
+\item "ridge-fixed", independent normal priors on the coefficients,
+\eqn{\beta_\gamma | \sigma^2 \sim N(0, \sigma^2 g I)}, with g = alpha
+(default 1).  Equivalent to \code{\link{ridge_fixed}(g = alpha)}, which
+also sets whether the predictors are standardized (\code{scaled.X}, TRUE
+with the string).
+\item "ridge-half-cauchy", the same with a half-Cauchy prior on g with
+scale alpha (default 1), integrated numerically over log(g); see
+\code{\link{ridge_half_cauchy}}.
+\item "ridge-hyper-g", the same with the hyper-g prior on g, p(g) =
+((alpha - 2)/2) (1 + g)^(-alpha/2), alpha > 2 (default 3); see
+\code{\link{ridge_hyper_g}}.
+}
+With the ridge priors the coefficients (\code{mle}, \code{mle.se}) are
+the posterior means and standard deviations given each model, on the scale
+of the original predictors, and \code{shrinkage} is 1.  \code{prior} can
+also be one of the objects \code{ridge_fixed()},
+\code{ridge_half_cauchy()} or \code{ridge_hyper_g()}.}
 
 \item{alpha}{optional hyperparameter in g-prior or hyper g-prior.  For
 Zellner's g-prior, alpha = g, for the Liang et al hyper-g or hyper-g-n
@@ -149,6 +165,9 @@ If alpha = NULL, then the following defaults are used currently:
 \item "EB-global" = 2,
 \item "hyper-g-n" = 3,
 \item "JZS" = 1,
+\item "ridge-fixed" = 1,
+\item "ridge-half-cauchy" = 1,
+\item "ridge-hyper-g" = 3,
 }
 Note that Porwal & Raftery (2022) recommend alpha = sqrt(n) for the g-prior
 based on extensive range of simulations and examples for comparing BMA.}

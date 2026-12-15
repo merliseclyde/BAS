@@ -55,6 +55,10 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
       paste0("\"", names(methods), "\"", collapse = ", ")
     ))
   }
+  if (.is.ridge(object$prior)) {
+    stop("update() cannot change the prior of a fit with a ridge prior; ",
+         "fit the model again with bas.lm()")
+  }
   method.num <- methods[[newprior]]
   if (newprior == "ZS-null") {
     lifecycle::deprecate_soft(
@@ -121,12 +125,13 @@ update.bas <- function(object, newprior, alpha = NULL, ...) {
 # The hyper-g priors are proper only for alpha > 2, and the JZS prior needs a
 # positive scale (GitHub issue #115)
 .check.alpha <- function(prior, alpha) {
-  if (prior %in% c("hyper-g", "hyper-g-laplace", "hyper-g-n") &&
+  if (prior %in% c("hyper-g", "hyper-g-laplace", "hyper-g-n", "ridge-hyper-g") &&
       !(is.numeric(alpha) && length(alpha) == 1 && alpha > 2)) {
     stop(paste0("alpha must be greater than 2 for prior = \"", prior, "\""))
   }
-  if (prior == "JZS" && !(is.numeric(alpha) && length(alpha) == 1 && alpha > 0)) {
-    stop("alpha must be positive for prior = \"JZS\"")
+  if (prior %in% c("JZS", "ridge-fixed", "ridge-half-cauchy") &&
+      !(is.numeric(alpha) && length(alpha) == 1 && is.finite(alpha) && alpha > 0)) {
+    stop(paste0("alpha must be positive for prior = \"", prior, "\""))
   }
   invisible(NULL)
 }

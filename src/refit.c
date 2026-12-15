@@ -39,8 +39,12 @@ SEXP set_store_coef(SEXP Rstore)
    weights, with Rweights the square roots of the weights */
 // [[register]]
 SEXP lm_refit(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodels, SEXP Rpivot,
-              SEXP Rtol)
+              SEXP Rtol, SEXP Ralpha, SEXP Rmethod)
 {
+  /* with the ridge priors, the posterior means and standard deviations
+     (lm_fit_marginal()); otherwise the MLEs */
+  double alpha = REAL(Ralpha)[0], lm, shr;
+  int method = INTEGER(Rmethod)[0];
   SEXP RXwork = PROTECT(duplicate(X)), RYwork = PROTECT(duplicate(Y));
   int nModels = LENGTH(Rmodels), pivot = LOGICAL(Rpivot)[0];
   double tol = REAL(Rtol)[0];
@@ -59,8 +63,13 @@ SEXP lm_refit(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodels, SEXP Rpivot,
     int pmodel = LENGTH(Rmodel_m);
     SEXP Rcoef_m = PROTECT(allocVector(REALSXP, pmodel));
     SEXP Rse_m = PROTECT(allocVector(REALSXP, pmodel));
-    FitModel(Rcoef_m, Rse_m, XtY, XtX, INTEGER(Rmodel_m), XtYwork, XtXwork,
-             yty, SSY, pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+    if (IS_RIDGE(method))
+      lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, INTEGER(Rmodel_m), XtYwork, XtXwork,
+                      yty, SSY, pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol,
+                      alpha, method, 0.0, &lm, &shr);
+    else
+      FitModel(Rcoef_m, Rse_m, XtY, XtX, INTEGER(Rmodel_m), XtYwork, XtXwork,
+               yty, SSY, pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol);
     SET_VECTOR_ELT(beta, m, Rcoef_m);
     SET_VECTOR_ELT(se, m, Rse_m);
     UNPROTECT(2);

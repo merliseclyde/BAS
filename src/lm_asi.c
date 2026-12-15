@@ -69,12 +69,45 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
     posS[j] = -1;
     if (model[j] == 1) { posS[j] = k; S[k++] = j; }
   }
+  /* the ridge priors: A = X_g'X_g + I/g on the columns other than the
+     intercept (column 0), with the log determinant updated with the RSS.
+     With a prior on g (half-Cauchy, hyper-g) the conditionals use g at its
+     posterior mode for the model (a plug-in: these conditionals only train
+     the proposal of the burnin of AMCMC; bas.lm() refuses them as estimates
+     of the inclusion probabilities), and the table of marginal likelihoods
+     is not used, as they depend on that g. */
+  int ridge = IS_RIDGE(method);
+  double g = alpha, lam = 0.0, nw = xtx_elt(XtX, p, 0, 0);
+  if (ridge && method != RIDGE_FIXED) {
+    int q = 0, qn = k - (posS[0] >= 0);
+    for (i = 0; i < k; i++) {
+      if (S[i] == 0) continue;
+      b[q] = XtY[S[i]];
+      int ql = 0;
+      for (l = 0; l < k; l++) {
+        if (S[l] == 0) continue;
+        A[ql * qn + q] = xtx_elt(XtX, p, S[i], S[l]);
+        ql++;
+      }
+      q++;
+    }
+    g = ridge_hc_gmode(A, b, q, nobs, SSY, method, alpha);
+    cache = NULL;
+  }
+  if (ridge) lam = 1.0 / g;
   for (i = 0; i < k; i++) {
     b[i] = XtY[S[i]];
     for (l = 0; l < k; l++) A[l * k + i] = xtx_elt(XtX, p, S[i], S[l]);
+    if (ridge && S[i] != 0) A[i * k + i] += lam;
   }
   F77_NAME(dpotrf)("U", &k, A, &k, &info FCONE);
   if (info != 0) return 0;
+  /* the log determinant of the centred A (the intercept's block is nw) */
+  double logdet = 0.0;
+  if (ridge) {
+    for (i = 0; i < k; i++) logdet += 2.0 * log(A[i * k + i]);
+    if (posS[0] >= 0) logdet -= log(nw);
+  }
   F77_NAME(dpotri)("U", &k, A, &k, &info FCONE);
   if (info != 0) return 0;
   for (i = 0; i < k; i++)            /* symmetrize the inverse */
@@ -82,11 +115,14 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
   F77_NAME(dgemv)("N", &k, &k, &one, A, &k, b, &inc, &zero, beta, &inc FCONE);
   double RSS = yty, lm0, lmj, shr, R2;
   for (i = 0; i < k; i++) RSS -= b[i] * beta[i];
+  int q0 = k - (posS[0] >= 0);
   R2 = (k <= 1) ? 0.0 : 1.0 - RSS / SSY;
   if (R2 < 0.0) R2 = 0.0;
   int cw;
-  if (!model_cache_lookup(cache, model, vars, &lm0, &cw))
-    gexpectations(p, k, nobs, R2, alpha, method, RSquareFull, SSY, &lm0, &shr);
+  if (!model_cache_lookup(cache, model, vars, &lm0, &cw)) {
+    if (ridge) lm0 = ridge_logBF_fixed(q0, logdet, RSS, nobs, g, SSY);
+    else gexpectations(p, k, nobs, R2, alpha, method, RSquareFull, SSY, &lm0, &shr);
+  }
   double lp0 = compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
   double lp_plus = 0.0, lp_minus = 0.0;
   if (!bernoulli) {
@@ -101,20 +137,27 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
     int cached = model_cache_lookup(cache, model, vars, &lmj, &cw);
     model[j] = 1 - model[j];
     if (model[j] == 1) {
-      /* dropped: RSS + beta_j^2 / (A^{-1})_jj */
+      /* dropped: RSS + beta_j^2 / (A^{-1})_jj, and |A| / d with
+         d = 1 / (A^{-1})_jj */
       int pos = posS[j];
       if (!cached) {
         double RSSm = RSS + beta[pos] * beta[pos] / A[pos * k + pos];
-        R2 = (k - 1 <= 1) ? 0.0 : 1.0 - RSSm / SSY;
-        if (R2 < 0.0) R2 = 0.0;
-        gexpectations(p, k - 1, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+        if (ridge) {
+          lmj = ridge_logBF_fixed(q0 - 1, logdet + log(A[pos * k + pos]), RSSm,
+                                  nobs, g, SSY);
+        } else {
+          R2 = (k - 1 <= 1) ? 0.0 : 1.0 - RSSm / SSY;
+          if (R2 < 0.0) R2 = 0.0;
+          gexpectations(p, k - 1, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+        }
       }
       lpj = bernoulli ? lp0 - log(hyper[j]) + log1p(-hyper[j]) : lp_minus;
       diff = (lm0 + lp0) - (lmj + lpj);
     } else {
-      /* added: d = x_j'x_j - u'A^{-1}u, e = x_j'y - u'beta, RSS - e^2/d */
+      /* added: d = x_j'x_j (+ 1/g) - u'A^{-1}u, e = x_j'y - u'beta,
+         RSS - e^2/d, and |A| d */
       if (!cached) {
-        double d = xtx_elt(XtX, p, j, j), e = XtY[j];
+        double d = xtx_elt(XtX, p, j, j) + lam, e = XtY[j];
         for (l = 0; l < k; l++) {
           w[l] = xtx_elt(XtX, p, S[l], j);
           e -= w[l] * beta[l];
@@ -124,13 +167,18 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
           for (int m = 0; m < k; m++) Aw += A[m * k + l] * w[m];
           d -= w[l] * Aw;
         }
-        int rankj = k + 1;
-        double RSSp = RSS;
-        if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
-        else rankj = k;      /* collinear with the model: the fit is unchanged */
-        R2 = 1.0 - RSSp / SSY;
-        if (R2 < 0.0) R2 = 0.0;
-        gexpectations(p, rankj, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+        if (ridge) {
+          lmj = ridge_logBF_fixed(q0 + 1, logdet + log(d), RSS - e * e / d,
+                                  nobs, g, SSY);
+        } else {
+          int rankj = k + 1;
+          double RSSp = RSS;
+          if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
+          else rankj = k;      /* collinear with the model: the fit is unchanged */
+          R2 = 1.0 - RSSp / SSY;
+          if (R2 < 0.0) R2 = 0.0;
+          gexpectations(p, rankj, nobs, R2, alpha, method, RSquareFull, SSY, &lmj, &shr);
+        }
       }
       lpj = bernoulli ? lp0 + log(hyper[j]) - log1p(-hyper[j]) : lp_plus;
       diff = (lmj + lpj) - (lm0 + lp0);
@@ -355,10 +403,9 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     PROTECT(Rcoef_m = NEW_NUMERIC(pm));
     PROTECT(Rse_m = NEW_NUMERIC(pm));
     model_m = GetModel_m(Rmodel_m, cmodel[c], p);
-    R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
-                    pm, p, nobs, 0, &mse_m, &rank_m, pivot, tol);
-    gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
-                  &logmarg_m, &shrinkage_m);
+    R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                    pm, p, nobs, 0, &mse_m, &rank_m, pivot, tol,
+                    alpha, imethod, RSquareFull, &logmarg_m, &shrinkage_m);
     model_cache_store(cache, cmodel[c], vars, nUnique, logmarg_m);
     INTEGER(modeldim)[nUnique] = pm;
     INTEGER(rank)[nUnique] = rank_m;
@@ -420,10 +467,9 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               PROTECT(Rcoef_m = NEW_NUMERIC(pm));
               PROTECT(Rse_m = NEW_NUMERIC(pm));
               model_m = GetModel_m(Rmodel_m, newmodel, p);
-              R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
-                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol);
-              gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
-                            &logmarg_m, &shrinkage_m);
+              R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
+                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol,
+                    alpha, imethod, RSquareFull, &logmarg_m, &shrinkage_m);
               fitted = 1;
             }
             postnew = logmarg_m + logprior_m;
@@ -439,10 +485,9 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               PROTECT(Rcoef_m = NEW_NUMERIC(pm));
               PROTECT(Rse_m = NEW_NUMERIC(pm));
               model_m = GetModel_m(Rmodel_m, newmodel, p);
-              R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
-                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol);
-              gexpectations(p, rank_m, nobs, R2_m, alpha, imethod, RSquareFull, SSY,
-                            &logmarg_m, &shrinkage_m);
+              R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork,
+                              yty, SSY, pm, p, nobs, it, &mse_m, &rank_m, pivot, tol,
+                    alpha, imethod, RSquareFull, &logmarg_m, &shrinkage_m);
             }
             model_cache_store(cache, newmodel, vars, nUnique, logmarg_m);
             INTEGER(modeldim)[nUnique] = pm;

@@ -35,11 +35,27 @@
   } else {
     # the samplers use the predictors centered at their weighted means
     X <- cbind(X[, 1], sweep(X[, -1, drop = FALSE], 2, object$mean.x))
+    # the ridge priors: posterior means, from the scaled predictors with
+    # scaled.X (as in bas.lm()); otherwise the MLEs (method -1)
+    ridge <- .is.ridge(object$prior)
+    if (!is.null(object$scale.x)) {
+      X[, -1] <- sweep(X[, -1, drop = FALSE], 2, object$scale.x, FUN = "/")
+    }
     fit <- .Call(C_lm_refit,
       Y = as.numeric(object$Y[pos]), X = X,
       Rweights = sqrt(as.numeric(object$weights[pos])),
-      Rmodels = which, Rpivot = fc$pivot, Rtol = fc$tol
+      Rmodels = which, Rpivot = fc$pivot, Rtol = fc$tol,
+      Ralpha = as.numeric(if (ridge) object$alpha else 0),
+      Rmethod = as.integer(if (ridge) {
+        switch(object$prior, "ridge-fixed" = 10, "ridge-half-cauchy" = 11,
+               "ridge-hyper-g" = 12)
+      } else -1)
     )
+    if (!is.null(object$scale.x)) {
+      un <- .ridge.unscale(fit$mle, fit$mle.se, object$which[models], object$scale.x)
+      fit$mle <- un$mle
+      fit$mle.se <- un$mle.se
+    }
   }
   fit
 }

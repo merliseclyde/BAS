@@ -237,6 +237,14 @@ double LogBF_ZS_null(double R2, int n, int d);
 #define GMIX_JZS 0
 #define GMIX_HYPERG 1
 #define GMIX_HYPERG_N 2
+void gmix_shrinkage_moments(int prior, double R2, int n, int d, double alpha,
+                            double *shrinkage, double *shrinkage2);
+
+/* prior codes of bas.lm() for the ridge priors (lm_ridge.c) */
+#define RIDGE_FIXED 10
+#define RIDGE_HALF_CAUCHY 11
+#define RIDGE_HYPER_G 12
+#define IS_RIDGE(m) ((m) >= RIDGE_FIXED && (m) <= RIDGE_HYPER_G)
 void gmix_logmarg_shrinkage(int prior, double R2, int n, int d, double alpha,
                             double *logmarg, double *shrinkage);
 double log1pExp(double x);
@@ -503,6 +511,15 @@ void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *m
 double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
                 double *XtYwork, double *XtXwork, double yty, double SSY, int pmodel, int p,
                 int nobs, int m, double *pmse_m, int *rank_m, int pivot, double tol);
+double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
+                       double *XtYwork, double *XtXwork, double yty, double SSY,
+                       int pmodel, int p, int nobs, int m, double *pmse_m, int *rank_m,
+                       int pivot, double tol, double alpha, int method,
+                       double RSquareFull, double *logmarg, double *shrinkage);
+double ridge_logBF_fixed(int q, double logdet, double S, int nobs, double g,
+                         double SSY);
+double ridge_hc_gmode(double *A, const double *b, int q, int nobs, double SSY,
+                      int method, double scale);
 SEXP glm_FitModel(SEXP RX, SEXP RY, SEXP Rmodel_m, //input data
                   SEXP Roffset, SEXP Rweights,
                   glmstptr * glmfamily, SEXP Rcontrol,

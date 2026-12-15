@@ -77,8 +77,17 @@ a list of
  \item{postprobs}{renormalized probabilities of
 the top models}
 \item{best}{index of top models included}
-\item{se.fit, se.bma.fit}{posterior standard deviations of the mean, for
-each model and under BMA, if \code{se.fit = TRUE}}
+\item{se.fit, se.bma.fit}{if \code{se.fit = TRUE}: for linear models
+(\code{bas.lm()}), \code{se.fit} holds the scales of the t distributions
+(\code{df} degrees of freedom) of the mean given each model, as used by
+\code{\link{confint.pred.bas}}.  With a fixed g they are those of the
+posterior t; with a prior on g, those of the t with the exact posterior
+variance of the mixture over g (see \code{\link{coef.bas}}).
+\code{se.bma.fit} is the posterior standard deviation of the mean under
+BMA (each model contributes the variance of its t, scale^2 df/(df - 2),
+so that for a single model it is \code{se.fit} times sqrt(df/(df - 2))).
+For \code{bas.glm()}, posterior standard deviations of the mean, for each
+model and under BMA}
 \item{se.pred, se.bma.pred}{for \code{type = "response"}, posterior
 predictive standard deviations of a new observation with weight
 \code{weights}, sqrt(Var(mu) + E[dispersion V(mu) / weights]); a summary of

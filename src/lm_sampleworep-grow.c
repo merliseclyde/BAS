@@ -185,11 +185,11 @@ extern SEXP sampleworep_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 
   model_m = GetModel_m(Rmodel_m, model, p);
 
-	R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
-                 pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+	R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                 pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 	INTEGER(rank)[m] = rank_m;
 
-	gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
 //	Rprintf("rank %d dim %d\n", rank_m, pmodel);
 //	gexpectations(p, pmodel, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
 
@@ -230,13 +230,10 @@ extern SEXP sampleworep_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 		PROTECT(Rse_m = NEW_NUMERIC(pmodel));
 		model_m = GetModel_m(Rmodel_m, model, p);
 
-		R2_m = FitModel(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
-                  pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol);
+		R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
+                  pmodel, p, nobs, m, &mse_m, &rank_m, pivot, tol,
+                    alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
 		INTEGER(rank)[m] = rank_m;
-		// initialize
-		logmarg_m= 0.0;
-		shrinkage_m = 1.0;
-		gexpectations(p, rank_m, nobs, R2_m, alpha, INTEGER(method)[0], RSquareFull, SSY, &logmarg_m, &shrinkage_m);
 
 		logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
 		SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,

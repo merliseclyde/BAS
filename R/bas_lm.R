@@ -216,7 +216,23 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' global estimate of g, averaged over all models.  When it is not possible to
 #' enumerate all models, the EM algorithm uses only the
 #' models sampled under EB-local.
+#' \item "ridge-fixed", independent normal priors on the coefficients,
+#' \eqn{\beta_\gamma | \sigma^2 \sim N(0, \sigma^2 g I)}, with g = alpha
+#' (default 1).  Equivalent to \code{\link{ridge_fixed}(g = alpha)}, which
+#' also sets whether the predictors are standardized (\code{scaled.X}, TRUE
+#' with the string).
+#' \item "ridge-half-cauchy", the same with a half-Cauchy prior on g with
+#' scale alpha (default 1), integrated numerically over log(g); see
+#' \code{\link{ridge_half_cauchy}}.
+#' \item "ridge-hyper-g", the same with the hyper-g prior on g, p(g) =
+#' ((alpha - 2)/2) (1 + g)^(-alpha/2), alpha > 2 (default 3); see
+#' \code{\link{ridge_hyper_g}}.
 #' }
+#' With the ridge priors the coefficients (\code{mle}, \code{mle.se}) are
+#' the posterior means and standard deviations given each model, on the scale
+#' of the original predictors, and \code{shrinkage} is 1.  \code{prior} can
+#' also be one of the objects \code{ridge_fixed()},
+#' \code{ridge_half_cauchy()} or \code{ridge_hyper_g()}.
 #' @param alpha optional hyperparameter in g-prior or hyper g-prior.  For
 #' Zellner's g-prior, alpha = g, for the Liang et al hyper-g or hyper-g-n
 #' method, recommended choice is alpha are between (2 < alpha < 4), with alpha
@@ -238,6 +254,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \item "EB-global" = 2,
 #' \item "hyper-g-n" = 3,
 #' \item "JZS" = 1,
+#' \item "ridge-fixed" = 1,
+#' \item "ridge-half-cauchy" = 1,
+#' \item "ridge-hyper-g" = 3,
 #' }
 #' Note that Porwal & Raftery (2022) recommend alpha = sqrt(n) for the g-prior
 #' based on extensive range of simulations and examples for comparing BMA.
@@ -968,6 +987,21 @@ bas.lm <- function(formula,
   }
   num.updates <- 10
   call <- match.call()
+  # the ridge priors as objects (ridge_fixed(), ridge_half_cauchy()): their
+  # name, hyperparameter and scaled.X
+  scaled.X <- TRUE
+  if (inherits(prior, "prior")) {
+    if (!(prior$family %in% c("ridge_fixed", "ridge_half_cauchy", "ridge_hyper_g"))) {
+      stop("bas.lm() takes the priors ridge_fixed(), ridge_half_cauchy() and ridge_hyper_g() ",
+           "as objects; give the others by name (for example prior = \"JZS\")")
+    }
+    if (!is.null(alpha)) {
+      stop("alpha is given by the prior object ", prior$family, "()")
+    }
+    alpha <- prior$hyper
+    scaled.X <- prior$hyper.parameters$scaled.X
+    prior <- prior$class
+  }
   priormethods <- c(
     "g-prior",
     "hyper-g",
@@ -979,7 +1013,10 @@ bas.lm <- function(formula,
     "ZS-full",
     "EB-local",
     "EB-global",
-    "JZS"
+    "JZS",
+    "ridge-fixed",
+    "ridge-half-cauchy",
+    "ridge-hyper-g"
   )
 
   if (is.null(prior) | !(prior %in% priormethods)) {
@@ -1063,6 +1100,14 @@ bas.lm <- function(formula,
   tree.prob <- match.arg(tree.prob)
   asi <- .asi.control(asi.control)
   amc <- .amcmc.control(amcmc.control)
+  # with a prior on g in the ridge priors the conditional inclusion
+  # probabilities use g at its posterior mode in each model (a plug-in):
+  # fine for training the proposal of AMCMC, not as estimates
+  if (prior %in% c("ridge-half-cauchy", "ridge-hyper-g") &&
+      ((method == "ASI" && asi$RB) || (method == "AMCMC" && amc$RB.all))) {
+    stop("the Rao-Blackwellized estimates (asi.control$RB, amcmc.control$RB.all) ",
+         "are not available with prior = \"", prior, "\"")
+  }
   if (length(amcmc.control) > 0 && method != "AMCMC") {
     warning("amcmc.control is only used with method = \"AMCMC\"; it is ignored",
             call. = FALSE)
@@ -1165,6 +1210,15 @@ bas.lm <- function(formula,
   ones <- X[, 1]
   X <- cbind(ones, sweep(X[, -1, drop = FALSE], 2, mean.x))
   p <- dim(X)[2] # with intercept
+  # the ridge priors with scaled.X: the centred predictors divided by their
+  # weighted root mean squares, so that each has x'Wx = sum(w) and g = 1 is
+  # a unit-information prior on each coefficient; the coefficients are put
+  # back on the scale of X after sampling
+  scale.x <- NULL
+  if (.is.ridge(prior) && scaled.X) {
+    scale.x <- .ridge.scale(X, weights)
+    X[, -1] <- sweep(X[, -1, drop = FALSE], 2, scale.x, FUN = "/")
+  }
 
   if (!inherits(modelprior, "prior") )  stop("modelprior should be an object of class prior,  uniform(),  beta.binomial(), etc")
 
@@ -1287,7 +1341,10 @@ bas.lm <- function(formula,
     "AIC" = 7,
     "EB-global" = 2,
     "hyper-g-n" = 8,
-    "JZS" = 9
+    "JZS" = 9,
+    "ridge-fixed" = 10,
+    "ridge-half-cauchy" = 11,
+    "ridge-hyper-g" = 12
   )
 
   if (is.null(alpha)) {
@@ -1304,6 +1361,9 @@ bas.lm <- function(formula,
       "EB-global" = 2,
       "hyper-g-n" = 3,
       "JZS" = 1,
+      "ridge-fixed" = 1,
+      "ridge-half-cauchy" = 1,
+      "ridge-hyper-g" = 3,
       NULL # nocov: should not be reached, as prior has been checked above
     )
   }
@@ -1564,6 +1624,12 @@ bas.lm <- function(formula,
   if (!coefficients) {
     result$mle <- NULL
     result$mle.se <- NULL
+  }
+  result$scale.x <- scale.x
+  if (!is.null(scale.x) && coefficients) {
+    un <- .ridge.unscale(result$mle, result$mle.se, result$which, scale.x)
+    result$mle <- un$mle
+    result$mle.se <- un$mle.se
   }
   # to compute the coefficients again when they are not stored (refit.R)
   result$fit.control <- list(pivot = pivot, tol = tol)

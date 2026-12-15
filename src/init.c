@@ -12,6 +12,7 @@
 
 /* .C calls */
 extern void gexpectations_vect(void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *);
+extern void shrinkage_moments_vect(void *, void *, void *, void *, void *, void *, void *, void *);
 extern void hypergeometric1F1(void *, void *, void *, void *, void *, void *);
 extern void hypergeometric2F1(void *, void *, void *, void *, void *);
 extern void logHyperGauss2F1(void *, void *, void *, void *, void *);
@@ -24,7 +25,9 @@ extern SEXP glm_fit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP resize_vector(SEXP, SEXP);
 extern SEXP glm_mcmc_grow(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP set_store_coef(SEXP);
-extern SEXP lm_refit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP lm_refit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP lm_ridge_fit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP lm_ridge_predict(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_refit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_mcmcbas(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP glm_sampleworep_grow(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -39,6 +42,7 @@ extern SEXP sampleworep_grow(SEXP,SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP
 
 static const R_CMethodDef CEntries[] = {
   {"gexpectations_vect", (DL_FUNC) &gexpectations_vect, 11},
+  {"shrinkage_moments_vect", (DL_FUNC) &shrinkage_moments_vect, 8},
   {"hypergeometric1F1",  (DL_FUNC) &hypergeometric1F1,  6},
   {"hypergeometric2F1",  (DL_FUNC) &hypergeometric2F1,  5},
   {"logHyperGauss2F1",   (DL_FUNC) &logHyperGauss2F1,   5},
@@ -52,7 +56,9 @@ static const R_CallMethodDef CallEntries[] = {
   {"glm_fit",           (DL_FUNC) &glm_fit,            7},
   {"glm_mcmc_grow",     (DL_FUNC) &glm_mcmc_grow,     20}, 
   {"set_store_coef",    (DL_FUNC) &set_store_coef,     1},
-  {"lm_refit",          (DL_FUNC) &lm_refit,           6},
+  {"lm_refit",          (DL_FUNC) &lm_refit,           8},
+  {"lm_ridge_fit",      (DL_FUNC) &lm_ridge_fit,       6},
+  {"lm_ridge_predict",  (DL_FUNC) &lm_ridge_predict,   7},
   {"glm_refit",         (DL_FUNC) &glm_refit,          9},
   {"glm_mcmcbas",       (DL_FUNC) &glm_mcmcbas,       25},
   {"glm_sampleworep_grow",(DL_FUNC) &glm_sampleworep_grow,   15},

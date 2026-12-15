@@ -53,6 +53,34 @@ void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork
 
 
 /* Version of gexpectations that can be called directly from R */
+/* E[s^2 | Y] for the shrinkage s = g/(1 + g) of each model (rank pmodel,
+   R2), given E[s | Y] in shrinkage (as stored by the samplers), for the
+   posterior variances of the coefficients in coef.bas(): E[s]^2 + Var(s | Y).
+   Var(s | Y) is 0 with g fixed (g-prior; EB-local and EB-global, which plug
+   in an estimate of g; ZS-full, which has no exact form here) and, for the
+   mixtures of g-priors, from numerical integration (g_mixture.c), also for
+   the Laplace approximations hyper-g-laplace (hyper-g) and ZS-null (JZS). */
+void shrinkage_moments_vect(int *nmodels, int *pmodel, int *nobs, double *R2,
+                            double *alpha, int *method, double *shrinkage,
+                            double *shrinkage2) {
+  for (int i = 0; i < *nmodels; i++) {
+    double m1, m2, var = 0.0;
+    int prior = -1;
+    switch (*method) {
+    case 1: case 6: prior = GMIX_HYPERG; break;
+    case 4: case 9: prior = GMIX_JZS; break;
+    case 8: prior = GMIX_HYPERG_N; break;
+    default: break;
+    }
+    if (prior >= 0 && pmodel[i] > 1) {
+      gmix_shrinkage_moments(prior, R2[i], *nobs, pmodel[i], *alpha, &m1, &m2);
+      var = m2 - m1 * m1;
+      if (!(var > 0.0)) var = 0.0;
+    }
+    shrinkage2[i] = shrinkage[i] * shrinkage[i] + var;
+  }
+}
+
 void gexpectations_vect(int *nmodels, int *p, int *pmodel, int *nobs, double *R2, double *alpha, int *method,
                         double *RSquareFull, double *SSY, double *logmarg, double *shrinkage) {
 
