@@ -19,7 +19,7 @@ interrupted run resumes where it stopped.  The full tier 1 (11 cases, 8
 samplers, 3 budgets, 10 replicates: 2640 runs) takes about 1 to 2 hours on 2
 cores.
 
-## Tier 2: p from 41 to 100, against a reference from long runs
+## Tier 2: p from 41 to 103, against a reference from long runs
 
 ```sh
 Rscript tools/benchmarks/run.R --tier=2 --lib=<library with BAS> --out=bench2 --reps=5 --cores=2
@@ -27,8 +27,14 @@ Rscript tools/benchmarks/summarize.R --out=bench2
 ```
 
 FLS (41), diabetes with squares and interactions (64), ozone with squares
-and interactions (54), the 100 absorbances of tecator, and two simulations
-with p = 100.  The reference (`<out>/truth/<case>.rds`) averages the PIPs
+and interactions (54), the 100 absorbances of tecator, two simulations
+with p = 100, and the three real-data cases of Griffin et al. (2021), built
+as in Schafer and Chopin (2013, Sec. 6): Boston housing, log(medv) on 13
+variables, their interactions and squares (103); concrete strength
+(`data/concrete.csv`, UCI, Yeh 1998), 8 components and the logs of 5, with
+their interactions (91; GLS report 79); and protein activity (Clyde and
+Parmigiani, 1998), 8 variables, their interactions and orthogonal
+quadratics (`poly(x, 2)`) in the four with 3 or more levels (88).  The reference (`<out>/truth/<case>.rds`) averages the PIPs
 and BMA fitted values (frequency weighted) of four MCMC runs of
 `--ref.iterations` (default 2e6) iterations each; `pips` holds the four
 runs, whose spread shows how well the reference is determined (on

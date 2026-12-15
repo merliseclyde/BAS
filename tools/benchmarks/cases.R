@@ -3,7 +3,7 @@
 # formula, the data, the tier and a short description.
 #
 # Tier 1: p <= 20, where the posterior is computed exactly by enumeration.
-# Tier 2: p from 41 to 100, against a reference from long MCMC and ASI runs.
+# Tier 2: p from 41 to 103, against a reference from long MCMC runs.
 # (Tier 3, p >= 1000, is to come.)
 
 bench_data_dir <- function() {
@@ -135,6 +135,53 @@ tier2_cases <- function() {
   names(tt)[-1] <- paste0("a", 1:100)
   add("tecator100", fat ~ ., tt,
       "tecator, the 100 absorbances (n = 172; Griffin et al., 2021)")
+
+  # the real-data cases of Griffin et al. (2021), from Schafer and Chopin
+  # (2013, Sec. 6); the numeric main effects are standardized before their
+  # squares and products are formed (as for ozone54)
+  pw <- function(M) {   # M and the products of its pairs of columns
+    out <- M
+    for (i in 1:(ncol(M) - 1)) for (j in (i + 1):ncol(M)) {
+      out <- cbind(out, M[, i] * M[, j])
+      colnames(out)[ncol(out)] <- paste0(colnames(M)[i], "x", colnames(M)[j])
+    }
+    out
+  }
+  bh <- load_rda("BostonHousing.rda")$BostonHousing
+  bx <- bh[, setdiff(names(bh), "medv")]
+  bx$chas <- as.numeric(as.character(bx$chas))
+  num <- setdiff(names(bx), "chas")
+  bx[, num] <- scale(bx[, num])
+  bx <- pw(as.matrix(bx))
+  for (v in num) bx <- cbind(bx, setNames(data.frame(bx[, v]^2), paste0(v, "sq")))
+  add("Boston103", y ~ ., data.frame(y = log(bh$medv), bx),
+      paste("Boston housing, log(medv) on 13 variables, their interactions and",
+            "squares (not chas): 103 (n = 506; GLS's p = 104 counts the intercept)"))
+
+  cc <- read.csv(file.path(bench_data_dir(), "concrete.csv"))
+  cx <- cc[, setdiff(names(cc), "strength")]
+  for (v in c("cement", "water", "coarse", "fine", "age")) cx[[paste0("lg", v)]] <- log(cx[[v]])
+  cx <- pw(scale(as.matrix(cx)))
+  add("concrete91", y ~ ., data.frame(y = cc$strength, cx),
+      paste("concrete strength, 8 components and the logs of 5, and their",
+            "interactions: 91 (n = 1030; UCI, Yeh 1998; GLS report p = 79,",
+            "Schafer and Chopin's construction is ambiguous)"))
+
+  pr <- read.table(gzfile(file.path(bench_data_dir(), "../../../data/protein.txt.gz")),
+                   header = TRUE, stringsAsFactors = TRUE)
+  px <- model.matrix(~ buf + pH + NaCl + con + ra + det + MgCl2 + temp, pr)[, -1]
+  quad <- c("pH", "NaCl", "con", "temp")                # 3 or more levels
+  op <- lapply(quad, function(v) poly(pr[[v]], 2))     # orthogonal polynomials
+  for (k in seq_along(quad)) px[, quad[k]] <- op[[k]][, 1]
+  px[, "MgCl2"] <- scale(px[, "MgCl2"])                 # binary
+  px <- pw(px)
+  px <- px[, apply(px, 2, function(z) any(z != 0))]   # dummies of one factor
+  for (k in seq_along(quad))
+    px <- cbind(px, setNames(data.frame(op[[k]][, 2]), paste0(quad[k], "sq")))
+  add("protein88", y ~ ., data.frame(y = pr$prot.act1, px),
+      paste("protein activity (Clyde and Parmigiani, 1998), 8 variables",
+            "(buf, ra, det factors, treatment coding), their interactions",
+            "and orthogonal quadratics in pH, NaCl, con, temp: 88 (n = 96)"))
 
   p <- 100
   add("sim_indep100", y ~ .,
