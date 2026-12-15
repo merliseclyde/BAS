@@ -6,7 +6,9 @@
 # add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI.  Other
 # priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
 # 3: the standardized predictors, with the hyper-g prior on g), and
-# --gamma=bb is beta.binomial(1, 1); use a separate --out for each prior.
+# --gamma=bb is beta.binomial(1, 1) and --gamma=bb5 beta.binomial(1, (p - 5)/5)
+# (an expected 5 variables, as Bernoulli(5/p), but with the dependence of
+# the beta-binomial); use a separate --out for each prior.
 #
 #   # repeated runs at one budget (cached; rerun to add reps)
 #   Rscript tools/benchmarks/gls-pips.R --case=tecator100 --M=16384 --reps=200 \
@@ -95,14 +97,20 @@ prior <- switch(beta.opt,
   "gls" = ridge_fixed(g, scaled.X = FALSE),
   "hg-scaled" = ridge_hyper_g(a.hg, scaled.X = TRUE),
   stop("--beta must be gls or hg-scaled"))
-mp <- switch(gamma.opt,
-  "bern" = Bernoulli(h),
-  "bb" = beta.binomial(1, 1),
-  stop("--gamma must be bern or bb"))
+# the model prior for a case with p predictors
+model.prior <- function(case) {
+  p <- ncol(model.matrix(case$formula, case$data)) - 1
+  switch(gamma.opt,
+    "bern" = Bernoulli(h),
+    "bb" = beta.binomial(1, 1),
+    "bb5" = beta.binomial(1, (p - 5) / 5),
+    stop("--gamma must be bern, bb or bb5"))
+}
 prior.lab <- paste0(
   switch(beta.opt, "gls" = sprintf("ridge, g = %g, unscaled X", g),
          "hg-scaled" = sprintf("ridge, hyper-g (a = %g) on g, scaled X", a.hg)),
-  "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "bb" = "beta-binomial(1, 1)"))
+  "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "bb" = "beta-binomial(1, 1)",
+               "bb5" = "beta-binomial(1, (p - 5)/5)"))
 tm.cpu <- function(t0) {
   tm <- proc.time() - t0
   tm[["user.self"]] + tm[["sys.self"]]
@@ -116,6 +124,7 @@ one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
   set.seed(1000 * rep + match(method, c("ADS", "CABS", "ASI")))
+  mp <- model.prior(case)
   f <- case$formula
   d <- case$data
   t0 <- proc.time()
@@ -179,6 +188,7 @@ if (mode == "reference") {
     file <- file.path(out, "ref", sprintf("%s-%s-%d.rds", case.name, ref.method, k))
     if (file.exists(file)) return(readRDS(file))
     set.seed(777 + k)
+    mp <- model.prior(case)
     t0 <- proc.time()
     fit <- bas.lm(case$formula, data = case$data, prior = prior, modelprior = mp,
                   method = c(ADS = "MCMC", ASI = "ASI")[[ref.method]],

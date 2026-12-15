@@ -1460,6 +1460,9 @@ over variables.  This needs only the PIP estimates of each run, which
   interactions with \code{force.heredity}, the beta-binomial against the
   Bernoulli model prior; varying the number of dependent blocks $B$ to
   check the $B^2$ rate of Proposition~\ref{prop:blocks}.
+\item The prior: GLS's unscaled ridge, the standardized hyper-$g$ ridge
+  and JZS, each with Bernoulli, beta-binomial(1, 1) and
+  beta-binomial$(1, (p-5)/5)$ model priors (Section~\ref{sec:priors}).
 \item \code{tecator} with $p = 100$ (GLS Section~4.2), and if feasible
   their PCR ($p = 22{,}576$) and SNP ($p = 79{,}748$) examples.
 \end{enumerate}
@@ -1963,6 +1966,157 @@ on \code{sim\_indep100} and \code{sim\_ar09\_100}, but
 on \code{tecator100}.  On \code{tecator100} the spread over the seeds at
 the largest budget is as wide with two chains as with one (and as with
 MCMC), a case of slow mixing rather than a trap.
+
+\subsection{Prior choice and the difficulty of the posterior}
+\label{sec:priors}
+
+<<priors>>=
+pf <- read.csv("data/prior-factorial.csv")
+pr <- read.csv("data/prior-factorial-ref.csv")
+ev <- read.csv("data/prior-tecator-eigen.csv")
+pf_lab <- c("ridge100" = "ridge, $g = 100$, unscaled",
+            "JZS" = "JZS (Zellner--Siow)",
+            "ridge-hg-scaled" = "ridge, hyper-$g$ ($a = 3$), scaled")
+gm_lab <- c("Bern0.05" = "Bernoulli(0.05)", "BB(1,1)" = "beta-binomial(1, 1)")
+pfv <- function(b, g, m, col) pf[pf$beta == b & pf$gamma == g & pf$method == m, col]
+rsize <- function(b, g) sum(pr$pip[pr$beta == b & pr$gamma == g])
+rdiff <- function(b1, g1, b2, g2) sqrt(mean((pr$pip[pr$beta == b1 & pr$gamma == g1] -
+                                             pr$pip[pr$beta == b2 & pr$gamma == g2])^2))
+rrange <- function(b, g) max(pr$range[pr$beta == b & pr$gamma == g])
+occam <- 0.5 * sum(log1p(100 * pmax(ev$d, 0)))
+n_ev <- sum(ev$d > 0.01)
+# prior probability that a model of the p = 100 tecator100 has more than 20 variables
+psize <- function(a, b, p = 100, k = 21:p)
+  sum(exp(lchoose(p, k) + lbeta(a + k, b + p - k) - lbeta(a, b)))
+p20 <- c(bern = pbinom(20, 100, 0.05, lower.tail = FALSE),
+         bb5 = psize(1, 19), bb = psize(1, 1))
+@
+
+The difficulty of a posterior for a sampler, and so the ranking of the
+samplers, depends on the prior.  GLS's examples use a ridge prior,
+$\bm\beta_{\g}\mid\sigma^2,\g\sim\mathrm{N}(\bm0,\sigma^2 g\,I)$ on the
+centred but unscaled predictors with $g = 100$, and independent
+Bernoulli($h$) indicators with $h = 0.05$ for \code{tecator100}; the
+defaults of \code{bas.lm} are a mixture of $g$-priors and the
+beta-binomial(1, 1) model prior.  The two choices are not innocuous here.
+
+\paragraph{Invariance.}  Zellner's $g$-prior,
+$\bm\beta_{\g}\sim\mathrm{N}(\bm0, \sigma^2 g(X_{\g}^TX_{\g})^{-1})$,
+is invariant under any nonsingular linear reparameterization
+$X_{\g}\mapsto X_{\g}A$ of the predictors in a model
+\citep{zell:1986,lian:etal:2008}.  The isotropic ridge
+prior is invariant only under orthogonal $A$: a rotation, but not a change
+of the units of a column, which changes the prior information about that
+coefficient and with it the penalty for including the variable.
+Standardizing the columns first (\code{scaled.X = TRUE} in
+\code{bas.lm}, so that $X^TX$ has diagonal $n$ and $g\approx 1$ is a unit
+of information per coefficient) gives invariance to the units, but not to
+rotations, which mix columns of different scale.  For variable selection
+it is the invariance to units that matters: the models are defined by the
+columns, so a rotation of the predictors changes the model space, and the
+posterior over it is not invariant under any prior.  We take the
+standardized ridge as the natural default when the predictors are in
+different units (\code{concrete}, \code{Boston}); the unscaled ridge is
+defensible when they share a scale, as the absorbances of \code{tecator}
+do (their standard deviations are \Sexpr{fmt(min(ev$sd))} to
+\Sexpr{fmt(max(ev$sd))}).  With orthogonal standardized predictors the
+standardized ridge and the $g$-prior coincide (a fixed $g$ with the
+$g$-prior's $ng$; the hyper-$g$ ridge with the hyper-$g/n$ prior), which
+\code{bas.lm}'s tests use.  For a prior on $g$ we use the hyper-$g$
+form $p(g)\propto(1+g)^{-a/2}$, $a>2$ (\code{ridge\_hyper\_g(a)}; GLS's
+$p(g)\propto(1+g)^{-2}$ is $a = 4$).
+
+\paragraph{Which part of the prior shapes the posterior?}
+Table~\ref{tab:priors} crosses three priors on the coefficients with two
+on the models, on \code{tecator100}.  The absorbances are nearly
+collinear: only \Sexpr{n_ev} of the 100 eigenvalues $d_k$ of the centred
+$X^TX$ exceed $0.01$.  The penalty of the unscaled ridge for the size of a
+model, $\frac12\log|I + gX_{\g}^TX_{\g}|\le\frac12\sum_k\log(1+gd_k)$, is
+at most \Sexpr{fmt(occam, 0)} nats even for the full model with $g = 100$,
+against $\log 19 = \Sexpr{fmt(log(19))}$ nats per variable from the
+Bernoulli(0.05) model prior.  Under GLS's prior it is therefore the model
+prior that keeps the models small (\Sexpr{fmt(rsize("ridge100", "Bern0.05"), 1)}
+variables in the posterior mean); with the beta-binomial(1, 1) prior the
+posterior mean size is \Sexpr{fmt(rsize("ridge100", "BB(1,1)"), 0)},
+every PIP exceeds $1/2$, and the RMS difference between the PIPs under
+the two model priors is \Sexpr{fmt(rdiff("ridge100", "Bern0.05", "ridge100", "BB(1,1)"))}.
+Under JZS and under the standardized hyper-$g$ ridge the prior on the
+coefficients penalizes each variable whatever the collinearity, and the
+model prior matters little (RMS differences
+\Sexpr{fmt(rdiff("JZS", "Bern0.05", "JZS", "BB(1,1)"), 3)} and
+\Sexpr{fmt(rdiff("ridge-hg-scaled", "Bern0.05", "ridge-hg-scaled", "BB(1,1)"), 3)});
+these two priors give similar posteriors, at RMS distances
+\Sexpr{fmt(rdiff("ridge100", "Bern0.05", "JZS", "Bern0.05"))} (JZS) and
+\Sexpr{fmt(rdiff("ridge100", "Bern0.05", "ridge-hg-scaled", "Bern0.05"))}
+(hyper-$g$ ridge) from GLS's.  Standardizing changes the scales of the absorbances little; what
+moves the posterior is the information in the prior, $g = 100$ fixed
+against $g$ near one and learned from the data.
+
+<<priors-table, results="asis">>=
+cat("\\begin{table}[t]\\centering\\small\n")
+cat("\\caption{\\code{tecator100} ($p = 100$): the prior on the coefficients",
+    "crossed with the model prior.  Size: posterior mean model size of the",
+    "reference (4 add--delete--swap runs of $4\\times10^6$ iterations).",
+    "For each sampler, the RMS error of the PIPs over 10 runs of",
+    "$2M = 2^{15}$ iterations, and in parentheses the efficiency at equal",
+    "time relative to add--delete--swap, $(\\mathrm{MSE}\\,t)_{\\mathrm{ADS}}",
+    "/(\\mathrm{MSE}\\,t)$.}\\label{tab:priors}\n")
+cat("\\begin{tabular}{@{}llrrrr@{}}\\toprule\n")
+cat("coefficients & models & size & add--delete--swap & CABS & ASI\\\\\\midrule\n")
+for (b in names(pf_lab)) for (g in names(gm_lab)) {
+  cell <- function(m) sprintf("%s (%s)", fmt(pfv(b, g, m, "rmse"), 3), fmt(pfv(b, g, m, "eff")))
+  cat(if (g == "Bern0.05") pf_lab[[b]] else "", "&", gm_lab[[g]], "&",
+      fmt(rsize(b, g), 1), "&", cell("ADS"), "&", cell("CABS"), "&", cell("ASI"), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{The samplers under each prior.}  The ranking follows the
+posterior.  Under GLS's prior the indicators are nearly independent and
+the models cheap, which is where ASI is designed to do well: it is
+\Sexpr{fmt(pfv("ridge100", "Bern0.05", "ASI", "eff"), 1)} times as
+efficient as add--delete--swap, and CABS
+\Sexpr{fmt(pfv("ridge100", "Bern0.05", "CABS", "eff"))} times.  With the
+same ridge and the beta-binomial(1, 1) prior the posterior is large and
+dependent, and CABS is
+\Sexpr{fmt(pfv("ridge100", "BB(1,1)", "CABS", "eff"), 0)} times as
+efficient, ASI \Sexpr{fmt(pfv("ridge100", "BB(1,1)", "ASI", "eff"))}.
+Under JZS and the standardized hyper-$g$ ridge all three samplers have PIP
+errors of about $0.04$ to $0.19$ at this budget, and with the
+beta-binomial prior CABS and ASI settle on models of about
+\Sexpr{fmt(pfv("ridge-hg-scaled", "BB(1,1)", "CABS", "size"), 0)}
+variables against \Sexpr{fmt(rsize("ridge-hg-scaled", "BB(1,1)"), 0)} in
+the reference, the trap of Section~\ref{sec:tier2}; the reference runs
+themselves differ by up to
+\Sexpr{fmt(max(rrange("JZS", "Bern0.05"), rrange("JZS", "BB(1,1)")), 2)}
+in a PIP under JZS, so these rows are preliminary.  The cost per
+iteration matters as well: with a fixed $g$ the marginal likelihood is a
+Cholesky factorization, and about 90\% of the time of CABS goes to its
+proposal (the rank-one update of the Cholesky factor of the learned
+covariance and the $p$ conditional probabilities, $O(p^2)$ per
+iteration), against about 60\% to the integral over $g$ under JZS.
+Updating the factor every $k$ iterations, or sparse conditionals
+\citep{scha:chop:2013}, would reduce it.
+
+\paragraph{Can the data overcome the prior?}  The beta-binomial(1, 1)
+prior is uniform on the model size, so for $p = 100$ it gives probability
+\Sexpr{fmt(p20[["bb"]])} to models with more than 20 variables, and with
+a likelihood that penalizes size as weakly as the unscaled ridge's the
+data do not move the posterior from there.  It is a common default for
+its multiplicity correction \citep{scot:berg:2010}; fixing the prior mean
+size $m$ instead, with beta-binomial$(1, (p - m)/m)$ \citep{ley:stee:2009},
+keeps the dependence among the indicators that a prior on $h$ induces but
+gives little mass to large models: with $m = 5$ (the mean of
+Bernoulli(0.05) at $p = 100$) the probability of more than 20 variables
+is \Sexpr{fmt(p20[["bb5"]], 3)}, against
+\Sexpr{formatC(p20[["bern"]], format = "e", digits = 0)} under
+Bernoulli(0.05).  The long runs (\code{tools/benchmarks/gls-pips.R}:
+the three model priors with GLS's ridge and with the standardized
+hyper-$g$ ridge, on \code{tecator100}, \code{concrete}, \code{Boston} and
+\code{protein}, 50 to 200 runs of each sampler at three budgets, with
+references from both add--delete--swap and ASI) ask whether, and for
+which coefficient prior, the posterior forgets the model prior, and how
+the samplers compare in each case.
 
 %=====================================================================
 \section{Discussion}
