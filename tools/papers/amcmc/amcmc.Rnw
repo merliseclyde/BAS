@@ -148,10 +148,9 @@ comparison at equal computing time.  \todo{Rewrite once results are in.}
 \end{abstract}
 
 \begin{authornote}
-\textbf{Scope (decided): two papers.}
-\begin{enumerate}
-\item[\textbf{I.}] \textbf{This paper (sampling).}  Adaptive
-  Metropolis--Hastings with dependent-Bernoulli proposals: the recursive
+
+ \textbf{Adaptive
+  Metropolis--Hastings with dependent-Bernoulli proposals:} the recursive
   regressions (Cholesky) that define them, the coupling construction that
   unifies them with ASI, how the dependence is learned (shrinkage, rank-1
   updates), the theory (reversibility, acceptance, spectral gap,
@@ -162,19 +161,10 @@ comparison at equal computing time.  \todo{Rewrite once results are in.}
   here and implemented in C in \code{BAS}.  Audience: MCMC methodology
   (\emph{Biometrika}, \emph{JCGS}, \emph{Statistics and Computing}).
   
-\item[\textbf{II.}] \textbf{Finite-population estimation for BMA.}  The
-  adaptation of Paper~I is \emph{frozen}, and models are then drawn
-  independently from $q$ (with replacement, importance sampling) or
-  without replacement (the dependent tree of \code{BAS}): HT, HH and the
-  BFPS super-population models (Basu, GS; $q$ and $\tilde\pi$),
-  ignorability, missing mass, the marginals $P_q$ from the tree.
-  Audience: Bayesian computation and survey-sampling inference
-  (\emph{JASA T\&M}, \emph{Bayesian Analysis}, \emph{JRSS-B}).  Material:
-  \code{tools/notes/BFPS.tex} and \code{tools/benchmarks/bfps-models.R}.
-\end{enumerate}
 
 
-\emph{What Paper~I has to show.}  That the coupled AMCMC beats ASI and
+
+\emph{What Paper~ AMCMC has to show.}  That the coupled AMCMC beats ASI and
 add--delete--swap at equal computing time where the indicators are
 dependent, and loses little where they are not.  The comparisons are with
 those two; the two-stage AMCMC of \code{BAS} up to 2.1.0 is not one of
@@ -369,64 +359,6 @@ it.  The factorization depends on the order of the
 variables, and we take the variables to be labelled in that order;
 choosing the order is relabelling them (Section~\ref{sec:learning}).
 
-\subsection{Recursive regressions}
-\label{sec:recursive}
-
-As $\rho_{j\mid<j} = \E[\gamma_j\mid\g_{<j}]$, we approximate the
-conditional expectations by those of a Gaussian vector with the same mean
-$\bfpi = \E[\g]$ and covariance $\bfSigma = \Cov[\g]$.  With the modified
-Cholesky decomposition $\bfSigma = \bfL\bfD\bfL^T$, $\bfL$ lower
-triangular with unit diagonal and $\bfD$ diagonal, the Gaussian model is
-the sequence of recursive regressions \citep{werm:1980}
-\begin{align*}
-  \gamma_1 & = \pi_1 + \epsilon_1, \\
-  \gamma_2 & = \pi_2 + \beta_{21}(\gamma_1-\pi_1) + \epsilon_2, \\
-  & \;\;\vdots \\
-  \gamma_p & = \pi_p + \beta_{p1}(\gamma_1-\pi_1) + \dots +
-             \beta_{p\,p-1}(\gamma_{p-1}-\pi_{p-1}) + \epsilon_p,
-\end{align*}
-or
-\begin{equation}
-  \label{eq:recursive-regression}
-  \g = \bfpi + \bfB(\g-\bfpi) + \eps, \qquad \bfB = \I_p - \bfL^{-1},
-  \quad \eps\sim\N(\zero_p,\bfD),
-\end{equation}
-with $\bfB$ strictly lower triangular.  No inverse is needed: the residuals
-$\mathbf{e} = \bfL^{-1}(\g-\bfpi)$ are found by forward substitution, and
-the fitted value of the $j$th regression is
-\begin{equation}
-  \label{eq:fitted}
-  m_j(\g) = \bigl(\bfB(\g-\bfpi)\bigr)_j = \sum_{i<j} L_{ji}\,e_i,
-  \qquad e_j = \gamma_j - \pi_j - m_j(\g),
-\end{equation}
-so that all $p$ fitted values of a state cost one forward substitution,
-$O(p^2)$, and those of a proposal are computed as it is drawn.  The fitted
-values are not constrained to $[0,1]$; as \citet{nott:kohn:2005} we bound
-them away from zero and one.
-
-\begin{definition}[Dependent-Bernoulli proposal]
-For means $\bfpi\in(0,1)^p$, a covariance $\bfSigma$ and
-$\delta\in[0,1/2)$, $q_{\bfpi,\bfSigma,\delta}$ is the distribution
-(\ref{eq:prop-bin}) with
-\[
-  \rhoj = \bigl[\pi_j + m_j(\g)\bigr]_\delta,
-\]
-$m_j$ the fitted value (\ref{eq:fitted}) and $[x]_\delta$ the projection
-of $x$ onto $[\delta, 1-\delta]$.  When $\bfSigma$ is singular the fitted
-values are still unique (they are projections), with $\bfL$ and $\bfD$
-from a semidefinite factorization.
-\end{definition}
-
-An independent-Bernoulli distribution is the case $\bfB = \zero$, and a
-distribution
-whose conditional expectations are linear in $\g_{<j}$ and lie in
-$[\delta,1-\delta]$ is reproduced exactly by $q_{\bfpi,\bfSigma,\delta}$
-with its own mean and covariance; \citet{quaq:2003} gives conditions on
-$\bfB$ for the fitted values to lie in $(0,1)$.  The proposal has
-$p(p+1)/2$ parameters in $\bfB$ and $\bfpi$, against $2^p-1$ for the full
-tree.  In practice $\bfpi$ and $\bfSigma$ are replaced by estimates from
-the models drawn so far, $\hat\bfpi^{(t)}$ and a shrunken version of their
-sample covariance $\bfS^{(t)}$ (Section~\ref{sec:learning}).
 
 \subsection{Efficiency}
 \label{sec:efficiency}
@@ -744,8 +676,10 @@ Lemma 2.}
 The moments change by $O(1/t)$ per iteration and $\zeta_t$ by $O(t^{-a})$,
 so $q_t$ and the kernel change by $O(t^{-a})$ as long as the \emph{order} of
 the variables is fixed.  A change of order changes $q$ by an amount that
-does not vanish (the linear-regression family is not closed under
-permutations), so reordering must stop after a finite time, or happen at
+does not vanish, 
+%(the linear-regression family is not closed under permutations), 
+%
+so reordering must stop after a finite time, or happen at
 time $t$ with a probability $p_t\to0$.  The prototype reorders at
 $t = 2^m$; \code{BAS} stops reordering after the first tenth of the run.  The
 shrinkage does not affect the minorization, which comes from $\delta$ and
@@ -786,6 +720,66 @@ dependent-Bernoulli proposal can be modelled in three ways.
   on the tree.
 \end{enumerate}
 We use the linear conditionals.
+
+\subsection{Recursive regressions}
+\label{sec:recursive}
+
+As $\rho_{j\mid<j} = \E[\gamma_j\mid\g_{<j}]$, we approximate the
+conditional expectations by those of a Gaussian vector with the same mean
+$\bfpi = \E[\g]$ and covariance $\bfSigma = \Cov[\g]$.  With the modified
+Cholesky decomposition $\bfSigma = \bfL\bfD\bfL^T$, $\bfL$ lower
+triangular with unit diagonal and $\bfD$ diagonal, the Gaussian model is
+the sequence of recursive regressions \citep{werm:1980}
+\begin{align*}
+  \gamma_1 & = \pi_1 + \epsilon_1, \\
+  \gamma_2 & = \pi_2 + \beta_{21}(\gamma_1-\pi_1) + \epsilon_2, \\
+  & \;\;\vdots \\
+  \gamma_p & = \pi_p + \beta_{p1}(\gamma_1-\pi_1) + \dots +
+             \beta_{p\,p-1}(\gamma_{p-1}-\pi_{p-1}) + \epsilon_p,
+\end{align*}
+or
+\begin{equation}
+  \label{eq:recursive-regression}
+  \g = \bfpi + \bfB(\g-\bfpi) + \eps, \qquad \bfB = \I_p - \bfL^{-1},
+  \quad \eps\sim\N(\zero_p,\bfD),
+\end{equation}
+with $\bfB$ strictly lower triangular.  No inverse is needed: the residuals
+$\mathbf{e} = \bfL^{-1}(\g-\bfpi)$ are found by forward substitution, and
+the fitted value of the $j$th regression is
+\begin{equation}
+  \label{eq:fitted}
+  m_j(\g) = \bigl(\bfB(\g-\bfpi)\bigr)_j = \sum_{i<j} L_{ji}\,e_i,
+  \qquad e_j = \gamma_j - \pi_j - m_j(\g),
+\end{equation}
+so that all $p$ fitted values of a state cost one forward substitution,
+$O(p^2)$, and those of a proposal are computed as it is drawn.  The fitted
+values are not constrained to $[0,1]$; as \citet{nott:kohn:2005} we bound
+them away from zero and one.
+
+\begin{definition}[Dependent-Bernoulli proposal]
+For means $\bfpi\in(0,1)^p$, a covariance $\bfSigma$ and
+$\delta\in[0,1/2)$, $q_{\bfpi,\bfSigma,\delta}$ is the distribution
+(\ref{eq:prop-bin}) with
+\[
+  \rhoj = \bigl[\pi_j + m_j(\g)\bigr]_\delta,
+\]
+$m_j$ the fitted value (\ref{eq:fitted}) and $[x]_\delta$ the projection
+of $x$ onto $[\delta, 1-\delta]$.  When $\bfSigma$ is singular the fitted
+values are still unique (they are projections), with $\bfL$ and $\bfD$
+from a semidefinite factorization.
+\end{definition}
+
+An independent-Bernoulli distribution is the case $\bfB = \zero$, and a
+distribution
+whose conditional expectations are linear in $\g_{<j}$ and lie in
+$[\delta,1-\delta]$ is reproduced exactly by $q_{\bfpi,\bfSigma,\delta}$
+with its own mean and covariance; \citet{quaq:2003} gives conditions on
+$\bfB$ for the fitted values to lie in $(0,1)$.  The proposal has
+$p(p+1)/2$ parameters in $\bfB$ and $\bfpi$, against $2^p-1$ for the full
+tree.  In practice $\bfpi$ and $\bfSigma$ are replaced by estimates from
+the models drawn so far, $\hat\bfpi^{(t)}$ and a shrunken version of their
+sample covariance $\bfS^{(t)}$ (Section~\ref{sec:learning}).
+
 
 \paragraph{Shrinkage is ridge regression.}  With
 $\mathbf{A}_t = k\I + t\bfS^{(t)}$, $t\bfS^{(t)}$ the centred sums of

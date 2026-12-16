@@ -338,7 +338,10 @@ first models visited reinforce itself) and \eqn{n + 2} for "MCMC+BAS".}
 \item{delta}{truncation parameter to prevent sampling probabilities to
 degenerate to 0 or 1 prior to enumeration for sampling without replacement.
 With "AMCMC" the conditional inclusion probabilities of the proposal are
-kept between \code{delta} and \code{1 - delta}.}
+kept between \code{delta} and \code{1 - delta}; its default there is
+\code{min(0.025, 1/p)}, as with \code{delta} = 0.025 the coupled proposal
+adds about \code{0.025 p} variables that are not in the posterior to each
+proposal (12 for p = 500), and almost every proposal is rejected.}
 
 \item{thin}{For "MCMC" or "MCMC+BAS", thin the MCMC chain every "thin" iterations; default is no
 thinning.  For large p, thinning can be used to significantly reduce memory

@@ -413,7 +413,10 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' @param delta truncation parameter to prevent sampling probabilities to
 #' degenerate to 0 or 1 prior to enumeration for sampling without replacement.
 #' With "AMCMC" the conditional inclusion probabilities of the proposal are
-#' kept between \code{delta} and \code{1 - delta}.
+#' kept between \code{delta} and \code{1 - delta}; its default there is
+#' \code{min(0.025, 1/p)}, as with \code{delta} = 0.025 the coupled proposal
+#' adds about \code{0.025 p} variables that are not in the posterior to each
+#' proposal (12 for p = 500), and almost every proposal is rejected.
 #' @param thin For "MCMC" or "MCMC+BAS", thin the MCMC chain every "thin" iterations; default is no
 #' thinning.  For large p, thinning can be used to significantly reduce memory
 #' requirements as models and associated summaries are saved only every thin iterations.  For thin = p, the  model and associated output are recorded every p iterations,
@@ -1295,7 +1298,9 @@ bas.lm <- function(formula,
   if (is.null(n.models)) {
     n.models <- min(2^p, 2^16)
     if (method == "MCMC" || method == "ASI")   n.models = min(n.models, n.models.init) 
-    if (method == "AMCMC" & !importance.sampling)  n.models = min(n.models, n.models.init) 
+    # AMCMC: a floor on the conditionals that does not grow with p
+  if (method == "AMCMC" && missing(delta)) delta <- min(0.025, 1 / max(1, p - 1))
+  if (method == "AMCMC" & !importance.sampling)  n.models = min(n.models, n.models.init) 
 
   }
   if (is.null(MCMC.iterations)) {

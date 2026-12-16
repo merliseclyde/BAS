@@ -72,7 +72,30 @@ mode <- if ("--plot" %in% args) "plot" else if ("--summary" %in% args) "summary"
 suppressMessages(if (is.null(lib)) library(BAS) else library(BAS, lib.loc = lib))
 for (d in c("runs", "ref")) dir.create(file.path(out, d), recursive = TRUE, showWarnings = FALSE)
 
+# the simulation of Yang, Wainwright and Jordan (2016), used by Griffin et
+# al. (2021, Section 4.1): rows of X i.i.d. N(0, Sigma), Sigma_jk =
+# rho^|j - k| (unit variances), y = X beta + N(0, 1) errors, with
+# beta = SNR sqrt(log(p) / n) (2, -3, 2, 2, -3, 3, -2, 3, -2, 3, 0, ..., 0).
+# Name: ywj_n<n>_p<p>_r<rho>_s<SNR>, e.g. ywj_n500_p500_r0.6_s1; the data
+# set is fixed by the name (seed from it), so every run sees the same data.
+ywj.case <- function(name) {
+  v <- as.numeric(regmatches(name, regexec(
+    "^ywj_n([0-9]+)_p([0-9]+)_r([0-9.]+)_s([0-9.]+)$", name))[[1]][-1])
+  n <- v[1]; p <- v[2]; rho <- v[3]; snr <- v[4]
+  old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
+  on.exit(if (!is.null(old)) assign(".Random.seed", old, globalenv()))
+  set.seed(sum(utf8ToInt(name) * seq_along(utf8ToInt(name))))
+  X <- matrix(0, n, p)
+  X[, 1] <- rnorm(n)
+  for (j in 2:p) X[, j] <- rho * X[, j - 1] + sqrt(1 - rho^2) * rnorm(n)
+  beta <- c(2, -3, 2, 2, -3, 3, -2, 3, -2, 3) * snr * sqrt(log(p) / n)
+  y <- drop(X[, 1:10] %*% beta) + rnorm(n)
+  colnames(X) <- paste0("x", seq_len(p))
+  list(name = name, formula = y ~ ., data = data.frame(y = y, X), true = 1:10)
+}
+
 get.case <- function(name) {
+  if (grepl("^ywj_", name)) return(ywj.case(name))
   source(file.path("tools", "benchmarks", "cases.R"), local = TRUE)
   if (name == "concrete91raw") {
     cc <- read.csv(file.path(bench_data_dir(), "concrete.csv"))
@@ -102,14 +125,16 @@ model.prior <- function(case) {
   p <- ncol(model.matrix(case$formula, case$data)) - 1
   switch(gamma.opt,
     "bern" = Bernoulli(h),
+    "h10p" = Bernoulli(10 / p),
     "bb" = beta.binomial(1, 1),
     "bb5" = beta.binomial(1, (p - 5) / 5),
-    stop("--gamma must be bern, bb or bb5"))
+    stop("--gamma must be bern, h10p, bb or bb5"))
 }
 prior.lab <- paste0(
   switch(beta.opt, "gls" = sprintf("ridge, g = %g, unscaled X", g),
          "hg-scaled" = sprintf("ridge, hyper-g (a = %g) on g, scaled X", a.hg)),
-  "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "bb" = "beta-binomial(1, 1)",
+  "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "h10p" = "Bernoulli(10/p)",
+               "bb" = "beta-binomial(1, 1)",
                "bb5" = "beta-binomial(1, (p - 5)/5)"))
 tm.cpu <- function(t0) {
   tm <- proc.time() - t0
