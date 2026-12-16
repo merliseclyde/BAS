@@ -7,17 +7,70 @@
 
 
 
-void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork, double **pXtYwork, double **pXtX, double **pXtY, double *yty, double *SSY, int p, int nobs) {
+/* column j of the lazy X'X: X'x_j, computed (O(np)) and kept */
+const double *xtx_column(XtXmat *M, int j) {
+  if (M->col[j] == NULL) {
+    double one = 1.0, zero = 0.0;
+    int inc = 1;
+    double *c = (double *) R_alloc(M->p, sizeof(double));
+    F77_NAME(dgemv)("T", &M->n, &M->p, &one, M->X, &M->n, M->X + (size_t) j * M->n, &inc,
+                    &zero, c, &inc FCONE);
+    M->col[j] = c;
+    M->ncol++;
+  }
+  return M->col[j];
+}
+
+/* the workspace for the X'X of a model, made before a region whose R_alloc
+   memory is released (vmaxset) */
+void xtx_prepare(XtXmat *M, const int *model_m, int pmodel) {
+  if (M->dense != NULL) return;
+  xtx_work(M, (size_t) pmodel * pmodel, 0);
+}
+
+/* workspace of at least len doubles (which: 0 for work, 1 for work2) */
+double *xtx_work(XtXmat *M, size_t len, int which) {
+  double **w = which ? &M->work2 : &M->work;
+  size_t *cap = which ? &M->wcap2 : &M->wcap;
+  if (*cap < len) {
+    size_t c = (*cap > 0) ? *cap : 64;
+    while (c < len) c *= 2;
+    *w = (double *) R_alloc(c, sizeof(double));
+    *cap = c;
+  }
+  return *w;
+}
+
+void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork, double **pXtYwork, XtXmat **pXtX, double **pXtY, double *yty, double *SSY, int p, int nobs, int allow_lazy) {
 //	char uplo[] = "U", trans[]="T";
 	double one=1.0, zero=0.0, nwts=0.0;
 	int inc=1, i, j,l;
 
-	int p2 = p * p;
-	*pXtXwork  = (double *) R_alloc(p2, sizeof(double));
+	/* dense unless the two p x p matrices (X'X and the workspace) would take
+	   more than getOption("BAS.xtx.mb") MB */
+	double mb = 512.0;
+	SEXP opt = GetOption1(install("BAS.xtx.mb"));
+	if (opt != R_NilValue && length(opt) == 1 && !ISNAN(asReal(opt))) mb = asReal(opt);
+	int lazy = allow_lazy && (16.0 * (double) p * (double) p > mb * 1048576.0);
+
+	XtXmat *M = (XtXmat *) R_alloc(1, sizeof(XtXmat));
+	M->p = p; M->n = nobs; M->dense = NULL; M->X = Xwork; M->col = NULL; M->ncol = 0;
+	M->work = NULL; M->work2 = NULL; M->wcap = 0; M->wcap2 = 0;
+	*pXtX = M;
+	size_t p2 = (size_t) p * p;
+	if (lazy) {
+	  M->col = (double **) R_alloc(p, sizeof(double *));
+	  for (j = 0; j < p; j++) M->col[j] = NULL;
+	  *pXtXwork = xtx_work(M, 4096, 0);
+	} else {
+	  M->dense = (double *) R_alloc(p2, sizeof(double));
+	  memset(M->dense, 0, p2 * sizeof(double));
+	  M->work = (double *) R_alloc(p2, sizeof(double));
+	  M->wcap = p2;
+	  *pXtXwork = M->work;
+	}
 	*pXtYwork = (double *) R_alloc(p, sizeof(double));
-	*pXtX  = (double *) R_alloc(p2, sizeof(double));
 	*pXtY = (double *) R_alloc(p, sizeof(double));
-	memset(*pXtX,0.0, p2 * sizeof(double));
 	memset(*pXtY,0.0, p * sizeof(double));
 
 	for (j=0, l=0; j < p; j++) {
@@ -35,7 +88,8 @@ void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork
 
 	//precompute XtX
 
-	F77_NAME(dsyrk)("U", "T", &p, &nobs, &one, &Xwork[0], &nobs, &zero, *pXtX, &p FCONE FCONE);
+	if (!lazy)
+	  F77_NAME(dsyrk)("U", "T", &p, &nobs, &one, &Xwork[0], &nobs, &zero, M->dense, &p FCONE FCONE);
 
 	double ybar = 0.0;
 
@@ -604,18 +658,22 @@ double logBF_EB(double R2, int n, int p, double alpha)
     return(logmarg);
 }
 
-double CalculateRSquareFull(double *XtY, double *XtX, double *XtXwork, double *XtYwork,
+double CalculateRSquareFull(double *XtY, XtXmat *XtX, double *XtXwork, double *XtYwork,
 							SEXP Rcoef_m, SEXP Rse_m, int p, int nobs, double yty, double SSY) {
 	double RSquareFull;
 	if (nobs <= p) {
 		RSquareFull = 1.0;
+	} else if (XtX->dense == NULL) {
+		/* lazy X'X with n > p: not computed (only ZS-full uses it, and
+		   bas.lm() refuses that) */
+		RSquareFull = NA_REAL;
 	} else {
 		PROTECT(Rcoef_m = NEW_NUMERIC(p));
 		PROTECT(Rse_m = NEW_NUMERIC(p));
 		double *coefficients = REAL(Rcoef_m);
 		double *se_m = REAL(Rse_m);
 		memcpy(coefficients, XtY,  p*sizeof(double));
-		memcpy(XtXwork, XtX, p * p *sizeof(double));
+		memcpy(XtXwork, XtX->dense, (size_t) p * p *sizeof(double));
 		memcpy(XtYwork, XtY,  p*sizeof(double));
 
 		double mse_m = yty;

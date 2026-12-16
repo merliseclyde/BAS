@@ -92,8 +92,6 @@ betapriorptr * make_betaprior_structure(SEXP betaprior, SEXP glmfamily);
 
 /* Subroutines. */
 
-double CalculateRSquareFull(double *XtY, double *XtX, double *XtXwork, double *XtYwork,
-                            SEXP Rcoef_m, SEXP Rse_m, int p, int nobs, double yty, double SSY);
 int *GetModel_m(SEXP Rmodel_m, int *model, int p);
 
 void SetModel_glm(SEXP glm_fit, SEXP Rmodel_m, SEXP beta, SEXP se, SEXP modelspace,
@@ -267,9 +265,37 @@ void mark_sampled_models(SEXP modelspace, SEXP modeldim, NODEPTR tree,
                          struct Var *vars, int p, int n, int first, int kt,
                          int *model);
 SEXP getListElement(SEXP list, char *str);
-void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork, double **pXtYwork, double **pXtX, double **pXtY, double *yty, double *SSY, int p, int nobs);
+/* X'X of the (weighted) design: dense, its upper triangle (p x p), or, when
+   that would take more than getOption("BAS.xtx.mb") MB (default 512) and
+   the sampler allows it, lazy: an element is a column of X'X kept by
+   xtx_column() (X'x_j, O(np), for the variables of the models whose
+   conditionals are computed) or else the dot product x_a'x_b (O(n)).
+   Read it with xtx_el().  work: the workspace for
+   the X'X of a model (q x q), grown by xtx_work(); work2 the same for
+   asi_conditionals() */
+typedef struct XtXmat {
+  int p, n;
+  double *dense;
+  const double *X;
+  double **col;
+  int ncol;
+  double *work, *work2;
+  size_t wcap, wcap2;
+} XtXmat;
+const double *xtx_column(XtXmat *M, int j);
+double *xtx_work(XtXmat *M, size_t len, int which);
+void xtx_prepare(XtXmat *M, const int *model_m, int pmodel);
+static inline double xtx_el(XtXmat *M, int a, int b) {
+  if (M->dense != NULL)
+    return (a <= b) ? M->dense[(size_t) b * M->p + a] : M->dense[(size_t) a * M->p + b];
+  if (M->col[b] != NULL) return M->col[b][a];
+  if (M->col[a] != NULL) return M->col[a][b];
+  int inc = 1;
+  return F77_NAME(ddot)(&M->n, M->X + (size_t) a * M->n, &inc, M->X + (size_t) b * M->n, &inc);
+}
+void PrecomputeData(double *Xwork, double *Ywork, double *wts, double **pXtXwork, double **pXtYwork, XtXmat **pXtX, double **pXtY, double *yty, double *SSY, int p, int nobs, int allow_lazy);
 
-double CalculateRSquareFull(double *XtY, double *XtX, double *XtXwork, double *XtYwork, SEXP Rcoef_m, SEXP Rse_m, int p, int nobs, double yty, double SSY);
+double CalculateRSquareFull(double *XtY, XtXmat *XtX, double *XtXwork, double *XtYwork, SEXP Rcoef_m, SEXP Rse_m, int p, int nobs, double yty, double SSY);
 
 
 
@@ -446,7 +472,7 @@ void QR2cov(double *qr, double *cov, double *covwork, int p, int n);
 void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, double lambda, int n, int m);
 /* the coupled adaptive dependent-Bernoulli proposal of AMCMC (amcmc-funs.c) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, double delta, double *pr, double *z);
+                      int n, int kdep, double delta, double *pr, double *z);
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double zeta, int indep,
                    const double *a, double *z, double *bout);
@@ -454,7 +480,7 @@ void amc_update_buffered(const double *x, double *t, double *gbar, double *U, in
                          int n, const double *center);
 void amc_flush(double *S, double *U, int *nb, int n);
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
-                      const int *ord, int n, double delta, double zeta, int indep,
+                      const int *ord, int n, int kdep, double delta, double zeta, int indep,
                       const double *a, double *z, double *bout);
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
 void amc_order(const double *mu, int *ord, int n, double *work);
@@ -478,12 +504,15 @@ typedef struct model_cache model_cache;
 model_cache *model_cache_create(int nvars, double max_mb);
 int model_cache_lookup(model_cache *c, int *model, struct Var *vars,
                        double *logmarg, int *where);
+void model_cache_set_base(model_cache *c, int *model, struct Var *vars);
+int model_cache_lookup_flip(model_cache *c, int i, double *logmarg, int *where);
+void model_cache_insert_flip(model_cache *c, int i, double logmarg);
 void model_cache_insert(model_cache *c, int *model, struct Var *vars,
                         double logmarg);
 void model_cache_store(model_cache *c, int *model, struct Var *vars,
                        int where, double logmarg);
 int asi_conditionals(int *model, int pm, struct Var *vars, int n, int p, int nobs,
-                     double *XtX, double *XtY, double yty, double SSY, double alpha,
+                     XtXmat *XtX, double *XtY, double yty, double SSY, double alpha,
                      int method, double RSquareFull, SEXP modelprior,
                      int noInclusionIs1, int bernoulli, double *hyper, int *S,
                      int *posS, double *A, double *b, double *beta, double *w,
@@ -514,10 +543,10 @@ double GetNextModel_AMC(struct Var *vars,
 void Substract_visited_probability_mass(NODEPTR branch, struct Var *vars, int *model, int n, int m, double *pigamma, double eps);
 
 
-double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
+double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, XtXmat *XtX, int *model_m,
                 double *XtYwork, double *XtXwork, double yty, double SSY, int pmodel, int p,
                 int nobs, int m, double *pmse_m, int *rank_m, int pivot, double tol);
-double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
+double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, XtXmat *XtX, int *model_m,
                        double *XtYwork, double *XtXwork, double yty, double SSY,
                        int pmodel, int p, int nobs, int m, double *pmse_m, int *rank_m,
                        int pivot, double tol, double alpha, int method,

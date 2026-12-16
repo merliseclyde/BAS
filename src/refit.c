@@ -49,14 +49,15 @@ SEXP lm_refit(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodels, SEXP Rpivot,
   int nModels = LENGTH(Rmodels), pivot = LOGICAL(Rpivot)[0];
   double tol = REAL(Rtol)[0];
   int nobs = LENGTH(Y), p = INTEGER(getAttrib(X, R_DimSymbol))[1];
-  double *XtX, *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m;
+  XtXmat *XtX;
+  double *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m;
   int rank_m;
 
   SEXP beta = PROTECT(allocVector(VECSXP, nModels));
   SEXP se = PROTECT(allocVector(VECSXP, nModels));
 
   PrecomputeData(REAL(RXwork), REAL(RYwork), REAL(Rweights), &XtXwork,
-                 &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
+                 &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs, 1);
 
   for (int m = 0; m < nModels; m++) {
     SEXP Rmodel_m = VECTOR_ELT(Rmodels, m);

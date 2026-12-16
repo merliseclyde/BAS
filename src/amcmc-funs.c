@@ -71,18 +71,21 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
    bounded to [delta, 1 - delta].
    ------------------------------------------------------------------------ */
 
-/* conditionals of the state x (vars order) in the order ord: pr[k] */
+/* conditionals of the state x (vars order) in the order ord: pr[k].  Only
+   the first kdep variables of the order depend on those before them (the
+   hybrid proposal: the active set first); from kdep on the conditionals are
+   the means (kdep = n: all) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, double delta, double *pr, double *z) {
+                      int n, int kdep, double delta, double *pr, double *z) {
   for (int k = 0; k < n; k++) {
     int j = ord[k];
     double m = 0.0;
-    for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
+    if (k < kdep) for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
     double pk = mu[j] + m;
     if (pk < delta) pk = delta;
     if (pk > 1.0 - delta) pk = 1.0 - delta;
     pr[k] = pk;
-    z[k] = (x[j] - mu[j] - m) / R[k*n + k];
+    if (k < kdep) z[k] = (x[j] - mu[j] - m) / R[k*n + k];
   }
 }
 
@@ -97,11 +100,12 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double zeta, int indep,
                    const double *a, double *z, double *bout) {
+  /* R = NULL: no dependence (ASI's proposal), O(n) */
   double lq = 0.0;
   for (int k = 0; k < n; k++) {
     int j = ord[k];
     double m = 0.0;
-    for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
+    if (R != NULL) for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
     double b = mu[j] + m;
     if (b < delta) b = delta;
     if (b > 1.0 - delta) b = 1.0 - delta;
@@ -116,7 +120,7 @@ double amc_propose(const double *x, double *y, const double *mu, const double *R
       if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
       else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
     }
-    z[k] = (y[j] - mu[j] - m) / R[k*n + k];
+    if (R != NULL) z[k] = (y[j] - mu[j] - m) / R[k*n + k];
     lq += (y[j] == 1.0) ? log(b) : log1p(-b);
     lq -= (x[j] == 1.0) ? log(ak) : log1p(-ak);
   }
@@ -203,20 +207,23 @@ void amc_flush(double *S, double *U, int *nb, int n) {
    the forward substitution in four partial sums.  The conditionals of y go
    to bout. */
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
-                      const int *ord, int n, double delta, double zeta, int indep,
+                      const int *ord, int n, int kdep, double delta, double zeta, int indep,
                       const double *a, double *z, double *bout) {
   double lq = 0.0, prod = 1.0;
   for (int k = 0; k < n; k++) {
     int j = ord[k];
-    const double *Rk = R + (size_t) k * n;
-    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
-    int i = 0;
-    for (; i + 3 < k; i += 4) {
-      s0 += Rk[i] * z[i]; s1 += Rk[i + 1] * z[i + 1];
-      s2 += Rk[i + 2] * z[i + 2]; s3 += Rk[i + 3] * z[i + 3];
+    const double *Rk = (k < kdep) ? R + (size_t) k * n : NULL;
+    double m = 0.0;
+    if (k < kdep) {
+      double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+      int i = 0;
+      for (; i + 3 < k; i += 4) {
+        s0 += Rk[i] * z[i]; s1 += Rk[i + 1] * z[i + 1];
+        s2 += Rk[i + 2] * z[i + 2]; s3 += Rk[i + 3] * z[i + 3];
+      }
+      for (; i < k; i++) s0 += Rk[i] * z[i];
+      m = (s0 + s1) + (s2 + s3);
     }
-    for (; i < k; i++) s0 += Rk[i] * z[i];
-    double m = (s0 + s1) + (s2 + s3);
     double b = mu[j] + m;
     if (b < delta) b = delta;
     if (b > 1.0 - delta) b = 1.0 - delta;
@@ -230,7 +237,7 @@ double amc_propose_lq(const double *x, double *y, const double *mu, const double
       if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
       else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
     }
-    z[k] = (y[j] - mu[j] - m) / Rk[k];
+    if (k < kdep) z[k] = (y[j] - mu[j] - m) / Rk[k];
     prod *= (y[j] == 1.0) ? b : 1.0 - b;
     if ((k & 15) == 15) { lq += log(prod); prod = 1.0; }
   }

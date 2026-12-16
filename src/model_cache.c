@@ -28,6 +28,12 @@
    the memory limit (max_mb), after which they are refit when proposed
    again.
 
+   The hash is Zobrist's: the XOR of a fixed random word for each variable
+   in the model, so that the hash of a neighbour (one variable flipped) is
+   found in O(1) (model_cache_set_base(), model_cache_lookup_flip(),
+   model_cache_insert_flip(): asi_conditionals() looks up all p neighbours
+   of a model, which with a key built for each cost O(p^2)).
+
    The table uses open addressing with linear probing and doubles when it
    is half full.  It is allocated with R_alloc, so it is freed at the end
    of the call to the sampler, also on an error or interrupt (the tables
@@ -44,6 +50,7 @@ struct model_cache {
   double *values;   /* log marginal likelihoods */
   int *where;       /* position in the result, NOT_STORED or SLOT_EMPTY */
   uint64_t *keybuf; /* scratch key */
+  uint64_t *basekey, basehash;  /* the model whose neighbours are looked up */
 };
 
 static size_t cache_slot_bytes(int nwords)
@@ -81,6 +88,9 @@ model_cache *model_cache_create(int nvars, double max_mb)
     (R_xlen_t) (max_mb * 1048576.0 / (2.0 * cache_slot_bytes(c->nwords))) : 0;
   cache_alloc(c, 1024);
   c->keybuf = (uint64_t *) R_alloc(c->nwords, sizeof(uint64_t));
+  c->basekey = (uint64_t *) R_alloc(c->nwords, sizeof(uint64_t));
+  memset(c->basekey, 0, c->nwords * sizeof(uint64_t));
+  c->basehash = 0;
   return c;
 }
 
@@ -97,26 +107,34 @@ static void cache_key(model_cache *c, int *model, struct Var *vars,
   }
 }
 
-/* splitmix64 finalizer, combined over the words of the key */
+/* the random word of variable i (splitmix64 of i) */
+static inline uint64_t cache_zobrist(int i)
+{
+  uint64_t z = 0x9E3779B97F4A7C15ULL * ((uint64_t) i + 1);
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+  return z ^ (z >> 31);
+}
+
+/* the XOR of the words of the variables in the key */
 static uint64_t cache_hash(const uint64_t *key, int nwords)
 {
-  uint64_t h = 0x9E3779B97F4A7C15ULL, z;
-  int w;
-
-  for (w = 0; w < nwords; w++) {
-    z = key[w] + h + 0x9E3779B97F4A7C15ULL * (w + 1);
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-    h = z ^ (z >> 31);
+  uint64_t h = 0;
+  for (int w = 0; w < nwords; w++) {
+    uint64_t b = key[w];
+    while (b) {
+      int t = __builtin_ctzll(b);
+      h ^= cache_zobrist(64 * w + t);
+      b &= b - 1;
+    }
   }
   return h;
 }
 
-/* the slot holding key, or the empty slot where it would go */
-static R_xlen_t cache_find(model_cache *c, const uint64_t *key)
+/* the slot holding key (whose hash is h), or the empty slot where it would go */
+static R_xlen_t cache_find_h(model_cache *c, const uint64_t *key, uint64_t h)
 {
-  R_xlen_t mask = c->capacity - 1,
-    s = (R_xlen_t) (cache_hash(key, c->nwords) & (uint64_t) mask);
+  R_xlen_t mask = c->capacity - 1, s = (R_xlen_t) (h & (uint64_t) mask);
 
   while (c->where[s] != SLOT_EMPTY &&
          memcmp(c->keys + (size_t) s * c->nwords, key,
@@ -124,6 +142,11 @@ static R_xlen_t cache_find(model_cache *c, const uint64_t *key)
     s = (s + 1) & mask;
   }
   return s;
+}
+
+static R_xlen_t cache_find(model_cache *c, const uint64_t *key)
+{
+  return cache_find_h(c, key, cache_hash(key, c->nwords));
 }
 
 /* 1 if the model is in the table, with its log marginal likelihood and
@@ -179,6 +202,44 @@ static void cache_put(model_cache *c, int where, double logmarg)
   }
   c->values[s] = logmarg;
   c->where[s] = where;
+}
+
+/* the model whose neighbours are looked up next */
+void model_cache_set_base(model_cache *c, int *model, struct Var *vars)
+{
+  if (c == NULL) return;
+  cache_key(c, model, vars, c->basekey);
+  c->basehash = cache_hash(c->basekey, c->nwords);
+}
+
+/* model_cache_lookup() for the base model with the i-th variable (of
+   vars) flipped */
+int model_cache_lookup_flip(model_cache *c, int i, double *logmarg, int *where)
+{
+  if (c == NULL || c->size == 0) return 0;
+  uint64_t bit = ((uint64_t) 1) << (i % 64);
+  c->basekey[i / 64] ^= bit;
+  R_xlen_t s = cache_find_h(c, c->basekey, c->basehash ^ cache_zobrist(i));
+  c->basekey[i / 64] ^= bit;
+  if (c->where[s] == SLOT_EMPTY) return 0;
+  *logmarg = c->values[s];
+  *where = c->where[s];
+  return 1;
+}
+
+/* model_cache_insert() for the base model with the i-th variable flipped */
+void model_cache_insert_flip(model_cache *c, int i, double logmarg)
+{
+  if (c == NULL) return;
+  if (c->n_cached >= c->max_cached) {
+    /* only to leave a stored model as it is: nothing to add */
+    return;
+  }
+  memcpy(c->keybuf, c->basekey, c->nwords * sizeof(uint64_t));
+  c->keybuf[i / 64] ^= ((uint64_t) 1) << (i % 64);
+  R_xlen_t s = cache_find_h(c, c->keybuf, c->basehash ^ cache_zobrist(i));
+  if (c->where[s] >= 0) return;
+  cache_put(c, NOT_STORED, logmarg);
 }
 
 /* add a model that is not stored, while the memory limit allows; a model

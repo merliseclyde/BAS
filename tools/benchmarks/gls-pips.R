@@ -3,7 +3,8 @@
 # g = 100, on the centred, unscaled predictors, a flat intercept,
 # p(sigma^2) ~ 1/sigma^2, and independent inclusion with probability
 # h = 0.05: ridge_fixed(100, scaled.X = FALSE), Bernoulli(0.05)) for
-# add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI.  Other
+# add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI; --methods=
+# also takes CABS-H, the hybrid (amcmc.control$active = --active, default 100).  Other
 # priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
 # 3: the standardized predictors, with the hyper-g prior on g), and
 # --gamma=bb is beta.binomial(1, 1) and --gamma=bb5 beta.binomial(1, (p - 5)/5)
@@ -148,7 +149,7 @@ run.file <- function(case.name, method, M, rep) {
 one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
-  set.seed(1000 * rep + match(method, c("ADS", "CABS", "ASI")))
+  set.seed(1000 * rep + match(method, c("ADS", "CABS", "ASI", "CABS-H")))
   mp <- model.prior(case)
   f <- case$formula
   d <- case$data
@@ -160,6 +161,11 @@ one.run <- function(case, method, rep) {
     "CABS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
                     MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                     train.iterations = max(1, M %/% 4), coefficients = FALSE),
+    # the hybrid: an active set of at most --active variables (default 100)
+    "CABS-H" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+                      MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                      train.iterations = max(1, M %/% 4), coefficients = FALSE,
+                      amcmc.control = list(active = as.integer(opt("active", 100)))),
     "ASI" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "ASI",
                    MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 2),
                    coefficients = FALSE),
@@ -231,16 +237,32 @@ if (mode == "reference") {
 
 summ <- function(runs, ref) {
   key <- unique(do.call(rbind, lapply(runs, function(r) data.frame(method = r$method, M = r$M))))
-  do.call(rbind, lapply(seq_len(nrow(key)), function(i) {
+  v <- list()
+  out <- do.call(rbind, lapply(seq_len(nrow(key)), function(i) {
     rr <- Filter(function(r) r$method == key$method[i] && r$M == key$M[i], runs)
     P <- do.call(rbind, lapply(rr, `[[`, "pip"))
     target <- if (is.null(ref)) colMeans(P) else ref$pip
+    v[[paste(key$method[i], key$M[i])]] <<- apply(P, 2, var)
     data.frame(method = key$method[i], M = key$M[i], runs = nrow(P),
                sd = sqrt(mean(apply(P, 2, var))),
                rmse = sqrt(mean(sweep(P, 2, target)^2)),
                cpu = median(vapply(rr, `[[`, 0, "cpu")),
                size = median(vapply(rr, `[[`, 0, "size")))
   }))
+  # GLS's efficiency (Griffin, Latuszynski and Steel 2021, Section 4.1): the
+  # median over the PIPs of the relative time-standardized ESS against ADS,
+  # s^2_ADS t_ADS / (s^2 t), from the variances over the runs and the median
+  # CPU times; over the PIPs whose variance is positive for both (a PIP that
+  # never moves gives 0/0)
+  out$eff.gls.vs.ADS <- vapply(seq_len(nrow(out)), function(i) {
+    a <- v[[paste("ADS", out$M[i])]]; b <- v[[paste(out$method[i], out$M[i])]]
+    ta <- out$cpu[out$method == "ADS" & out$M == out$M[i]]
+    if (is.null(a) || length(ta) != 1) return(NA_real_)
+    ok <- a > 0 & b > 0
+    if (!any(ok)) return(NA_real_)
+    median((a[ok] * ta) / (b[ok] * out$cpu[i]))
+  }, 0)
+  out
 }
 
 if (mode == "summary") {

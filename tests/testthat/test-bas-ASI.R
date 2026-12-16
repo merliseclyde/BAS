@@ -163,3 +163,46 @@ test_that("ASI rejects the proposals of prior probability 0", {
   expect_lte(max(f$size), 3)                    # with the intercept
   expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
 })
+
+test_that("lazy X'X (options(BAS.xtx.mb)) gives the same results", {
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  fits <- function() {
+    run <- function(...) {
+      set.seed(11)
+      f <- bas.lm(y ~ ., data = UScrime, ...)
+      list(f$probne0, f$logmarg, f$which, coef(f)$postmean)
+    }
+    list(run(method = "MCMC", MCMC.iterations = 2000),
+         run(method = "ASI", MCMC.iterations = 2000),
+         run(method = "AMCMC", MCMC.iterations = 2000, burnin.iterations = 200),
+         run(method = "AMCMC", MCMC.iterations = 2000, burnin.iterations = 200,
+             amcmc.control = list(active = 6)),
+         run(method = "MCMC", MCMC.iterations = 2000, prior = ridge_hyper_g()),
+         run(method = "ASI", MCMC.iterations = 2000, prior = ridge_fixed(4)))
+  }
+  old <- options(BAS.xtx.mb = 512)
+  on.exit(options(old))
+  dense <- fits()
+  options(BAS.xtx.mb = 0)
+  expect_identical(fits(), dense)
+  expect_error(bas.lm(y ~ ., data = UScrime, prior = "ZS-full", method = "MCMC",
+                      MCMC.iterations = 100), "ZS-full")
+})
+
+test_that("ASI with a truncated model prior starts from sparse models", {
+  data(UScrime, package = "MASS")
+  UScrime[, -2] <- log(UScrime[, -2])
+  ex <- bas.lm(y ~ ., data = UScrime, method = "BAS", n.models = 2^15,
+               modelprior = tr.poisson(4, 10))
+  set.seed(2)
+  f <- bas.lm(y ~ ., data = UScrime, method = "ASI", MCMC.iterations = 20000,
+              modelprior = tr.poisson(4, 10))
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+  set.seed(2)
+  f <- bas.lm(y ~ ., data = UScrime, method = "ASI", MCMC.iterations = 20000,
+              modelprior = tr.beta.binomial(1, 1, 10))
+  ex <- bas.lm(y ~ ., data = UScrime, method = "BAS", n.models = 2^15,
+               modelprior = tr.beta.binomial(1, 1, 10))
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+})

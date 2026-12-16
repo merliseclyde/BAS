@@ -555,7 +555,26 @@ in earlier versions, which costs several times as much per iteration for
 difference between the chains in the inclusion probabilities of their
 proposals at the end of the burnin above which a warning is given
 (default 1, no warning; the differences are returned as
-\code{amcmc.chain.diff}).  Ignored with
+\code{amcmc.chain.diff}); \code{active}, the hybrid proposal for large
+p: \code{NULL} (the default; every variable dependent) or the largest
+number of variables in the active set, the variables that are dependent
+under the proposal.  The burnin uses an independent proposal (no sums of
+squares are kept); at its end the active set is fixed, the variables
+whose proposal mean is at least \code{active.tol} (default 0.01), at most
+\code{active} of them with the largest means, and put first in the order;
+the covariance is then learned on the active set only, and the other
+variables keep independent conditional probabilities, their means (as in
+ASI), so that an iteration costs O(k^2 + p) for an active set of k
+variables; \code{active.update}, TRUE to choose the active set again at
+each refactor at a power of 2 (a variable that enters starts with no
+covariance with the others).  With \code{active}, the defaults of
+\code{burnin} and \code{q0} are \code{"ASI"} and \code{min(1/2, 10/p)}
+for every chain: with strongly correlated predictors the coupled burnin
+from \code{initprobs} can add a whole correlated block at once and stay
+there.  The
+active set is returned as \code{amcmc.active}, and the proposal means at
+the end of the burnin as \code{amcmc.active.mean}.  Not with
+\code{batch = 1} or \code{importance.sampling = TRUE}.  Ignored with
 the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
@@ -671,6 +690,9 @@ chains are at the end of the burnin, when their proposals are pooled: the
 largest (\code{max}) and the root mean square (\code{rms}) over the
 variables of the range between the chains of the inclusion probabilities
 of their proposals (\code{NA} with one chain or no burnin)}
+\item{amcmc.active}{with \code{method = "AMCMC"} and
+\code{amcmc.control$active}, the names of the variables in the active set
+of the hybrid proposal, the most certain first}
 \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
 the MCMC stage (the first \code{n.Unique} models, or with
 \code{keep.first.stage = FALSE} the number dropped)}
@@ -771,6 +793,26 @@ include Zellner's g-prior, the Hyper-g prior (Liang et al 2008, the
 Zellner-Siow Cauchy prior, Empirical Bayes (local and global) g-priors.  AIC
 and BIC are also included, while a range of priors on the model space are available.
 }
+\section{Large p}{
+
+The samplers keep \eqn{X'X} as two p x p matrices (16 p^2 bytes: 400 MB
+for p = 5000, 6.4 GB for p = 20000).  With \code{method = "MCMC"},
+\code{"ASI"} or \code{"AMCMC"}, when these would take more than
+\code{getOption("BAS.xtx.mb", 512)} MB, \eqn{X'X} is kept lazily: its
+entries for the variables of a model are computed when needed (O(n) each),
+and the columns \eqn{X'x_j} of the variables of the models whose
+conditional inclusion probabilities are computed (ASI, and AMCMC's
+Rao-Blackwellized burnin) are computed once and kept (8p bytes each).  The
+results are the same.  \code{prior = "ZS-full"} (which needs the full
+model when n > p) is then not available.  The other methods always keep
+the dense matrices.  With many columns, pass the predictors as a matrix
+column of \code{data} (\code{y ~ X}) rather than \code{y ~ .}: R's
+\code{terms()} builds a (p + 1) x p matrix for a formula of p terms and
+may need \code{--max-ppsize}.  For p > n use one of the truncated model
+priors (\code{tr.poisson}, \code{tr.beta.binomial},
+\code{tr.power.prior}).
+}
+
 \section{Saturated models, perfect fits and p > n}{
 
 For the mixtures of g-priors (\code{"JZS"}, \code{"hyper-g"} and

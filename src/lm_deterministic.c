@@ -46,7 +46,8 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
   double *Xwork, *Ywork, *wts, *coefficients,*probs,
     SSY, yty, mse_m, *se_m, pigamma,
     R2_m, RSquareFull, alpha, logmarg_m, shrinkage_m;
-  double *XtX, *XtY, *XtXwork, *XtYwork;
+  XtXmat *XtX;
+  double *XtY, *XtXwork, *XtYwork;
   int nobs, p, k, i, j, m, n, l, pmodel, *xdims, *model_m, *model;
   Bit **models;
   int rank_m;
@@ -66,7 +67,7 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
   yty = 0.0;
   SSY = 0.0;
 
-	PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
+	PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs, 0);
 
 
 	alpha = REAL(Ralpha)[0];
@@ -100,7 +101,7 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
 
     memset(se_m, 0.0, p*sizeof(double));
     memcpy(coefficients, XtY,  p*sizeof(double));
-    memcpy(XtXwork, XtX, p*p*sizeof(double));
+    memcpy(XtXwork, XtX->dense, (size_t) p*p*sizeof(double));
     memcpy(XtYwork, XtY,  p*sizeof(double));
 
     mse_m = yty;
@@ -147,7 +148,7 @@ SEXP deterministic(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit,
       for (j=0, l=0; j < pmodel; j++) {
            XtYwork[j] = XtY[model_m[j]];
            for  ( i = 0; i < pmodel; i++) {
-	       XtXwork[j*pmodel + i] = XtX[model_m[j]*p + model_m[i]];
+	       XtXwork[j*pmodel + i] = (i <= j) ? xtx_el(XtX, model_m[i], model_m[j]) : 0.0;
 	 }
       }
 

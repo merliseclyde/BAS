@@ -142,8 +142,9 @@ SEXP mcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	wts = REAL(Rweights);
 
 
-	double *XtXwork, *XtYwork,*XtX, *XtY, yty,SSY;
-	PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
+	XtXmat *XtX;
+	double *XtXwork, *XtYwork, *XtY, yty,SSY;
+	PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs, 1);
 
 
 	struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.

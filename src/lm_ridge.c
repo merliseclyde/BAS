@@ -54,10 +54,6 @@
    A and p(g) of order g^(-tau) (tau = 2 for the half-Cauchy prior, a/2
    for hyper-g), so when r/2 + tau <= 2. */
 
-/* element (a, b) of XtX, of which only the upper triangle is filled */
-static inline double xtx_sym(const double *XtX, int p, int a, int b) {
-  return (a <= b) ? XtX[(size_t) b * p + a] : XtX[(size_t) a * p + b];
-}
 
 /* the log Bayes factor (against the null model) of a ridge prior with g
    fixed, from the log determinant of A + I/g and the residual sum of
@@ -197,7 +193,7 @@ static int ridge_hc_nodes(const ridge_hc *hc, double *u, double *lf, double *ste
    marginal likelihood, R2 and the MSE are computed: the coefficients and
    standard errors are left at 0, which saves the O(q^2) work at each node
    of the quadrature (and the inverse for a fixed g). */
-static double ridge_fit(double *coef, double *se, const double *XtY, const double *XtX,
+static double ridge_fit(double *coef, double *se, const double *XtY, XtXmat *XtX,
                         const int *model_m, double *XtYwork, double *XtXwork,
                         double SSY, int pmodel, int p, int nobs, double *pmse_m,
                         int *rank_m, double alpha, int method, double *logmarg,
@@ -208,12 +204,12 @@ static double ridge_fit(double *coef, double *se, const double *XtY, const doubl
     if (model_m[j] == 0) ipos = j;
     else col[q++] = j;
   }
-  double nw = xtx_sym(XtX, p, 0, 0), ybar = XtY[0] / nw;
-  double *A = XtXwork, *b = XtYwork;
+  double nw = xtx_el(XtX, 0, 0), ybar = XtY[0] / nw;
+  double *A = xtx_work(XtX, (size_t) q * q, 0), *b = XtYwork;
   for (int i = 0; i < q; i++) {
     b[i] = XtY[model_m[col[i]]];
     for (int l = 0; l < q; l++)
-      A[(size_t) l * q + i] = xtx_sym(XtX, p, model_m[col[i]], model_m[col[l]]);
+      A[(size_t) l * q + i] = xtx_el(XtX, model_m[col[i]], model_m[col[l]]);
   }
   *rank_m = pmodel;
   double df = (double) (nobs - 1), S = SSY;
@@ -367,12 +363,13 @@ static double ridge_fit(double *coef, double *se, const double *XtY, const doubl
    mixtures of g-priors from FitModel() (pivoted Cholesky, MLEs) and
    gexpectations(), the ridge priors from ridge_fit() (posterior means).
    Returns R2. */
-double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
+double lm_fit_marginal(SEXP Rcoef_m, SEXP Rse_m, double *XtY, XtXmat *XtX, int *model_m,
                        double *XtYwork, double *XtXwork, double yty, double SSY,
                        int pmodel, int p, int nobs, int m, double *pmse_m, int *rank_m,
                        int pivot, double tol, double alpha, int method,
                        double RSquareFull, double *logmarg, double *shrinkage) {
   if (IS_RIDGE(method)) {
+    xtx_prepare(XtX, model_m, pmodel);
     const void *vmax = vmaxget();
     double R2 = ridge_fit(REAL(Rcoef_m), REAL(Rse_m), XtY, XtX, model_m, XtYwork,
                           XtXwork, SSY, pmodel, p, nobs, pmse_m, rank_m, alpha,
@@ -419,9 +416,10 @@ SEXP lm_ridge_fit(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodel, SEXP Ralpha, SEXP 
   SEXP RXwork = PROTECT(duplicate(X)), RYwork = PROTECT(duplicate(Y));
   int nobs = LENGTH(Y), p = INTEGER(getAttrib(X, R_DimSymbol))[1];
   int pmodel = LENGTH(Rmodel), rank_m;
-  double *XtX, *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m, logmarg;
+  XtXmat *XtX;
+  double *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m, logmarg;
   PrecomputeData(REAL(RXwork), REAL(RYwork), REAL(Rweights), &XtXwork, &XtYwork,
-                 &XtX, &XtY, &yty, &SSY, p, nobs);
+                 &XtX, &XtY, &yty, &SSY, p, nobs, 1);
   SEXP coef = PROTECT(allocVector(REALSXP, pmodel));
   SEXP se = PROTECT(allocVector(REALSXP, pmodel));
   double R2 = ridge_fit(REAL(coef), REAL(se), XtY, XtX, INTEGER(Rmodel), XtYwork,
@@ -452,14 +450,16 @@ SEXP lm_ridge_predict(SEXP Y, SEXP X, SEXP Rweights, SEXP Rmodels, SEXP Ralpha,
   SEXP RXwork = PROTECT(duplicate(X)), RYwork = PROTECT(duplicate(Y));
   int nobs = LENGTH(Y), p = INTEGER(getAttrib(X, R_DimSymbol))[1];
   int nnew = INTEGER(getAttrib(Xnew, R_DimSymbol))[0], M = LENGTH(Rmodels), rank_m;
-  double *XtX, *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m, logmarg;
+  XtXmat *XtX;
+  double *XtY, *XtXwork, *XtYwork, yty = 0.0, SSY = 0.0, mse_m, logmarg;
   PrecomputeData(REAL(RXwork), REAL(RYwork), REAL(Rweights), &XtXwork, &XtYwork,
-                 &XtX, &XtY, &yty, &SSY, p, nobs);
+                 &XtX, &XtY, &yty, &SSY, p, nobs, 1);
   SEXP ans = PROTECT(allocMatrix(REALSXP, nnew, M));
   SEXP mse = PROTECT(allocVector(REALSXP, M));
   for (int m = 0; m < M; m++) {
     SEXP Rmodel = VECTOR_ELT(Rmodels, m);
     int pmodel = LENGTH(Rmodel);
+    xtx_prepare(XtX, INTEGER(Rmodel), pmodel);
     const void *vmax = vmaxget();
     double *coef = (double *) R_alloc(pmodel, sizeof(double));
     double *se = (double *) R_alloc(pmodel, sizeof(double));

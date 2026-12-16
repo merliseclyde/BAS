@@ -101,8 +101,9 @@ SEXP mcmcbas(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP Rmodeldim,
   wts = REAL(Rweights);
 
 
-  double *XtX, *XtY, *XtXwork, *XtYwork, yty= 0.0, SSY=0.0;
-  PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs);
+  XtXmat *XtX;
+  double *XtY, *XtXwork, *XtYwork, yty= 0.0, SSY=0.0;
+  PrecomputeData(Xwork, Ywork, wts, &XtXwork, &XtYwork, &XtX, &XtY, &yty, &SSY, p, nobs, 0);
 
   struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var)); // Info about the model variables.
   probs =  REAL(Rprobs);

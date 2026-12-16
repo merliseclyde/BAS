@@ -71,3 +71,52 @@ test_that("amcmc.chain.diff and the chain.tol warning", {
                burnin.iterations = 200, amcmc.control = list(chains = 1))
   expect_true(all(is.na(f1$amcmc.chain.diff)))
 })
+
+test_that("the hybrid proposal (amcmc.control$active)", {
+  skip_on_cran()
+  d <- .uscrime()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  # an active set of the 5 variables with the largest means, one chain,
+  # forget, and all 15 variables (the full proposal, in another order)
+  for (ctl in list(list(active = 5), list(active = 8, chains = 1),
+                   list(active = 5, forget = TRUE, reorder = 0.5),
+                   list(active = 15, active.tol = 0),
+                   list(active = 5, active.update = TRUE),
+                   list(active = 5, active.update = TRUE, forget = TRUE, center = FALSE),
+                   list(active = 6, burnin = "ASI", active.update = TRUE))) {
+    set.seed(3)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                burnin.iterations = 2000, train.iterations = 2000, amcmc.control = ctl)
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+    expect_lte(length(f$amcmc.active), ctl$active)
+    expect_true(all(f$amcmc.active %in% f$namesx[-1]))
+  }
+  # the active set: the variables with the largest PIPs
+  set.seed(1)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
+              burnin.iterations = 2000, amcmc.control = list(active = 4))
+  expect_setequal(f$amcmc.active, ex$namesx[order(-ex$probne0)][2:5])
+  # no variable reaches active.tol: an independent proposal throughout
+  set.seed(1)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
+              burnin.iterations = 2000, amcmc.control = list(active = 4, active.tol = 0.9999))
+  expect_length(f$amcmc.active, 0)
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.05)
+})
+
+test_that("amcmc.control$active is checked", {
+  d <- .uscrime()
+  for (a in list(0, 1.5, "a", c(2, 3))) {
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(active = a)), "active")
+  }
+  expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                      amcmc.control = list(active = 3, active.tol = 1)), "active.tol")
+  expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                      amcmc.control = list(active = 3, batch = 1)), "batch")
+  expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                      amcmc.control = list(active = 3, active.update = NA)), "active.update")
+  expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                      importance.sampling = TRUE, amcmc.control = list(active = 3)),
+               "importance")
+})

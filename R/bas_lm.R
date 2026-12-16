@@ -107,6 +107,24 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' Zellner-Siow Cauchy prior, Empirical Bayes (local and global) g-priors.  AIC
 #' and BIC are also included, while a range of priors on the model space are available.
 #'
+#' @section Large p:
+#' The samplers keep \eqn{X'X} as two p x p matrices (16 p^2 bytes: 400 MB
+#' for p = 5000, 6.4 GB for p = 20000).  With \code{method = "MCMC"},
+#' \code{"ASI"} or \code{"AMCMC"}, when these would take more than
+#' \code{getOption("BAS.xtx.mb", 512)} MB, \eqn{X'X} is kept lazily: its
+#' entries for the variables of a model are computed when needed (O(n) each),
+#' and the columns \eqn{X'x_j} of the variables of the models whose
+#' conditional inclusion probabilities are computed (ASI, and AMCMC's
+#' Rao-Blackwellized burnin) are computed once and kept (8p bytes each).  The
+#' results are the same.  \code{prior = "ZS-full"} (which needs the full
+#' model when n > p) is then not available.  The other methods always keep
+#' the dense matrices.  With many columns, pass the predictors as a matrix
+#' column of \code{data} (\code{y ~ X}) rather than \code{y ~ .}: R's
+#' \code{terms()} builds a (p + 1) x p matrix for a formula of p terms and
+#' may need \code{--max-ppsize}.  For p > n use one of the truncated model
+#' priors (\code{tr.poisson}, \code{tr.beta.binomial},
+#' \code{tr.power.prior}).
+#'
 #' @section Saturated models, perfect fits and p > n:
 #' For the mixtures of g-priors (\code{"JZS"}, \code{"hyper-g"} and
 #' \code{"hyper-g-n"}), let d be the rank of a model including the intercept.
@@ -621,7 +639,26 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' difference between the chains in the inclusion probabilities of their
 #' proposals at the end of the burnin above which a warning is given
 #' (default 1, no warning; the differences are returned as
-#' \code{amcmc.chain.diff}).  Ignored with
+#' \code{amcmc.chain.diff}); \code{active}, the hybrid proposal for large
+#' p: \code{NULL} (the default; every variable dependent) or the largest
+#' number of variables in the active set, the variables that are dependent
+#' under the proposal.  The burnin uses an independent proposal (no sums of
+#' squares are kept); at its end the active set is fixed, the variables
+#' whose proposal mean is at least \code{active.tol} (default 0.01), at most
+#' \code{active} of them with the largest means, and put first in the order;
+#' the covariance is then learned on the active set only, and the other
+#' variables keep independent conditional probabilities, their means (as in
+#' ASI), so that an iteration costs O(k^2 + p) for an active set of k
+#' variables; \code{active.update}, TRUE to choose the active set again at
+#' each refactor at a power of 2 (a variable that enters starts with no
+#' covariance with the others).  With \code{active}, the defaults of
+#' \code{burnin} and \code{q0} are \code{"ASI"} and \code{min(1/2, 10/p)}
+#' for every chain: with strongly correlated predictors the coupled burnin
+#' from \code{initprobs} can add a whole correlated block at once and stay
+#' there.  The
+#' active set is returned as \code{amcmc.active}, and the proposal means at
+#' the end of the burnin as \code{amcmc.active.mean}.  Not with
+#' \code{batch = 1} or \code{importance.sampling = TRUE}.  Ignored with
 #' the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
@@ -725,6 +762,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' largest (\code{max}) and the root mean square (\code{rms}) over the
 #' variables of the range between the chains of the inclusion probabilities
 #' of their proposals (\code{NA} with one chain or no burnin)}
+#' \item{amcmc.active}{with \code{method = "AMCMC"} and
+#' \code{amcmc.control$active}, the names of the variables in the active set
+#' of the hybrid proposal, the most certain first}
 #' \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
 #' the MCMC stage (the first \code{n.Unique} models, or with
 #' \code{keep.first.stage = FALSE} the number dropped)}
@@ -1121,6 +1161,9 @@ bas.lm <- function(formula,
   tree.prob <- match.arg(tree.prob)
   asi <- .asi.control(asi.control)
   amc <- .amcmc.control(amcmc.control)
+  if (method == "AMCMC" && !is.null(amc$active) && isTRUE(importance.sampling)) {
+    stop("amcmc.control$active is not implemented with importance.sampling = TRUE")
+  }
   # with a prior on g in the ridge priors the conditional inclusion
   # probabilities use g at its posterior mode in each model (a plug-in):
   # fine for training the proposal of AMCMC, not as estimates
@@ -1351,6 +1394,15 @@ bas.lm <- function(formula,
 
 
   int <- TRUE # assume that an intercept is always included
+
+  # large p: the samplers MCMC, ASI and AMCMC keep X'X lazily (its columns as
+  # they are needed) when the dense p x p matrices would take more than
+  # getOption("BAS.xtx.mb", 512) MB; ZS-full needs the full model's R^2
+  if (prior == "ZS-full" && n > p && method %in% c("MCMC", "ASI", "AMCMC") &&
+      16 * as.numeric(p)^2 > getOption("BAS.xtx.mb", 512) * 2^20) {
+    stop("prior = \"ZS-full\" is not available with p this large; ",
+         "use \"ZS-null\" or \"JZS\"", call. = FALSE)
+  }
 
   method.num <- switch(
     prior,
@@ -1586,7 +1638,9 @@ bas.lm <- function(formula,
                              amc$RB.all, amc$center, amc$defensive,
                              amc$defensive.delta, amc$burnin.code[1],
                              1.0 - prob.rw, amc$local, amc$chains,
-                             .amcmc.q0(amc, p), amc$burnin.code, amc$batch)),
+                             .amcmc.q0(amc, p), amc$burnin.code, amc$batch,
+                             if (is.null(amc$active)) 0 else amc$active,
+                             amc$active.tol, amc$active.update)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1650,6 +1704,13 @@ bas.lm <- function(formula,
   }
   result$scale.x <- scale.x
   if (method == "AMCMC") {
+    # the active set of the hybrid proposal
+    if (!is.null(amc$active)) {
+      result$amcmc.active <- namesx[attr(result, "active")]
+      attr(result, "active") <- NULL
+      result$amcmc.active.mean <- attr(result, "active.mean")
+      attr(result, "active.mean") <- NULL
+    }
     # how far apart the chains were when their proposals were pooled
     d <- attr(result, "chain.diff")
     attr(result, "chain.diff") <- NULL
@@ -1800,11 +1861,15 @@ bas.lm <- function(formula,
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
                    RB.all = FALSE, center = TRUE, defensive = 0,
                    defensive.delta = 0.1, burnin = "coupled", local = 0,
-                   chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL)
+                   chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL,
+                   active = NULL, active.tol = 0.01, active.update = FALSE)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
   }
+  # the hybrid: ASI's kernel in the burnin unless asked otherwise (the
+  # coupled burnin can add a whole correlated block at once and stay there)
+  if (!is.null(control$active) && is.null(control$burnin)) defaults$burnin <- "ASI"
   out <- utils::modifyList(defaults, control)
   in01 <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 0 && x <= 1
   if (!in01(out$zeta)) stop("amcmc.control$zeta must be in [0, 1]")
@@ -1821,6 +1886,18 @@ bas.lm <- function(formula,
     stop("amcmc.control$chains must be a positive integer")
   }
   out$chains <- as.integer(out$chains)
+  if (!is.null(out$active) &&
+      !(is.numeric(out$active) && length(out$active) == 1 && !is.na(out$active) &&
+        out$active >= 1 && out$active == round(out$active))) {
+    stop("amcmc.control$active must be NULL or a positive integer")
+  }
+  if (!(is.numeric(out$active.tol) && length(out$active.tol) == 1 &&
+        !is.na(out$active.tol) && out$active.tol >= 0 && out$active.tol < 1)) {
+    stop("amcmc.control$active.tol must be in [0, 1)")
+  }
+  if (!is.null(out$active) && identical(as.numeric(out$batch), 1)) {
+    stop("amcmc.control$active needs batched adaptation (batch > 1)")
+  }
   if (is.null(out$batch)) {
     out$batch <- 0L   # C: max(32, the number of variables sampled)
   } else if (!(is.numeric(out$batch) && length(out$batch) == 1 && !is.na(out$batch) &&
@@ -1840,7 +1917,7 @@ bas.lm <- function(formula,
       any(!is.na(out$q0) & !(out$q0 > 0 & out$q0 < 1))) {
     stop("amcmc.control$q0 must be NULL, or one value in (0, 1) or NA for each chain")
   }
-  for (nm in c("forget", "RB", "RB.all", "center")) {
+  for (nm in c("forget", "RB", "RB.all", "center", "active.update")) {
     if (!(is.logical(out[[nm]]) && length(out[[nm]]) == 1 && !is.na(out[[nm]]))) {
       stop("amcmc.control$", nm, " must be TRUE or FALSE")
     }
@@ -1856,7 +1933,10 @@ bas.lm <- function(formula,
 .amcmc.q0 <- function(amc, p) {
   K <- amc$chains
   q0 <- if (is.null(amc$q0)) {
-    if (K > 1) c(NA, min(0.5, 10 / max(1, p - 1))) else NA
+    # the hybrid: every chain sparse (initprobs, from the marginal
+    # regressions, are high for a whole correlated block)
+    if (!is.null(amc$active)) min(0.5, 10 / max(1, p - 1))
+    else if (K > 1) c(NA, min(0.5, 10 / max(1, p - 1))) else NA
   } else amc$q0
   q0 <- rep_len(as.numeric(q0), K)
   q0[is.na(q0)] <- -1

@@ -34,11 +34,7 @@
 
 #include "bas.h"
 
-/* the (a, b) element of the symmetric X'X, of which only the upper
-   triangle is filled (dsyrk "U" in PrecomputeData()) */
-static inline double xtx_elt(double *XtX, int p, int a, int b) {
-  return (a <= b) ? XtX[b * p + a] : XtX[a * p + b];
-}
+
 
 /* the logistic function, without overflow */
 static inline double inv_logit(double x) {
@@ -55,7 +51,7 @@ static inline double inv_logit(double x) {
    neighbours are taken when there and to which those computed are added
    (ASI passes NULL). */
 int asi_conditionals(int *model, int pm, struct Var *vars, int n,
-                            int p, int nobs, double *XtX, double *XtY,
+                            int p, int nobs, XtXmat *XtX, double *XtY,
                             double yty, double SSY, double alpha, int method,
                             double RSquareFull, SEXP modelprior,
                             int noInclusionIs1, int bernoulli, double *hyper,
@@ -69,6 +65,10 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
     posS[j] = -1;
     if (model[j] == 1) { posS[j] = k; S[k++] = j; }
   }
+  /* lazy X'X: the columns of the model's variables (x_S'x_j for every j) */
+  if (XtX->dense == NULL) for (i = 0; i < k; i++) xtx_column(XtX, S[i]);
+  /* A: k x k, from X'X's workspace (the argument is not used) */
+  A = xtx_work(XtX, (size_t) (k > 0 ? k : 1) * (k > 0 ? k : 1), 1);
   /* the ridge priors: A = X_g'X_g + I/g on the columns other than the
      intercept (column 0), with the log determinant updated with the RSS.
      With a prior on g (half-Cauchy, hyper-g) the conditionals use g at its
@@ -77,7 +77,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
      of the inclusion probabilities), and the table of marginal likelihoods
      is not used, as they depend on that g. */
   int ridge = IS_RIDGE(method);
-  double g = alpha, lam = 0.0, nw = xtx_elt(XtX, p, 0, 0);
+  double g = alpha, lam = 0.0, nw = xtx_el(XtX, 0, 0);
   if (ridge && method != RIDGE_FIXED) {
     int q = 0, qn = k - (posS[0] >= 0);
     for (i = 0; i < k; i++) {
@@ -86,7 +86,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
       int ql = 0;
       for (l = 0; l < k; l++) {
         if (S[l] == 0) continue;
-        A[ql * qn + q] = xtx_elt(XtX, p, S[i], S[l]);
+        A[ql * qn + q] = xtx_el(XtX, S[i], S[l]);
         ql++;
       }
       q++;
@@ -97,7 +97,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
   if (ridge) lam = 1.0 / g;
   for (i = 0; i < k; i++) {
     b[i] = XtY[S[i]];
-    for (l = 0; l < k; l++) A[l * k + i] = xtx_elt(XtX, p, S[i], S[l]);
+    for (l = 0; l < k; l++) A[l * k + i] = xtx_el(XtX, S[i], S[l]);
     if (ridge && S[i] != 0) A[i * k + i] += lam;
   }
   F77_NAME(dpotrf)("U", &k, A, &k, &info FCONE);
@@ -129,13 +129,12 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
     lp_plus = compute_prior_probs(model, pm + 1, p, modelprior, noInclusionIs1);
     lp_minus = compute_prior_probs(model, pm - 1, p, modelprior, noInclusionIs1);
   }
+  model_cache_set_base(cache, model, vars);
   for (i = 0; i < n; i++) {
     j = vars[i].index;
     double diff, lpj;
     /* the neighbour with variable j flipped, from the table if there */
-    model[j] = 1 - model[j];
-    int cached = model_cache_lookup(cache, model, vars, &lmj, &cw);
-    model[j] = 1 - model[j];
+    int cached = model_cache_lookup_flip(cache, i, &lmj, &cw);
     if (model[j] == 1) {
       /* dropped: RSS + beta_j^2 / (A^{-1})_jj, and |A| / d with
          d = 1 / (A^{-1})_jj */
@@ -157,9 +156,9 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
       /* added: d = x_j'x_j (+ 1/g) - u'A^{-1}u, e = x_j'y - u'beta,
          RSS - e^2/d, and |A| d */
       if (!cached) {
-        double d = xtx_elt(XtX, p, j, j) + lam, e = XtY[j];
+        double d = xtx_el(XtX, j, j) + lam, e = XtY[j];
         for (l = 0; l < k; l++) {
-          w[l] = xtx_elt(XtX, p, S[l], j);
+          w[l] = xtx_el(XtX, S[l], j);
           e -= w[l] * beta[l];
         }
         for (l = 0; l < k; l++) {
@@ -173,7 +172,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
         } else {
           int rankj = k + 1;
           double RSSp = RSS;
-          if (d > 1e-10 * xtx_elt(XtX, p, j, j)) RSSp = RSS - e * e / d;
+          if (d > 1e-10 * xtx_el(XtX, j, j)) RSSp = RSS - e * e / d;
           else rankj = k;      /* collinear with the model: the fit is unchanged */
           R2 = 1.0 - RSSp / SSY;
           if (R2 < 0.0) R2 = 0.0;
@@ -183,11 +182,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
       lpj = bernoulli ? lp0 + log(hyper[j]) - log1p(-hyper[j]) : lp_plus;
       diff = (lmj + lpj) - (lm0 + lp0);
     }
-    if (!cached) {
-      model[j] = 1 - model[j];
-      model_cache_insert(cache, model, vars, lmj);
-      model[j] = 1 - model[j];
-    }
+    if (!cached) model_cache_insert_flip(cache, i, lmj);
     cond[i] = R_FINITE(diff) ? inv_logit(diff) : ((diff > 0) ? 1.0 : 0.0);
   }
   return 1;
@@ -302,9 +297,10 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   int imethod = INTEGER(method)[0];
   int i, j, c;
 
-  double *XtXwork, *XtYwork, *XtX, *XtY, yty = 0.0, SSY;
+  XtXmat *XtX;
+  double *XtXwork, *XtYwork, *XtY, yty = 0.0, SSY;
   PrecomputeData(REAL(RXwork), REAL(RYwork), REAL(Rweights), &XtXwork, &XtYwork,
-                 &XtX, &XtY, &yty, &SSY, p, nobs);
+                 &XtX, &XtY, &yty, &SSY, p, nobs, 1);
 
   struct Var *vars = (struct Var *) R_alloc(p, sizeof(struct Var));
   double *probs = REAL(Rprobs);
@@ -328,7 +324,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
   /* work space for the conditionals */
   int *S = (int *) R_alloc(p, sizeof(int)), *posS = (int *) R_alloc(p, sizeof(int));
-  double *Awork = (double *) R_alloc((size_t) p * p, sizeof(double));
+  double *Awork = NULL;  /* asi_conditionals() uses X'X's workspace */
   double *bwork = (double *) R_alloc(p, sizeof(double));
   double *betawork = (double *) R_alloc(p, sizeof(double));
   double *wwork = (double *) R_alloc(p, sizeof(double));
@@ -353,11 +349,32 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     wstar = (n > 0) ? wstar / n : 0.5;
   } else if (strcmp(family, "Beta-Binomial") == 0) {
     wstar = hyper[0] / (hyper[0] + hyper[1]);
+  } else if (strncmp(family, "Trunc-", 6) == 0 && n > 0) {
+    /* the truncated priors: the mean model size under the prior, with
+       P(size k) proportional to choose(n, k) exp(log prior(k)) (0.5 would
+       start the chains with half the variables: with p in the thousands,
+       models too large to fit) */
+    double *lw = (double *) R_alloc(n + 1, sizeof(double)), mx = R_NegInf;
+    for (int k = 0; k <= n; k++) {
+      lw[k] = lchoose((double) n, (double) k) +
+        compute_prior_probs(S, k + (p - n), p, modelprior, noInclusionIs1);
+      if (lw[k] > mx) mx = lw[k];
+    }
+    double sw = 0.0, sk = 0.0;
+    for (int k = 0; k <= n && R_FINITE(mx); k++) {
+      double w = exp(lw[k] - mx);
+      sw += w; sk += k * w;
+    }
+    if (sw > 0.0 && R_FINITE(sk)) wstar = fmin2(fmax2(sk / sw / n, 1.0 / n), 0.5);
   }
   double loga = 0.1 / (double) (n > 0 ? n : 1), logb = 1.0 - loga;
   double zetahat = nu / (wstar * (double) (n > 0 ? n : 1));
   if (zetahat > 1.0) zetahat = 0.1;
   if (zetahat <= loga) zetahat = 2.0 * loga;
+  /* inside (a, 1 - a), where its logit is finite (zetahat = 1, e.g. with a
+     prior mean size of nu, gave an infinite logit and a chain that did not
+     move) */
+  if (zetahat >= logb) zetahat = 1.0 - 2.0 * loga;
   double logitzeta = log(zetahat - loga) - log(logb - zetahat);
   double *Aprob = (double *) R_alloc(n + 1, sizeof(double));
   double *Dprob = (double *) R_alloc(n + 1, sizeof(double));

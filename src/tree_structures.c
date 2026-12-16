@@ -861,7 +861,7 @@ void CreateTree(NODEPTR branch, struct Var *vars, int *bestmodel,
   }
 }
 //caller is responsible to call UNPROTECT(2);
-double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m,
+double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, XtXmat *XtX, int *model_m,
                 double *XtYwork, double *XtXwork, double yty, double SSY, int pmodel, int p,
                 int nobs, int m, double *pmse_m, int *rank_m, int pivot, double tol) {
   
@@ -869,10 +869,11 @@ double FitModel(SEXP Rcoef_m, SEXP Rse_m, double *XtY, double *XtX, int *model_m
   double *se_m = REAL(Rse_m);
   
   
-  for (int j=0; j < pmodel; j++) { //subsetting matrix
+  XtXwork = xtx_work(XtX, (size_t) pmodel * pmodel, 0);
+  for (int j=0; j < pmodel; j++) { //subsetting matrix (the upper triangle is used)
     XtYwork[j] = XtY[model_m[j]];
     for  ( int i = 0; i < pmodel; i++) {
-      XtXwork[j*pmodel + i] = XtX[model_m[j]*p + model_m[i]];
+      XtXwork[j*pmodel + i] = (i <= j) ? xtx_el(XtX, model_m[i], model_m[j]) : 0.0;
     }
   }
   *pmse_m = yty;
