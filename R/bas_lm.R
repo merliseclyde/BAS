@@ -605,7 +605,20 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' proposal, the same for every variable, in (0, 1), or \code{NA} for
 #' \code{initprobs} (recycled; default \code{NA} with one chain, and with
 #' several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
-#' sparse; chains with the same start learn the same region).  Ignored with
+#' sparse; chains with the same start learn the same region);
+#' \code{batch}, the number of iterations between updates of the learned
+#' covariance and its Cholesky factor: the vectors of the models visited are
+#' buffered and added to the sums of squares at once (a BLAS-3 update), and
+#' the factor is computed again, so that the proposal, and the conditional
+#' probabilities of the current model, stay fixed in between (default
+#' \code{NULL}: \code{max(32, n)}, with \code{n} the number of variables
+#' sampled; 1 updates the factor by a rank-one update at every iteration, as
+#' in earlier versions, which costs several times as much per iteration for
+#' 100 variables); and \code{chain.tol}, with several chains, the largest
+#' difference between the chains in the inclusion probabilities of their
+#' proposals at the end of the burnin above which a warning is given
+#' (default 1, no warning; the differences are returned as
+#' \code{amcmc.chain.diff}).  Ignored with
 #' the other methods.
 #' @param FPS deprecated; use \code{postprob.method} ("none" is
 #' \code{"normalize.ML"} and "Bayes_HT" is \code{"BFPS"} for
@@ -704,6 +717,11 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' conditional probabilities of each variable given the others}
 #' \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 #' proposals that changed the model, and the final scale of the proposal}
+#' \item{amcmc.chain.diff}{with \code{method = "AMCMC"}, how far apart the
+#' chains are at the end of the burnin, when their proposals are pooled: the
+#' largest (\code{max}) and the root mean square (\code{rms}) over the
+#' variables of the range between the chains of the inclusion probabilities
+#' of their proposals (\code{NA} with one chain or no burnin)}
 #' \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
 #' the MCMC stage (the first \code{n.Unique} models, or with
 #' \code{keep.first.stage = FALSE} the number dropped)}
@@ -1563,7 +1581,7 @@ bas.lm <- function(formula,
                              amc$RB.all, amc$center, amc$defensive,
                              amc$defensive.delta, amc$burnin.code[1],
                              1.0 - prob.rw, amc$local, amc$chains,
-                             .amcmc.q0(amc, p), amc$burnin.code)),
+                             .amcmc.q0(amc, p), amc$burnin.code, amc$batch)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1626,6 +1644,18 @@ bas.lm <- function(formula,
     result$mle.se <- NULL
   }
   result$scale.x <- scale.x
+  if (method == "AMCMC") {
+    # how far apart the chains were when their proposals were pooled
+    d <- attr(result, "chain.diff")
+    attr(result, "chain.diff") <- NULL
+    result$amcmc.chain.diff <- c(max = d[1], rms = d[2])
+    if (amc$chains > 1 && is.finite(d[1]) && d[1] > amc$chain.tol) {
+      warning(sprintf(paste0("the %d chains of AMCMC disagree at the end of the burnin ",
+                             "(inclusion probabilities of their proposals up to %.2f apart, ",
+                             "amcmc.control$chain.tol = %.2f): the burnin may be too short"),
+                      amc$chains, d[1], amc$chain.tol), call. = FALSE)
+    }
+  }
   if (!is.null(scale.x) && coefficients) {
     un <- .ridge.unscale(result$mle, result$mle.se, result$which, scale.x)
     result$mle <- un$mle
@@ -1765,7 +1795,7 @@ bas.lm <- function(formula,
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
                    RB.all = FALSE, center = TRUE, defensive = 0,
                    defensive.delta = 0.1, burnin = "coupled", local = 0,
-                   chains = 2L, q0 = NULL)
+                   chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1776,6 +1806,7 @@ bas.lm <- function(formula,
   if (!in01(out$eps)) stop("amcmc.control$eps must be in [0, 1]")
   if (!in01(out$reorder)) stop("amcmc.control$reorder must be in [0, 1]")
   if (!in01(out$defensive)) stop("amcmc.control$defensive must be in [0, 1]")
+  if (!in01(out$chain.tol)) stop("amcmc.control$chain.tol must be in [0, 1]")
   if (!(in01(out$local) && out$local < 1)) stop("amcmc.control$local must be in [0, 1)")
   if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
     stop("amcmc.control$defensive.delta must be in [0, 0.5)")
@@ -1785,6 +1816,12 @@ bas.lm <- function(formula,
     stop("amcmc.control$chains must be a positive integer")
   }
   out$chains <- as.integer(out$chains)
+  if (is.null(out$batch)) {
+    out$batch <- 0L   # C: max(32, the number of variables sampled)
+  } else if (!(is.numeric(out$batch) && length(out$batch) == 1 && !is.na(out$batch) &&
+               out$batch >= 1 && out$batch == round(out$batch))) {
+    stop("amcmc.control$batch must be NULL or a positive integer")
+  }
   kernels <- c("coupled", "add-delete-swap", "ASI")
   if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&
         length(out$burnin) <= out$chains && all(out$burnin %in% kernels))) {

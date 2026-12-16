@@ -36,6 +36,25 @@ static double amc_logq_mix(double ld, double li, double a) {
 }
 
 
+/* batched adaptation (amcmc.control$batch = B > 1): the proposal of chain
+   `chain` (object ob: the chain's own in the burnin, the shared one after)
+   is fixed between flushes, so the conditionals of the chain's current
+   model, and its log q, are kept (ch_acur, ch_lq) until the proposal
+   changes (q_ver).  Computes them if they are not current; returns log q. */
+static double amc_current_lq(int chain, int ob, const double *x, const double *mq,
+                             const double *R, const int *ord, int n, double delta,
+                             double *ch_acur, double *ch_lq, int *ch_obj, int *ch_ver,
+                             const int *q_ver, double *zw) {
+  double *ac = ch_acur + (size_t) chain * n;
+  if (ch_obj[chain] != ob || ch_ver[chain] != q_ver[ob]) {
+    amc_conditionals(x, mq, R, ord, n, delta, ac, zw);
+    double lq = 0.0;
+    for (int k = 0; k < n; k++) lq += (x[ord[k]] == 1.0) ? log(ac[k]) : log1p(-ac[k]);
+    ch_lq[chain] = lq; ch_obj[chain] = ob; ch_ver[chain] = q_ver[ob];
+  }
+  return ch_lq[chain];
+}
+
 // [[register]]
 SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
               SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior, SEXP Rupdate,
@@ -230,6 +249,11 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   const double *chain_q0 = REAL(Rcontrol) + 13;
   const double *chain_kernel = REAL(Rcontrol) + 13 + K;
   int sepburn = (K > 1 && burn > 0);
+  /* batched adaptation: the moments and the factor of the proposal are
+     updated every B iterations (B = 1: every iteration, by rank-1 updates;
+     0: B = max(32, n), set below once n is known) */
+  int B = (int) REAL(Rcontrol)[13 + 2 * K];
+  if (B < 0) B = 1;
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -273,6 +297,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
   /* the moments of the indicators (vars order) and the proposal */
   int nn = (n > 0) ? n : 1;
+  if (B == 0) B = (n > 32) ? n : 32;
   double tmom = 0.0;
   double *gbar = (double *) R_alloc(nn, sizeof(double));
   double *SS = (double *) R_alloc(nn * nn, sizeof(double));
@@ -392,6 +417,35 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     asi_lz = ch_lz[0];
   }
 
+  /* batched adaptation: for each proposal (K chains in the burnin, then the
+     shared one, index K) its mean q_mu, fixed between flushes, the buffer
+     of the vectors u (n x B) and the version; for each chain the cached
+     conditionals of its current model */
+  int batched = (B > 1 && n > 0);
+  double *q_mu = NULL, *q_U = NULL, *ch_acur = NULL, *ch_lq = NULL, *bnew = NULL;
+  int *q_nb = NULL, *q_ver = NULL, *ch_ver = NULL, *ch_obj = NULL;
+  if (batched) {
+    q_mu = (double *) R_alloc((size_t) (K + 1) * n, sizeof(double));
+    q_U = (double *) R_alloc((size_t) (K + 1) * n * B, sizeof(double));
+    q_nb = (int *) R_alloc(K + 1, sizeof(int));
+    q_ver = (int *) R_alloc(K + 1, sizeof(int));
+    ch_acur = (double *) R_alloc((size_t) K * n, sizeof(double));
+    ch_lq = (double *) R_alloc(K, sizeof(double));
+    ch_ver = (int *) R_alloc(K, sizeof(int));
+    ch_obj = (int *) R_alloc(K, sizeof(int));
+    bnew = (double *) R_alloc(n, sizeof(double));
+    for (int o = 0; o <= K; o++) {
+      q_nb[o] = 0; q_ver[o] = 0;
+      for (i = 0; i < n; i++) {
+        double q0 = (o < K) ? AMC_Q0(o, i) : mu0[i];
+        q_mu[(size_t) o * n + i] = fmin2(fmax2(q0, kappa), 1.0 - kappa);
+      }
+    }
+    for (int c = 0; c < K; c++) { ch_ver[c] = -1; ch_obj[c] = -1; }
+  }
+  int ob = K, coupled_it = 0;
+  double lqnew = 0.0;
+
   GetRNGstate();
 
 
@@ -474,6 +528,11 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      adaptation stops after the training and the MCMC_Iterations are drawn
      independently from the frozen proposal */
 
+  /* how far apart the chains are at the end of their separate burnins: the
+     largest and the RMS (over the variables) range between the chains of
+     the means of their proposals (amcmc.control$chain.tol) */
+  double chain_diff[2] = {NA_REAL, NA_REAL};
+
   int total = Bt + nMCMC;
   int nadapt = IS ? Bt : total;           /* the adaptive iterations */
   double reorder_until = reorder * (double) nadapt;
@@ -490,6 +549,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
          squares of each chain about its own mean (the proposal mean with
          center, else the running mean), gets the spread between the
          chains, sum_c t_c (m_c - m)(m_c - m)^T, about the pooled mean m */
+      if (batched)
+        for (int c = 0; c < K; c++)
+          amc_flush(ch_SS + (size_t) c * n * n, q_U + (size_t) c * n * B, &q_nb[c], n);
       gbar = gbar_sh; SS = SS_sh; Rf = Rf_sh; sumpi = sumpi_sh; mu0 = mu0_sh;
       ord = ord_sh;
       tmom = 0.0; countpi = 0.0;
@@ -503,6 +565,20 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         }
       }
       AMC_MEAN(mu);
+      chain_diff[0] = 0.0; chain_diff[1] = 0.0;
+      for (i = 0; i < n; i++) {
+        double lo = 1.0, hi = 0.0;
+        for (int c = 0; c < K; c++) {
+          double mc = center ?
+            fmin2(fmax2((n_pi * ch_mu0[c * n + i] + ch_sumpi[c * n + i]) /
+                        (n_pi + ch_count[c]), kappa), 1.0 - kappa) :
+            ch_gbar[c * n + i];
+          lo = fmin2(lo, mc); hi = fmax2(hi, mc);
+        }
+        chain_diff[0] = fmax2(chain_diff[0], hi - lo);
+        chain_diff[1] += (hi - lo) * (hi - lo);
+      }
+      chain_diff[1] = sqrt(chain_diff[1] / (double) n);
       memset(SS, 0, (size_t) n * n * sizeof(double));
       for (int c = 0; c < K; c++) {
         const double *Sc = ch_SS + (size_t) c * n * n;
@@ -520,6 +596,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       if ((double) burn <= reorder_until) amc_order(mu, ord, n, uw);
       else memcpy(ord, ch_ord, n * sizeof(int));
       amc_refactor(Rf, SS, ord, n, kridge);
+      if (batched) {
+        memcpy(q_mu + (size_t) K * n, mu, n * sizeof(double));
+        q_ver[K]++;
+      }
     }
 
     /* the chain of this iteration */
@@ -539,11 +619,14 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       SS = ch_SS + (size_t) chain * n * n; Rf = ch_Rf + (size_t) chain * n * n;
       tmom = ch_tmom[chain]; countpi = ch_count[chain];
     }
+    ob = (sepburn && m < burn) ? chain : K;
+    coupled_it = 0;
 
     if (frozen && m == Bt) {
       /* freeze the proposal: the conditionals in vars order from k I + S,
          for GetNextModel_AMC() and cond_prob() */
       Cov = (double *) R_alloc(nn * nn, sizeof(double));
+      if (batched) amc_flush(SS, q_U + (size_t) K * n * B, &q_nb[K], n);
       if (n > 0) amc_freeze(Cov, SS, n, kridge);
       AMC_MEAN(marg_probs);
       for (i = 0; i < n; i++) real_model[i] = xcur[i];
@@ -607,13 +690,26 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       AMC_MEAN(mu);
       asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
       amc_conditionals(xcur, mu, Rid, ord, n, delta, acur, zw);
-      lqdiff = amc_propose(xcur, yprop, mu, Rid, ord, n, delta, asi_zeta, 0, acur, zw);
+      lqdiff = amc_propose(xcur, yprop, mu, Rid, ord, n, delta, asi_zeta, 0, acur, zw, NULL);
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     } else if (n > 0) {
-      AMC_MEAN(mu);
-      amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
-      int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
-      lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, zeta, indep, acur, zw);
+      if (batched) {
+        /* the proposal is fixed since the last flush: the conditionals of
+           the current model are cached */
+        double *mq = q_mu + (size_t) ob * n;
+        amc_current_lq(chain, ob, xcur, mq, Rf, ord, n, delta, ch_acur, ch_lq, ch_obj,
+                       ch_ver, q_ver, zw);
+        int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
+        lqnew = amc_propose_lq(xcur, yprop, mq, Rf, ord, n, delta, zeta, indep,
+                               ch_acur + (size_t) chain * n, zw, bnew);
+        lqdiff = lqnew - ch_lq[chain];
+        coupled_it = 1;
+      } else {
+        AMC_MEAN(mu);
+        amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
+        int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
+        lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, zeta, indep, acur, zw, NULL);
+      }
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     }
 
@@ -703,6 +799,15 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       memcpy(modelold, model, sizeof(int)*p);
       for (i = 0; i < n; i++) xcur[i] = (double) modelold[vars[i].index];
       rbstatus = 0;
+      if (batched) {
+        if (coupled_it) {
+          /* the conditionals of the new state are those of the proposal */
+          memcpy(ch_acur + (size_t) chain * n, bnew, n * sizeof(double));
+          ch_lq[chain] = lqnew;
+        } else {
+          ch_ver[chain] = -1;
+        }
+      }
     } else  {
       if (newmodel == 1 && R_FINITE(logprior_m) && !(frozen && !R_FINITE(pigammanew))) {
         model_cache_insert(cache, model, vars, logmarg_m);
@@ -737,6 +842,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
          otherwise */
       if (frozen) {
         REAL(sampleprobs)[old_loc] = pigammaold;
+      } else if (n > 0 && batched) {
+        REAL(sampleprobs)[old_loc] =
+          amc_current_lq(chain, ob, xcur, q_mu + (size_t) ob * n, Rf, ord, n, delta,
+                         ch_acur, ch_lq, ch_obj, ch_ver, q_ver, zw);
       } else if (n > 0) {
         amc_conditionals(xcur, mu, Rf, ord, n, delta, acur, zw);
         double lq = 0.0;
@@ -753,7 +862,19 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
        t = 2^m >= 16 forget half the weight of the draws so far, reorder
        (in the first part of the run) and refactor */
     if (!frozen && n > 0) {
-      amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww, center ? mu : NULL);
+      /* batched: the first B iterations of each proposal (each chain's in
+         the burnin; the shared one) update it at every iteration, as with
+         batch = 1, so that its mean moves while the chain starts (with a
+         fixed mean, the antithetic proposal from the initial model can be
+         the same rejected model over and over); then in batches */
+      int it_next = (sepburn && m < burn) ? ch_it[chain] + 1 : m + 1;
+      int early = batched && it_next <= B;
+      if (batched && !early)
+        amc_update_buffered(xcur, &tmom, gbar, q_U + (size_t) ob * n * B, &q_nb[ob], n,
+                            center ? q_mu + (size_t) ob * n : NULL);
+      else
+        amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww,
+                   center ? (batched ? q_mu + (size_t) ob * n : mu) : NULL);
       if (rbcond != NULL && m < rb_until && rbstatus == 0)
         rbstatus = asi_conditionals(modelold, pmodel_old, vars, n, p, nobs, XtX, XtY,
                                     yty, SSY, alpha, INTEGER(method)[0], RSquareFull,
@@ -770,7 +891,21 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       countpi += 1.0;
       /* the schedule of each chain in the burnin, then of all */
       int it = (sepburn && m < burn) ? ++ch_it[chain] : m + 1;
-      if (it >= 16 && (it & (it - 1)) == 0) {
+      int pow2 = (it >= 16 && (it & (it - 1)) == 0);
+      if (early && !pow2) {
+        /* the factor was updated (rank 1); the mean moves */
+        AMC_MEAN(q_mu + (size_t) ob * n);
+        q_ver[ob]++;
+      } else if (batched && (pow2 || q_nb[ob] >= B)) {
+        /* flush: S += U U^T, and (below, or now) refactor */
+        amc_flush(SS, q_U + (size_t) ob * n * B, &q_nb[ob], n);
+        if (!pow2) {
+          amc_refactor(Rf, SS, ord, n, kridge);
+          AMC_MEAN(q_mu + (size_t) ob * n);
+          q_ver[ob]++;
+        }
+      }
+      if (pow2) {
         if (forget) {
           tmom /= 2.0;
           for (i = 0; i < n * n; i++) SS[i] /= 2.0;
@@ -782,6 +917,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
           amc_order(mu, ord, n, uw);
         }
         amc_refactor(Rf, SS, ord, n, kridge);
+        if (batched) {
+          AMC_MEAN(q_mu + (size_t) ob * n);
+          q_ver[ob]++;
+        }
       }
     }
     if (sepburn && n > 0 && m < burn) {
@@ -911,6 +1050,11 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 	  SET_VECTOR_ELT(ANS, 13, resizeVector(Rcounts, nUnique));
 	}	 
 
+
+	SEXP Rdiff = PROTECT(allocVector(REALSXP, 2));
+	REAL(Rdiff)[0] = chain_diff[0]; REAL(Rdiff)[1] = chain_diff[1];
+	setAttrib(ANS, install("chain.diff"), Rdiff);
+	UNPROTECT(1);
 
 	PutRNGstate();
     UNPROTECT(nProtected);

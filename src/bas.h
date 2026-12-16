@@ -449,7 +449,13 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
                       int n, double delta, double *pr, double *z);
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double zeta, int indep,
-                   const double *a, double *z);
+                   const double *a, double *z, double *bout);
+void amc_update_buffered(const double *x, double *t, double *gbar, double *U, int *nb,
+                         int n, const double *center);
+void amc_flush(double *S, double *U, int *nb, int n);
+double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
+                      const int *ord, int n, double delta, double zeta, int indep,
+                      const double *a, double *z, double *bout);
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
 void amc_order(const double *mu, int *ord, int n, double *work);
 void amc_update(const double *x, double *t, double *gbar, double *S, double *R,

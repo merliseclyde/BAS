@@ -1,0 +1,892 @@
+% !Rnw weave = knitr
+% Draft: adaptive dependent-Bernoulli MCMC 
+%   Build from this directory with
+%   BAS_LIB=<library with the BAS build> 
+%   Rscript -e 'knitr::knit("amcmc.Rnw")' 
+%   latexmk -pdf amcmc.tex  %   (runs biber)
+%   ~/bin/biber-arm64/biber amcmc % to rerun biber after adding new files
+% TinyTeX's universal biber can fail with "extracting arm64 binary with lipo
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsfonts,amsthm,bm}
+\usepackage{booktabs,array}
+\usepackage[backend=biber,
+    style=authoryear,
+    date=year,
+    natbib=true,
+    maxbibnames=99,
+    maxcitenames=2,
+    url=false,
+    doi=true,
+    uniquename=false,
+    uniquelist=true,
+    eprint=false,
+    giveninits=true
+]{biblatex}
+\DeclareNameAlias{sortname}{family-given}
+\addbibresource{amcmc.bib}
+\usepackage{xcolor}
+\usepackage{framed}
+\setcounter{biburlnumpenalty}{100}\setcounter{biburlucpenalty}{100}\setcounter{biburllcpenalty}{100}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+\DeclareMathAlphabet\mathbfcal{OMS}{cmsy}{b}{n}
+%\input{proposal/macros}
+% macros.tex defines \Cov as \textsf{E}; covariance here
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\bgam}{\boldsymbol{\gamma}}
+\newcommand{\Gam}{\Gamma}
+\newcommand{\Samp}{\mathcal{S}}
+\newcommand{\E}{\mathsf{E}}
+\def\Cov{\textsf{Cov}}
+\newcommand{\code}[1]{\texttt{#1}}
+\DeclareMathOperator{\clamp}{clamp}
+
+\title{Super-population models for sampling with replacement\\
+  and without replacement for Bayesian Variable Selection}
+\author{Merlise A Clyde}
+\date{\today}
+
+\emergencystretch=3em
+
+\definecolor{shadecolor}{rgb}{1,0.97,0.88}
+\newenvironment{authornote}{\begin{shaded}\noindent\textbf{Notes for the
+  authors (to be removed)}\par\smallskip}{\end{shaded}}
+\newenvironment{algbox}[1]{\begin{framed}\noindent\textbf{#1}\par}{\end{framed}}
+
+
+
+\begin{document}
+
+<<setup, include=FALSE>>=
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      cache.path = "cache/", fig.path = "figure/")
+# a library with the BAS build to use (as for tools/benchmarks): set
+# BAS_LIB, or use the installed BAS
+lib <- Sys.getenv("BAS_LIB", unset = NA)
+if (!is.na(lib)) library(BAS, lib.loc = lib) else library(BAS)
+@
+
+\maketitle
+
+\begin{authornote}
+
+
+\textbf{Finite-population estimation for BMA.}  The
+  adaptation of Paper~AMCMC is \emph{frozen}, and models are then drawn
+  independently from $q$ (with replacement, importance sampling) or
+  without replacement (the dependent tree of \code{BAS}): HT, HH and the
+  BFPS super-population models (Basu, GS; $q$ and $\tilde\pi$),
+  ignorability, missing mass, the marginals $P_q$ from the tree.
+  Audience: Bayesian computation and survey-sampling inference
+  (\emph{JASA T\&M}, \emph{Bayesian Analysis}, \emph{JRSS-B}).  Material:
+  \code{tools/notes/BFPS.tex} and \code{tools/benchmarks/bfps-models.R}.
+
+
+
+\emph{What Paper~AMCMC has to show.}  That the coupled AMCMC beats ASI and
+add--delete--swap at equal computing time where the indicators are
+dependent, and loses little where they are not or is at least on par with them to use for FPS
+
+\emph{What Paper~BFPS has to show.} That using admissible estimators of model probabilities, pips and predictions improves over the MC freq estimators.   Proof that MC freq are in admissible and that HT and Bayes estimators dominate MC freq.
+
+\end{authornote}
+
+\section{Set-up}
+
+A model is a vector of indicators $\bgam \in \{0,1\}^p$.  Write $\Gam$ for
+the models with positive prior probability (with \code{force.heredity =
+TRUE}, the models that satisfy the constraints).  The target is
+\[
+  p(\bgam \mid Y) = \frac{m(\bgam)}{C}, \qquad
+  m(\bgam) = p(Y \mid \bgam)\, p(\bgam), \qquad
+  C = \sum_{\bgam \in \Gam} m(\bgam),
+\]
+together with the marginal inclusion probabilities (PIPs)
+$\pi_j = \sum_{\bgam} \gamma_j\, m(\bgam) / C$ and Bayesian model averages
+$\bar h = \sum_{\bgam} h(\bgam)\, m(\bgam)/C$ (coefficients, predictions).
+When $|\Gam|$ is too large to enumerate, $m$ is known only on a sample of
+models, and $C$ (equivalently, the posterior mass of the models not
+sampled) has to be estimated.  We treat the model space as a finite
+population with ``response'' $m(\bgam)$ and estimate its total $C$ by the
+posterior mean under a super-population model (Bayesian finite population
+sampling, BFPS; Clyde, ``Estimating posterior model probabilities via
+Bayesian model based sampling'').
+
+Both AMCMC with importance sampling and MCMC+BAS are \emph{two-stage}
+samplers:
+\begin{enumerate}
+\item \textbf{First stage} (\code{burnin.iterations}, then
+  \code{train.iterations}): a Markov chain whose visits estimate a sampling
+  distribution $q$ on $\Gam$.
+\item \textbf{Second stage}: models drawn from $q$, either
+  \emph{with replacement} (AMCMC, $T$ = \code{MCMC.iterations} draws) or
+  \emph{without replacement} from a binary tree (MCMC+BAS, $n$ =
+  \code{n.models} distinct models).
+\end{enumerate}
+BFPS uses only the models of the second stage, $\Samp$, the set of distinct
+models drawn from $q$, with $n = |\Samp|$.  The models visited only in the
+first stage were not drawn from $q$ (the first stage is what estimates
+$q$), and are dropped (\code{keep.first.stage = FALSE}, forced for BFPS;
+Section~\ref{sec:first}).
+
+\section{The sampling distributions $q$}
+\label{sec:q}
+
+The variables that are sampled are put in an order $v_1, \dots, v_{n_v}$
+(with heredity constraints, parents before their children); the others are
+fixed (always included).  Every $q$ below is a sequential product of
+conditional Bernoulli probabilities,
+\begin{equation}
+  q(\bgam) = \prod_{k=1}^{n_v} \rho_k(\bgam_{<k})^{\gamma_{v_k}}
+  \bigl(1 - \rho_k(\bgam_{<k})\bigr)^{1 - \gamma_{v_k}},
+  \qquad \bgam_{<k} = (\gamma_{v_1}, \dots, \gamma_{v_{k-1}}),
+  \label{eq:q}
+\end{equation}
+so that $q$ is a proper distribution ($\sum_{\bgam} q(\bgam) = 1$) and
+$\log q(\bgam)$ is computed exactly for any model, sampled or not.  This is
+what BFPS needs: $q$ is a known ``size'' variable for every unit of the
+population.
+
+\paragraph{Heredity.}  With \code{force.heredity}, \code{got\_parents()}
+overrides the probability at a node: $\rho_k = 0$ if a parent of $v_k$ is
+not in $\bgam_{<k}$, and $\rho_k = 1$ if another column of the same term
+(another level of the same factor) is in $\bgam_{<k}$.  Then $q(\bgam) = 0$
+exactly for the models that violate the constraints, so that $q$ is a
+distribution on $\Gam$, the support of the prior.
+
+\paragraph{Independent tree (\code{tree.prob = "independent"}).}
+$\rho_k(\bgam_{<k}) = \rho_{v_k}$, apart from the heredity overrides.  At
+the start of the BAS stage, $\rho_j$ is the PIP of variable $j$ estimated
+from the models of the MCMC stage (renormalized marginal likelihoods,
+\code{compute\_margprobs()}), bounded to $[0.025, 0.975]$
+(\code{update\_probs()}, which keeps the previous probabilities, from
+\code{initprobs}, if the PIPs differ from them by less than 0.025 in root
+mean square).  Without constraints,
+$q(\bgam) = \prod_j \rho_j^{\gamma_j}(1-\rho_j)^{1-\gamma_j}$.
+
+\paragraph{Dependent tree (\code{tree.prob = "dependent"}).}  The proposal
+of AMCMC: $\rho_k$ is the prediction of $\gamma_{v_k}$ from the linear
+regression on $\bgam_{<k}$ implied by a mean $\mu$ and covariance
+$\Sigma$ of the indicators,
+\begin{equation}
+  \rho_k(\bgam_{<k}) = \clamp\Bigl(\mu_k + \sum_{i<k} \beta_{ki}
+    (\gamma_{v_i} - \mu_i);\ \delta, 1 - \delta\Bigr),
+  \label{eq:dep}
+\end{equation}
+with $\beta_{k\cdot}$ read from the inverse of the Cholesky factor of
+$\Sigma$ (\code{cond\_prob()}), $\delta$ = \code{delta} (default 0.025),
+and the heredity overrides on top (\code{node\_prob\_AMC()}).  The first
+stage gives $\mu$ = the frequencies of the indicators over the $N$ counted
+training iterations, and
+\[
+  \Sigma = \frac{\sum_t (\bgam^{(t)} - \mu)(\bgam^{(t)} - \mu)^\top
+    + \tfrac14(\lambda - n_v - 1) I}{N + \lambda - n_v - 1}
+\]
+(\code{update\_Cov()}), the posterior mean under an inverse-Wishart prior
+centered at the covariance $\tfrac14 I$ of independent Bernoulli(1/2)
+indicators.
+
+\paragraph{Adaptation within the second stage.}  For AMCMC, $q$ is fixed
+after the training.  For MCMC+BAS, the tree is updated every
+\code{update} models of the BAS stage (from the renormalized PIPs of the
+models sampled so far for the independent tree; from the moments of the MCMC
+stage pooled with those under the renormalized posterior probabilities of
+the models sampled so far for the dependent tree), and the estimators use
+the final $q$ for every model in $\Samp$.  These notes set the adaptation
+aside: take $q$ fixed in the second stage.
+
+\section{The two designs}
+
+\paragraph{With replacement (AMCMC, \code{importance.sampling = TRUE}).}
+$\bgam^{(1)}, \dots, \bgam^{(T)}$ are i.i.d.\ draws from $q$, every one kept
+(no Metropolis--Hastings step).  $\Samp$ is the set of distinct models, and
+model $i$ is drawn $n_i \ge 1$ times.  The inclusion probability is
+$\pi_i = 1 - (1 - q_i)^T$, which the design-based HT estimator uses.
+
+\paragraph{Without replacement (MCMC+BAS).}  The tree stores at each node
+the conditional probability of the $1$ branch given the path, for the
+probability left after removing the models already sampled.  Drawing a path
+from the root gives the next model; then its probability is removed from
+every node on its path.  If the conditional probability of the rest of the
+path of $\bgam$ from node $t$ is $\pi_t(\bgam)$, the node probability is
+updated to
+\[
+  \rho_t \leftarrow
+  \begin{cases}
+    \dfrac{\rho_t - \pi_t(\bgam)}{1 - \pi_t(\bgam)} & \text{if $\bgam$ takes
+      the $1$ branch at $t$},\\[2ex]
+    \dfrac{\rho_t}{1 - \pi_t(\bgam)} & \text{if $\bgam$ takes the $0$
+      branch}
+  \end{cases}
+\]
+(\code{update\_tree\_range()}, \code{update\_tree\_AMC()}).  This is
+successive sampling (sampling proportional to size without replacement):
+\[
+  \Pr(\bgam_k = \bgam \mid \bgam_1, \dots, \bgam_{k-1}) =
+  \frac{q(\bgam)}{1 - \sum_{l < k} q(\bgam_l)}, \qquad
+  \bgam \notin \{\bgam_1, \dots, \bgam_{k-1}\}.
+\]
+The stage stops after $n$ = \code{n.models} models, or when the tree has no
+probability left (every model in the support of $q$ has been sampled).  The
+inclusion probabilities of successive sampling are sums over the orders in
+which the units can be drawn and have no closed form, so the design-based
+HT estimator is not available for MCMC+BAS (\code{postprob.method = "HT"}
+is refused); its form is, as a super-population model
+(Section~\ref{sec:pi}).
+
+\section{The super-population ratio models}
+\label{sec:model}
+
+For every $\bgam \in \Gam$ with $q(\bgam) > 0$, let $x(\bgam) > 0$ be a
+known size and $v(\bgam) > 0$ a known weight, and
+\begin{equation}
+  m(\bgam) = x(\bgam)\, \beta + x(\bgam)\, \varepsilon(\bgam), \qquad
+  \varepsilon(\bgam) \stackrel{ind}{\sim} N\bigl(0, \sigma^2 / v(\bgam)\bigr),
+  \qquad p(\beta) \propto 1,
+  \label{eq:model}
+\end{equation}
+so that the ratios $r = m/x$ have mean $\beta$ and variance $\sigma^2/v$
+(Banerjee, 2024, Section~3).  The posterior mean of $\beta$ is the weighted
+least squares estimate, and the posterior mean of the total is the observed
+part plus the prediction of the rest:
+\begin{align}
+  \hat\beta &= \frac{\sum_{\Samp} v_i\, m_i / x_i}{\sum_{\Samp} v_i},
+  \label{eq:beta}\\
+  \hat C = \E[C \mid \text{data}] &= \sum_{i \in \Samp} m_i + X \hat\beta,
+  \qquad X = \sum_{\bgam \in \Gam \setminus \Samp} x(\bgam).
+  \label{eq:C}
+\end{align}
+Only the posterior mean is used (it does not depend on $\sigma^2$).  What the
+model needs is the size of every sampled model and the \emph{total} size of
+the models not sampled.  \code{bfps.model = list(variance, size)} chooses
+$v$ and $x$:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \code{size = "q"} (default) & \code{size = "pi"} \\
+\midrule
+size $x_i$ & $q_i$ & $\tilde\pi_i = 1 - e^{-\tau q_i}$ \\
+unsampled total $X$ & $R = 1 - \sum_\Samp q_i$ (exact) & $\tau R$ (approximate) \\
+\midrule
+\code{variance = "Basu"} (default) & $v_i = 1$ & $v_i = 1$ \\
+\code{variance = "GS"} & $v_i = 1 - q_i$ & $v_i = 1 - \tilde\pi_i = e^{-\tau q_i}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Basu's model with $x = q$} (the default; Basu, 1971):
+$\hat\beta = \frac1n \sum_\Samp m_i/q_i$ and
+$\hat C = \sum_\Samp m_i + \hat\beta\,(1 - \sum_\Samp q_i)$.  If $q \propto m$
+(the ideal proposal), then $m/q \equiv C$, $\hat\beta = C$ and $\hat C = C$.
+
+\paragraph{Ghosh and Sinha's weights with $x = q$.}  $v_i = 1 - q_i$ gives
+little weight to a model with $q$ near one; when every $q_i \ll 1$ (any but
+the smallest model spaces) the weights are all about one, and the estimate
+is that of Basu's model.
+
+\subsection{The size $\tilde\pi$: the HT form}
+\label{sec:pi}
+
+In a design of fixed size $n$ with inclusion probabilities $\pi_i$,
+$\sum_{\Gam} \pi_i = n$.  With $x = \pi$ and $v = 1 - \pi$ (Ghosh and Sinha,
+1990), $X = n - \sum_\Samp \pi_i = \sum_\Samp v_i$, so that
+\eqref{eq:beta}--\eqref{eq:C} give
+\[
+  \hat C = \sum_\Samp m_i + \sum_\Samp (1 - \pi_i)\frac{m_i}{\pi_i}
+  = \sum_{i \in \Samp} \frac{m_i}{\pi_i},
+\]
+the Horvitz--Thompson estimator, as the posterior mean of a model
+(Banerjee, 2024, equations 7--8).  The model needs sizes that sum to $n$
+over $\Gam$, not the inclusion probabilities themselves.  For successive
+sampling, Ros\'en (1997) approximates $\pi_i \approx 1 - e^{-\tau q_i}$, with
+$\tau$ such that the approximations sum to $n$; with replacement,
+$\pi_i = 1 - (1-q_i)^T \approx 1 - e^{-T q_i}$, the same form.  The sum over
+$\Gam$ cannot be computed, but for the models not sampled $1 - e^{-\tau q}
+\approx \tau q$ (they have small $\tau q$, or they would probably have been
+sampled), so $\tau$ solves
+\begin{equation}
+  \sum_{i \in \Samp} \bigl(1 - e^{-\tau q_i}\bigr) + \tau R = n,
+  \qquad R = 1 - \sum_\Samp q_i .
+  \label{eq:tau}
+\end{equation}
+The left side increases in $\tau$ from $0$ and is at most $\tau$ (since
+$1 - e^{-u} \le u$ and $\sum_\Samp q + R = 1$), so the root is unique and
+lies in $[n, n/R]$; it is found by bisection on $\log\tau$
+(\code{solve\_log\_tau()}).  With $x = \tilde\pi$ the unsampled total is
+$X = \tau R$, and
+\begin{itemize}
+\item \code{bfps.model = list(variance = "GS", size = "pi")} gives exactly
+  $\hat C = \sum_\Samp m_i / \tilde\pi_i$ and BMA weights proportional to
+  $m_i/\tilde\pi_i$: the HT form, with $\tilde\pi$ for the unknown
+  inclusion probabilities, for both designs.  This replaces
+  \code{"Bayes\_HT"}, which was available only for AMCMC, with the exact
+  $\pi_i = 1 - (1-q_i)^T$ (and $\sum_\Gam \pi_i = \E|\Samp|$ rather than
+  $|\Samp|$).
+\item \code{list(variance = "Basu", size = "pi")} gives every ratio
+  $m/\tilde\pi$ the same weight.  It is included for comparison, but is
+  biased (Remark~\ref{rem:basupi}).
+\end{itemize}
+When every model of the support is sampled ($R = 0$), $\tau = \infty$,
+$\tilde\pi \equiv 1$ and $\hat C = \sum_\Samp m_i$, exactly.
+
+\begin{remark}[Basu's weights with the size $\tilde\pi$]
+\label{rem:basupi}
+Under a good proposal $m \approx C q$.  A model with $\tau q \ll 1$ has
+ratio $m/\tilde\pi \approx C/\tau$, but a model with $\tau q \gg 1$ (the
+models with the largest $q$, which are sampled first) has
+$\tilde\pi \approx 1$ and ratio $m \approx C q > C/\tau$.  Equal weights let
+these saturated ratios raise $\hat\beta$, and the missing mass is
+overestimated, more so as $n$ (and $\tau$) grow and more models saturate.
+The weights $v = 1 - \tilde\pi = e^{-\tau q}$ of Ghosh and Sinha's model
+remove them.  The benchmarks below show the bias.
+\end{remark}
+
+\subsection{Model probabilities, BMA and PIPs}
+
+\paragraph{Model probabilities and the missing mass.}
+\[
+  \hat p(\bgam_i \mid Y) = \frac{m_i}{\hat C}, \quad i \in \Samp,
+  \qquad
+  \code{missing.mass} = 1 - \frac{\sum_{\Samp} m_i}{\hat C},
+\]
+so that \code{postprobs} sum to one minus the estimated probability of the
+models not sampled.
+
+\paragraph{BMA weights.}  Apply \eqref{eq:model} to $m(\bgam)h(\bgam)$ in
+place of $m(\bgam)$ (the same ratio model for any $h$).  Then
+$\E[\sum_{\Gam} m\, h \mid \text{data}] = \hat C \sum_\Samp w_i h_i$ with
+\begin{equation}
+  w_i = \frac{m_i}{\hat C} \Bigl(1 + X\, \frac{v_i}{\sum_\Samp v_j}\,
+    \frac{1}{x_i}\Bigr),
+  \qquad \sum_\Samp w_i = 1 .
+  \label{eq:bma}
+\end{equation}
+These are \code{postprobs.bma}, used by \code{coef()} and \code{predict()}.
+For Basu's model with $x = q$, $w_i = (m_i/\hat C)(1 + R/(n q_i))$: a model
+with a small $q$ that was nevertheless sampled stands in for many that were
+not.  For the HT form, $w_i \propto m_i/\tilde\pi_i$.
+
+\paragraph{PIPs: the model stratified by $\gamma_j$.}  For each $j$, fit
+\eqref{eq:model} separately in the two strata $\Gam_g = \{\bgam : \gamma_j =
+g\}$, $g = 0, 1$:
+\begin{align*}
+  S_g &= \sum_{i \in \Samp,\, \gamma_{ij} = g} m_i, \\
+  B_g &= \frac{\sum_{\Samp,\, \gamma_{ij} = g} v_i\, m_i/x_i}
+              {\sum_{\Samp,\, \gamma_{ij} = g} v_i}
+    \quad(\text{$\hat\beta$ if the stratum has no sampled model}),\\
+  R_1 &= \clamp\Bigl(P_q(\gamma_j = 1) - \sum_{\Samp,\, \gamma_{ij}=1} q_i;\
+    0, R\Bigr), \qquad R_0 = R - R_1,
+\end{align*}
+where $R_g$ is the probability under $q$ of the models of stratum $g$ that
+were not sampled, and their unsampled size is $X_g = R_g$ ($x = q$) or
+$\tau R_g$ ($x = \tilde\pi$).  Then
+\begin{equation}
+  \hat\pi_j = \frac{S_1 + B_1 X_1}{S_1 + S_0 + B_1 X_1 + B_0 X_0}.
+  \label{eq:pip}
+\end{equation}
+The denominator is the stratified estimate of $C$, which is not exactly
+$\hat C$.  The clamp keeps $R_1 + R_0 = R$ when $P_q$ is estimated (below),
+and makes both $0$ when every model is sampled, so that the PIPs are then
+exact.
+
+\paragraph{The marginals $P_q(\gamma_j = 1)$ (\code{Pq}).}
+Only $R_1$ enters \eqref{eq:pip}: $P_q(\gamma_j{=}1) = \sum_\Samp
+q_i\gamma_{ij} + R\, U_j$ with $U_j = P_q(\gamma_j{=}1 \mid
+\bgam\notin\Samp)$, so that $R_1 = R\,U_j$.
+\begin{itemize}
+\item Independent tree without constraints: $P_q(\gamma_j{=}1) = \rho_j$,
+  exactly.
+\item MCMC+BAS, dependent tree or heredity
+  (\code{tree\_marginals\_unsampled()}): sampling without replacement
+  leaves on each node of the tree the probability of including its
+  variable given the path to the node \emph{and that the model was not
+  sampled}; the tree holds $q$ restricted to the models not sampled,
+  divided by $R$.  An unsampled model either passes through a node of the
+  tree at the level of $j$, or leaves the tree above it, into a branch that
+  no sampled model took, where $q$ is the proposal given the path.  The
+  first part of $U_j$ is exact: the sum over the nodes at the level of
+  $j$ of their mass (the product of the probabilities on the path) times
+  their probability.  The second is simulated: $N_{\mathrm{sim}}$ draws
+  that descend the tree and continue from where they leave it with the
+  proposal \eqref{eq:dep} (or \code{got\_parents()}), averaging its
+  probabilities (Rao--Blackwellized).  The Monte Carlo error is then a
+  fraction of $R$ (about $0.002R$ on \code{UScrime}), and $P_q$ is exact
+  when every model is sampled.
+\item AMCMC: the average of $\rho_k(\bgam^{(t)}_{<k})$ over the $T$ draws of
+  the second stage.
+\end{itemize}
+Before, MCMC+BAS simulated $P_q$ from the root of the tree, with an error
+of order $N_{\mathrm{sim}}^{-1/2}$ (about $2\times 10^{-3}$ on
+\code{UScrime}) whatever $R$: $R_1 = P_q - \sum_\Samp q\gamma_j$ is a
+difference of two numbers of order $1/2$, and once $R$ was below about
+$0.01$ the error was as large as $R_1$ itself (11 times $R$ at
+$n = 2^{p}/2$; the clamp kept $R_1$ in $[0, R]$, and with heredity the
+simulated $P_q$ was bounded by the sample).  On \code{UScrime} with the
+dependent tree the RMSE of \code{Pq} against the exact marginals is
+$3.7\times10^{-4}$, $5.7\times10^{-5}$ and $6.0\times10^{-7}$ at $n =
+2^{10}, 2^{12}, 2^{14}$ (R about 0.24, 0.04 and 0.0004), against
+$1.6$--$1.8\times10^{-3}$ before; with heredity (\code{UScrime}, five
+variables and their interactions) $2\times10^{-6}$ against
+$3\times10^{-4}$ for the independent tree.  $N_{\mathrm{sim}} = 10^4$,
+reduced (to at least $10^3$) when the cost $n_v^2 N_{\mathrm{sim}}$
+(dependent) or $n_v p N_{\mathrm{sim}}$ (heredity) would exceed $10^9$.  No
+models are fit in the simulation.
+
+\paragraph{Numerics.}  Everything is on the log scale, since $m$ and $q$
+underflow for large $p$: sums by log-sum-exp; $\log \tilde\pi_i = \log(1 -
+e^{-e^{\log\tau + \log q_i}})$ (or $\log\tau + \log q_i$ when that is below
+$-32$); and $\log v_i = -\tau q_i$ for GS with $\tilde\pi$, which does not
+underflow when $\tau q_i$ is large (\code{compute\_FPS\_estimates()},
+codes $4 + [\text{GS}] + 2[\text{pi}]$, in \code{src/model\_probabilities.c};
+R reference \code{.fps.estimates()} in \code{R/FPS-estimators.R}, which
+agrees with the C to $10^{-14}$).  Since every $\rho_k \in [\delta,
+1-\delta]$ (or $[0.025, 0.975]$), apart from the heredity zeros and ones,
+$q$ is positive on all of $\Gam$.
+
+\section{Why the same estimators for both designs}
+
+\begin{remark}[Ignorability]
+Under \eqref{eq:model}, inference about the unsampled $m$ depends on the
+design only through which units were observed, provided that the selection
+probabilities depend on the units' labels and known covariates ($q$, which
+is computable for every model) and on the $m$ of the units already
+observed, not on the unobserved $m$ (Basu, 1969; Rubin, 1976; Sugden and
+Smith, 1984).  Sampling with replacement from $q$ and successive sampling
+from $q$ both satisfy this, so the posterior mean \eqref{eq:C} is the same
+function of $(\Samp, \{m_i, q_i\}_{i\in\Samp})$ for AMCMC and MCMC+BAS, for
+every $(x, v)$: the design enters only through the sizes chosen, and the
+$\tilde\pi$ of \eqref{eq:tau} is calibrated to the number of distinct
+models in either design.  The designs differ in what they deliver: $n$
+distinct models for \code{n.models} fits without replacement, against
+$|\Samp| \le T$ distinct models from $T$ draws with replacement (a model
+with large $q$ is drawn many times, and fit once).  Without replacement,
+$\sum_\Samp q$ grows faster, and the weight of the model-based part of
+\eqref{eq:C} falls faster.
+\end{remark}
+
+\begin{remark}[A design-based reading]
+With replacement, $\E_q[m(\bgam)/q(\bgam)] = C$, so the mean of $m/q$ over
+the draws (counting repeats) is the Hansen--Hurwitz estimate of $C$.
+Basu's $\hat\beta$ is the same mean over the distinct models, and
+\eqref{eq:C} uses it only for the probability not yet sampled: the known
+part $\sum_\Samp m_i$ is taken exactly.  As $\sum_\Samp q \to 1$, the
+error of $\hat\beta$ matters less and less.
+\end{remark}
+
+\section{The models of the first stage}
+\label{sec:first}
+
+With \code{postprob.method = "BFPS"} (and HT and HH),
+\code{keep.first.stage} is \code{FALSE}:
+\begin{itemize}
+\item \textbf{AMCMC}: the models visited only by the local MCMC of the
+  first stage (count $0$ in the second stage) are given probability $0$
+  and dropped; a model of the first stage drawn again from $q$ is in $\Samp$.
+\item \textbf{MCMC+BAS}: the MCMC stage runs all of its iterations; the BAS
+  stage then samples \code{n.models} models from a \emph{new} tree with the
+  probabilities learned in the MCMC stage, without removing the models of
+  the MCMC stage, so that it can draw them again.  (With
+  \code{keep.first.stage = TRUE}, the default for
+  \code{postprob.method = "normalize.ML"}, the BAS stage samples only the
+  models not visited by the MCMC, and \code{n.models} is the total of the
+  two stages.)  The models of the MCMC stage that are not drawn again are
+  dropped; \code{n.Unique} is their number.
+\end{itemize}
+The first-stage models are selected by the Markov chain because their
+$m$ is large, even where $q$ is small, so that their ratios $m/q$ are not
+representative of the population of ratios.  Model \eqref{eq:model} is a
+working model, and $\hat\beta$ is not robust to a set of units chosen for
+large $m/q$: with the MCMC-stage models in $\hat\beta$, $\log \hat C$ was
+too large by $2.2$ on 20 wavelengths of \code{tecator} (dependent tree).
+
+\section{Comparison}
+
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright}p{0.24\linewidth}
+                  >{\raggedright}p{0.34\linewidth}
+                  >{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+ & AMCMC, \code{importance.sampling = TRUE} & MCMC+BAS \\
+\midrule
+first stage & local MCMC: burnin, then \code{train.iterations} & MCMC:
+  burnin, then \code{train.iterations} \\
+$q$ & dependent \eqref{eq:dep} &
+  independent ($\rho_j$) or dependent \eqref{eq:dep} (\code{tree.prob}) \\
+second stage & $T$ = \code{MCMC.iterations} i.i.d.\ draws, with
+  replacement & $n$ = \code{n.models} distinct models, without replacement
+  (successive sampling from the tree) \\
+$\Samp$ & distinct models drawn; $n_i$ used only by HH & the $n$ models
+  of the BAS stage \\
+$P_q(\gamma_j=1)$ & average of $\rho_k$ over the $T$ draws & $\rho_j$;
+  from the tree with heredity or the dependent tree (exact over its nodes,
+  simulated below them) \\
+\code{postprob.method} & HT ($\pi_i = 1 - (1-q_i)^T$), HH, BFPS (four
+  models), MC.freq, normalize.ML & BFPS (four models), normalize.ML \\
+HT form & HT, or BFPS GS with $\tilde\pi$ & BFPS GS with $\tilde\pi$ \\
+first stage & dropped (count $0$) & dropped; BAS stage may redraw them \\
+BFPS exact when & every model of the support drawn &
+  every model of the support drawn \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Benchmarks}
+\label{sec:bench}
+
+Script: \code{tools/benchmarks/bfps-models.R}.  The cases are the eleven
+linear models of tier 1 of the benchmarks (\code{tools/benchmarks/cases.R},
+$p \le 20$): \code{bodyfat} ($p = 13$), \code{UScrime} (15), \code{Boston}
+(13), \code{diabetes} (10), \code{protein} (main effects of 8 factors),
+\code{ozone} (9 variables and their squares), 20 absorbances of
+\code{tecator}, and four simulations with $n = 100$, $p = 20$ (independent
+predictors with 5 signals; AR(1) predictors with correlation 0.9 and 3
+signals; no signal; 10 weak signals).  The priors are the defaults of
+\code{bas.lm()} (\code{prior = "JZS"}, \code{modelprior =
+beta.binomial(1, 1)}), and the exact posterior is by enumeration.
+
+The budgets are those of \code{run.R}: $M = 2^p/128$, $2^p/32$ and $2^p/8$
+(at least 16; levels 1, 2, 3).  MCMC, ASI (25 chains) and AMCMC run $2M$
+iterations after a burnin ($M/4$; $M/2$ for ASI; AMCMC trains its proposal
+for $M/4$ iterations); AMCMC-IS draws $2M$ models with replacement after the
+same training; MCMC+BAS runs $M$ training iterations after a burnin of
+$M/4$ and then samples $M$ models.  Each sampler is run once per case,
+budget and seed (10 seeds), and the estimators of a sampler are computed
+from the same sample, so that they are paired:
+\begin{itemize}
+\item \textbf{MC.freq}: the frequencies of the Markov chain (MCMC, ASI, and
+  AMCMC with its independence Metropolis--Hastings sampler), the current
+  standard;
+\item \textbf{normalize.ML}: the marginal likelihoods of the models
+  visited, renormalized (from the same runs); for MCMC+BAS, its default
+  with the models of the MCMC stage kept (\code{keep.first.stage = TRUE}),
+  on the same seed;
+\item \textbf{HT}, \textbf{HH}: AMCMC with importance sampling;
+\item \textbf{BFPS}: Basu with $q$ and GS with $\tilde\pi$ (the other two
+  models are in the results file: GS with $q$ agrees with Basu with $q$ to
+  three decimals, and Basu with $\tilde\pi$ is biased,
+  Remark~\ref{rem:basupi}), for AMCMC-IS and MCMC+BAS with the independent
+  (\code{ind}) and dependent (\code{dep}) trees.
+\end{itemize}
+The metrics are the RMSE of the PIPs (not the intercept); the total
+variation distance of the model probabilities, with probability $0$ for the
+models not sampled; a prediction task, the RMSE of the BMA fitted values
+against those of the exact posterior, divided by the standard deviation of
+$Y$; and, for the estimators with $q$, the error of $\log\hat C$ and of the
+missing mass.  The RMSE of the model probabilities over all $2^p$ models is
+also in the results file (it follows the total variation).  Times are the
+elapsed seconds of \code{bas.lm()} (8 runs in parallel).
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Geometric means over the eleven cases of the error and the time of each estimator relative to MC.freq of MCMC with the same budget (levels 1, 2, 3).  Below 1 is better.}
+\label{tab:ratio}
+\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{PIPs} & \multicolumn{3}{c}{fitted values} & \multicolumn{3}{c}{TV} & \multicolumn{3}{c}{time} \\
+ & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 & 1 & 2 & 3 \\
+\midrule
+MCMC: MC.freq & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+ASI: MC.freq & 0.44 & 0.59 & 0.77 & 0.31 & 0.48 & 0.69 & 0.69 & 0.74 & 0.79 & 4.49 & 5.67 & 8.63 \\
+AMCMC: MC.freq & 1.11 & 0.78 & 0.59 & 1.10 & 0.79 & 0.54 & 1.02 & 1.00 & 0.80 & 1.02 & 1.14 & 1.45 \\
+MCMC: normalize.ML & 1.13 & 1.07 & 1.23 & 0.84 & 0.94 & 1.07 & 0.74 & 0.55 & 0.42 & 1.00 & 1.00 & 1.00 \\
+AMCMC-IS: HT & 0.94 & 0.58 & 0.28 & 0.88 & 0.56 & 0.26 & 0.83 & 0.69 & 0.38 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: HH & 0.99 & 0.67 & 0.43 & 0.94 & 0.67 & 0.39 & 0.93 & 0.86 & 0.64 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.90 & 0.60 & 0.32 & 0.97 & 0.74 & 0.44 & 0.52 & 0.44 & 0.23 & 0.91 & 1.00 & 1.20 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.94 & 0.65 & 0.46 & 0.92 & 0.67 & 0.45 & 0.49 & 0.43 & 0.23 & 0.91 & 1.00 & 1.20 \\
+MCMC+BAS ind: normalize.ML, kept & 0.71 & 0.52 & 0.27 & 0.50 & 0.44 & 0.24 & 0.36 & 0.18 & 0.05 & 1.30 & 1.92 & 3.26 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.55 & 0.29 & 0.20 & 0.53 & 0.30 & 0.20 & 0.27 & 0.13 & 0.05 & 1.74 & 2.43 & 3.95 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.50 & 0.23 & 0.14 & 0.45 & 0.21 & 0.13 & 0.25 & 0.12 & 0.04 & 1.74 & 2.43 & 3.95 \\
+MCMC+BAS dep: normalize.ML, kept & 0.80 & 0.42 & 0.12 & 0.61 & 0.36 & 0.10 & 0.43 & 0.16 & 0.02 & 1.38 & 2.07 & 3.61 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.31 & 0.14 & 0.05 & 0.32 & 0.17 & 0.06 & 0.28 & 0.11 & 0.02 & 1.98 & 2.68 & 4.37 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.29 & 0.14 & 0.05 & 0.25 & 0.14 & 0.05 & 0.27 & 0.10 & 0.02 & 1.98 & 2.68 & 4.37 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{RMSE of the PIPs at budget level 2 ($M = 2^p/32$), mean over 10 seeds.}
+\label{tab:pip}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+MCMC: MC.freq & 0.077 & 0.061 & 0.057 & 0.220 & 0.078 & 0.014 & 0.021 & 0.005 & 0.008 & 0.004 & 0.014 \\
+ASI: MC.freq & 0.027 & 0.024 & 0.007 & 0.121 & 0.027 & 0.006 & 0.027 & 0.002 & 0.003 & 0.047 & 0.012 \\
+AMCMC: MC.freq & 0.095 & 0.107 & 0.082 & 0.434 & 0.110 & 0.008 & 0.023 & 0.002 & 0.004 & 0.001 & 0.004 \\
+MCMC: normalize.ML & 0.049 & 0.058 & 0.005 & 0.170 & 0.080 & 0.021 & 0.038 & 0.012 & 0.028 & 0.004 & 0.032 \\
+AMCMC-IS: HT & 0.078 & 0.078 & 0.065 & 0.451 & 0.099 & 0.007 & 0.018 & 0.001 & 0.003 & 0.000 & 0.003 \\
+AMCMC-IS: HH & 0.079 & 0.080 & 0.075 & 0.450 & 0.101 & 0.007 & 0.019 & 0.002 & 0.003 & 0.001 & 0.003 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.074 & 0.074 & 0.068 & 0.435 & 0.093 & 0.006 & 0.018 & 0.001 & 0.004 & 0.001 & 0.003 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.080 & 0.079 & 0.071 & 0.434 & 0.097 & 0.007 & 0.018 & 0.002 & 0.004 & 0.000 & 0.003 \\
+MCMC+BAS ind: normalize.ML, kept & 0.026 & 0.069 & 0.000 & 0.190 & 0.055 & 0.009 & 0.048 & 0.003 & 0.015 & 0.001 & 0.036 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.017 & 0.032 & 0.000 & 0.141 & 0.035 & 0.004 & 0.034 & 0.001 & 0.004 & 0.000 & 0.028 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.014 & 0.038 & 0.000 & 0.145 & 0.032 & 0.003 & 0.036 & 0.000 & 0.002 & 0.000 & 0.025 \\
+MCMC+BAS dep: normalize.ML, kept & 0.027 & 0.042 & 0.001 & 0.205 & 0.053 & 0.005 & 0.032 & 0.001 & 0.012 & 0.001 & 0.023 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.016 & 0.017 & 0.001 & 0.204 & 0.030 & 0.001 & 0.011 & 0.000 & 0.003 & 0.000 & 0.001 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.015 & 0.019 & 0.001 & 0.203 & 0.040 & 0.001 & 0.013 & 0.000 & 0.002 & 0.000 & 0.002 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Prediction: RMSE of the BMA fitted values against those of the exact posterior, divided by $\mathrm{sd}(Y)$, at budget level 2.}
+\label{tab:fit}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+MCMC: MC.freq & 0.020 & 0.023 & 0.007 & 0.057 & 0.020 & 0.004 & 0.002 & 0.001 & 0.004 & 0.004 & 0.006 \\
+ASI: MC.freq & 0.006 & 0.011 & 0.001 & 0.013 & 0.006 & 0.002 & 0.002 & 0.000 & 0.001 & 0.021 & 0.004 \\
+AMCMC: MC.freq & 0.024 & 0.039 & 0.013 & 0.151 & 0.031 & 0.002 & 0.003 & 0.000 & 0.001 & 0.001 & 0.002 \\
+MCMC: normalize.ML & 0.010 & 0.027 & 0.001 & 0.023 & 0.020 & 0.005 & 0.003 & 0.002 & 0.008 & 0.003 & 0.011 \\
+AMCMC-IS: HT & 0.022 & 0.024 & 0.011 & 0.142 & 0.028 & 0.002 & 0.002 & 0.000 & 0.001 & 0.000 & 0.001 \\
+AMCMC-IS: HH & 0.021 & 0.025 & 0.011 & 0.142 & 0.029 & 0.002 & 0.002 & 0.000 & 0.001 & 0.001 & 0.002 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.022 & 0.023 & 0.011 & 0.142 & 0.029 & 0.002 & 0.003 & 0.000 & 0.002 & 0.001 & 0.004 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.022 & 0.025 & 0.011 & 0.142 & 0.028 & 0.002 & 0.002 & 0.000 & 0.001 & 0.000 & 0.002 \\
+MCMC+BAS ind: normalize.ML, kept & 0.005 & 0.027 & 0.000 & 0.025 & 0.014 & 0.002 & 0.003 & 0.001 & 0.005 & 0.001 & 0.013 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.004 & 0.016 & 0.000 & 0.023 & 0.010 & 0.001 & 0.004 & 0.000 & 0.002 & 0.000 & 0.010 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.003 & 0.016 & 0.000 & 0.026 & 0.008 & 0.001 & 0.004 & 0.000 & 0.001 & 0.000 & 0.009 \\
+MCMC+BAS dep: normalize.ML, kept & 0.005 & 0.021 & 0.000 & 0.037 & 0.012 & 0.001 & 0.002 & 0.000 & 0.003 & 0.000 & 0.009 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.004 & 0.011 & 0.000 & 0.037 & 0.008 & 0.000 & 0.001 & 0.000 & 0.001 & 0.000 & 0.003 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.003 & 0.010 & 0.000 & 0.037 & 0.009 & 0.000 & 0.001 & 0.000 & 0.001 & 0.000 & 0.001 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Total variation distance of the model probabilities (probability 0 for the models not sampled) at budget level 2.}
+\label{tab:tv}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+MCMC: MC.freq & 0.454 & 0.606 & 0.202 & 0.700 & 0.507 & 0.224 & 0.500 & 0.127 & 0.299 & 0.049 & 0.501 \\
+ASI: MC.freq & 0.272 & 0.550 & 0.051 & 0.480 & 0.304 & 0.146 & 0.552 & 0.075 & 0.248 & 0.086 & 0.513 \\
+AMCMC: MC.freq & 0.504 & 0.753 & 0.372 & 0.979 & 0.592 & 0.171 & 0.542 & 0.088 & 0.242 & 0.028 & 0.431 \\
+MCMC: normalize.ML & 0.270 & 0.496 & 0.033 & 0.659 & 0.357 & 0.112 & 0.341 & 0.053 & 0.178 & 0.019 & 0.373 \\
+AMCMC-IS: HT & 0.426 & 0.646 & 0.280 & 0.979 & 0.497 & 0.107 & 0.375 & 0.044 & 0.146 & 0.013 & 0.298 \\
+AMCMC-IS: HH & 0.444 & 0.665 & 0.327 & 0.979 & 0.529 & 0.146 & 0.433 & 0.076 & 0.206 & 0.021 & 0.372 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.318 & 0.413 & 0.239 & 0.738 & 0.378 & 0.061 & 0.219 & 0.023 & 0.079 & 0.007 & 0.152 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.294 & 0.358 & 0.232 & 0.697 & 0.348 & 0.060 & 0.197 & 0.026 & 0.084 & 0.007 & 0.169 \\
+MCMC+BAS ind: normalize.ML, kept & 0.095 & 0.402 & 0.001 & 0.583 & 0.172 & 0.030 & 0.337 & 0.008 & 0.072 & 0.002 & 0.283 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.076 & 0.267 & 0.000 & 0.451 & 0.137 & 0.023 & 0.299 & 0.006 & 0.047 & 0.002 & 0.217 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.062 & 0.240 & 0.000 & 0.417 & 0.124 & 0.019 & 0.291 & 0.005 & 0.044 & 0.001 & 0.218 \\
+MCMC+BAS dep: normalize.ML, kept & 0.118 & 0.298 & 0.002 & 0.646 & 0.200 & 0.019 & 0.227 & 0.004 & 0.059 & 0.002 & 0.235 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.084 & 0.175 & 0.002 & 0.616 & 0.131 & 0.012 & 0.163 & 0.002 & 0.037 & 0.001 & 0.124 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.070 & 0.161 & 0.002 & 0.619 & 0.125 & 0.012 & 0.144 & 0.002 & 0.035 & 0.001 & 0.136 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{The estimators with $q$ at budget level 2: RMSE of $\log \hat C$ (top) and mean error of the estimated missing mass (bottom; positive is an overestimate).}
+\label{tab:logc}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+AMCMC-IS: HT & 0.448 & 0.298 & 1.645 & 8.292 & 0.499 & 0.018 & 0.043 & 0.002 & 0.010 & 0.001 & 0.006 \\
+AMCMC-IS: HH & 0.450 & 0.302 & 1.621 & 8.472 & 0.492 & 0.021 & 0.046 & 0.002 & 0.010 & 0.002 & 0.005 \\
+AMCMC-IS: BFPS Basu, $q$ & 0.446 & 0.433 & 1.669 & 8.372 & 0.525 & 0.026 & 0.100 & 0.003 & 0.018 & 0.003 & 0.012 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & 0.465 & 0.230 & 1.644 & 8.135 & 0.454 & 0.026 & 0.037 & 0.010 & 0.030 & 0.002 & 0.061 \\
+MCMC+BAS ind: BFPS Basu, $q$ & 0.059 & 0.158 & 0.000 & 0.776 & 0.109 & 0.015 & 0.100 & 0.003 & 0.023 & 0.001 & 0.082 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & 0.032 & 0.078 & 0.000 & 0.709 & 0.098 & 0.008 & 0.104 & 0.002 & 0.016 & 0.001 & 0.125 \\
+MCMC+BAS dep: BFPS Basu, $q$ & 0.060 & 0.073 & 0.003 & 2.207 & 0.092 & 0.005 & 0.076 & 0.000 & 0.017 & 0.000 & 0.012 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & 0.033 & 0.055 & 0.003 & 2.215 & 0.140 & 0.004 & 0.035 & 0.001 & 0.012 & 0.000 & 0.046 \\
+\bottomrule
+\end{tabular}
+
+\bigskip
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & \rotatebox{60}{\code{bodyfat}} & \rotatebox{60}{\code{UScrime}} & \rotatebox{60}{\code{Boston}} & \rotatebox{60}{\code{diabetes}} & \rotatebox{60}{\code{protein}} & \rotatebox{60}{\code{ozone}} & \rotatebox{60}{\code{tecator20}} & \rotatebox{60}{\code{sim\_indep}} & \rotatebox{60}{\code{sim\_ar09}} & \rotatebox{60}{\code{sim\_null}} & \rotatebox{60}{\code{sim\_weak}} \\
+\midrule
+AMCMC-IS: HT & -0.124 & -0.100 & -0.170 & -0.476 & -0.208 & -0.001 & -0.024 & 0.001 & 0.001 & -0.001 & 0.002 \\
+AMCMC-IS: HH & -0.133 & -0.102 & -0.160 & -0.593 & -0.213 & -0.000 & -0.027 & 0.001 & 0.000 & -0.001 & 0.001 \\
+AMCMC-IS: BFPS Basu, $q$ & -0.173 & -0.184 & -0.157 & -0.497 & -0.260 & -0.017 & -0.064 & -0.000 & -0.012 & -0.002 & -0.006 \\
+AMCMC-IS: BFPS GS, $\tilde\pi$ & -0.087 & -0.056 & -0.148 & -0.415 & -0.168 & 0.016 & 0.018 & 0.010 & 0.024 & 0.001 & 0.041 \\
+MCMC+BAS ind: BFPS Basu, $q$ & -0.053 & -0.085 & 0.000 & -0.350 & -0.086 & -0.015 & -0.036 & -0.003 & -0.022 & -0.001 & -0.038 \\
+MCMC+BAS ind: BFPS GS, $\tilde\pi$ & -0.012 & 0.013 & 0.000 & -0.273 & -0.027 & 0.006 & 0.025 & 0.002 & 0.014 & 0.000 & 0.051 \\
+MCMC+BAS dep: BFPS Basu, $q$ & -0.051 & -0.048 & -0.001 & -0.573 & -0.052 & -0.004 & -0.057 & -0.000 & -0.016 & -0.000 & -0.009 \\
+MCMC+BAS dep: BFPS GS, $\tilde\pi$ & -0.018 & 0.018 & -0.001 & -0.579 & 0.017 & 0.004 & 0.014 & 0.001 & 0.011 & 0.000 & 0.034 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Equal time.}  MCMC+BAS takes 2 to 4 times as long as MCMC with
+the same budget (Table~\ref{tab:ratio}: it fits $M$ models in the BAS stage
+after $M$ training iterations).  Against MC.freq of MCMC with four times
+the budget (the next level), which takes about as long (time ratio 0.89
+and 1.25), MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has 0.65
+and 0.30 of the PIP error (GS, $\tilde\pi$: 0.61 and 0.32), 0.79 and 0.41 of the error of the fitted values (GS, $\tilde\pi$:
+0.62 and 0.33), and 0.44 and 0.18 of the total variation (geometric means
+over the cases, levels 1 and 2 against 2 and 3).  Against AMCMC's MC.freq
+with four times the budget (time ratio 0.78 and 0.86) the PIP error ratios
+are 0.83 and 0.51; against ASI with four times the budget, which takes 7
+times as long, 1.11 and 0.39.  AMCMC-IS takes about the time of MCMC,
+so its comparison at equal time is the one at equal budget.
+
+\paragraph{The prior weight of AMCMC's covariance.}  AMCMC's prior for
+the covariance of the indicators is inverse Wishart with
+$\lambda = n_v + 2$ and scale $0.25(\lambda - n_v - 1)I$: worth one
+observation.  In an R prototype of an adaptive version that learns the
+covariance from its own draws (\code{tools/papers/amcmc}), that weight lets
+a dependence learned from the first few states reinforce itself, and a
+weight of $16p$ to $64p$ was much better.  In \code{bas.lm()}'s two-stage
+AMCMC, whose first stage is a random walk that does not use the learned
+proposal, the effect is small: with $\lambda = p + 1 + n_0$,
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+& \multicolumn{3}{c}{PIPs} & \multicolumn{3}{c}{fitted values}\\
+AMCMC, MC.freq, relative to ASI & 1 & 2 & 3 & 1 & 2 & 3\\\midrule
+$n_0 = 1$ (default) & 2.49 & 1.33 & 0.76 & 3.52 & 1.66 & 0.78\\
+$n_0 = p$ & 2.44 & 1.34 & 0.75 & 3.48 & 1.66 & 0.76\\
+$n_0 = 4p$ & 2.32 & 1.16 & 0.69 & 3.25 & 1.27 & 0.69\\
+$n_0 = 16p$ & 2.54 & 1.20 & 0.67 & 3.49 & 1.38 & 0.66\\\bottomrule
+\end{tabular}
+\end{center}
+(geometric means over the cases of the ratio to ASI's MC.freq, budget
+levels 1 to 3; the time is unchanged).  $n_0 = 4p$ is the best or close to
+it at every level, but AMCMC's losses at the small budgets, on the
+concentrated posteriors (\code{Boston}, \code{bodyfat}, \code{protein},
+\code{UScrime}, \code{diabetes}), come from its short training stage
+($M/4$ iterations), not from the prior.
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item \emph{The new estimators beat the Monte Carlo frequencies.}
+  MCMC+BAS with the dependent tree and BFPS (Basu, $q$) has, relative to
+  MC.freq of MCMC with the same budget, 0.31, 0.14 and 0.05 of the PIP
+  error, 0.32, 0.17 and 0.06 of the error of the fitted values, and 0.28,
+  0.11 and 0.02 of the total variation, at budget levels 1, 2 and 3; it is
+  also ahead at equal time (above).  Its advantage grows with the budget:
+  without replacement, $\sum_\Samp q$ approaches one and the part of
+  \eqref{eq:C} that the model predicts shrinks.
+\item \emph{Of the Monte Carlo frequencies,} ASI's are the best (PIP error
+  0.44 to 0.77 of MCMC's) at 5 to 9 times the time; AMCMC's are worse than
+  MCMC's at the smallest budget (1.11) and better at the largest (0.59).
+  Renormalizing the models that MCMC visited improves the total variation
+  (0.74 to 0.42) but not the PIPs (1.07 to 1.23).
+\item \emph{BFPS against normalize.ML on the same sampler.}  For MCMC+BAS,
+  BFPS (using only the models of the BAS stage) improves on renormalizing
+  the models of both stages, its previous default: PIP error 0.31 against
+  0.80 (dependent tree) and 0.55 against 0.71 (independent) at level 1, and
+  0.05 against 0.12 and 0.20 against 0.27 at level 3.
+\item \emph{AMCMC with importance sampling} costs about as much as MCMC.
+  HT has 0.94, 0.58 and 0.28 of MCMC's PIP error; BFPS on the same draws
+  has similar PIP errors but the best total variation of the
+  importance-sampling estimators (0.52, 0.44 and 0.23 for Basu with $q$,
+  against 0.83, 0.69 and 0.38 for HT), as it puts $m_i/\hat C$ on the
+  sampled models rather than a ratio estimate.  Sampling without
+  replacement (MCMC+BAS) is better than with replacement at every budget,
+  at 2 to 4 times the time.
+\item \emph{The dependent tree} is better than the independent one at
+  every budget for the PIPs and the fitted values (Table~\ref{tab:ratio}),
+  for 8 to 12\% more time.
+\item \emph{Basu with $q$ and GS with $\tilde\pi$} have similar errors:
+  with the dependent tree their PIP errors are nearly equal (0.31, 0.14,
+  0.05 for Basu with $q$, 0.29, 0.14, 0.05 for GS with $\tilde\pi$), with
+  the independent tree GS with
+  $\tilde\pi$ (0.50, 0.23, 0.14 against 0.55, 0.29, 0.20); GS with
+  $\tilde\pi$ is slightly better on the fitted values (dependent tree:
+  0.25, 0.14, 0.05 against 0.32, 0.17, 0.06).  As before, Basu with $q$ underestimates
+  the missing mass in nearly every case, while GS with $\tilde\pi$ errs in
+  either direction and usually by less (Table~\ref{tab:logc}).
+\item \emph{The marginals $P_q$ from the tree.}  Taking $P_q$ for the
+  dependent tree from the tree (exact over its nodes) rather than
+  simulating it from the root reduced the PIP error of BFPS by factors of
+  0.93, 0.82 and 0.59 (Basu, $q$) and 0.85, 0.72 and 0.48 (GS,
+  $\tilde\pi$) at levels 1, 2 and 3, with the same samples (the other
+  metrics do not depend on $P_q$), and made each run about 25\% faster.
+\item \emph{Exceptions.}  On \code{diabetes} ($p = 10$) the budgets are
+  16, 32 and 128 models, so that AMCMC trains for 4 to 32 iterations and
+  MCMC+BAS for 16 to 128: no estimator does well at level 2 (PIP errors
+  0.12 to 0.45; $\log \hat C$ off by about 8 with importance sampling), and
+  ASI's frequencies and renormalization are best; the estimators with $q$
+  need enough training to learn $q$.  On \code{protein} at level 2 ASI's
+  frequencies are best; on \code{sim\_null} (a flat posterior) ASI is the
+  worst (PIP error 0.047, against at most 0.004 for the others).  On
+  \code{Boston} the posterior is concentrated, and MCMC+BAS is nearly
+  exact with every estimator (PIP error at most 0.001).
+\end{enumerate}
+
+\section*{Code}
+
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright}p{0.36\linewidth}
+                  >{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+$\log q$, independent tree (with heredity) &
+  \code{compute\_sampleprobs\_modelspace\_tree()}, \code{got\_parents()} \\
+$\log q$, dependent tree & \code{compute\_sampleprobs\_modelspace\_AMC()},
+  \code{node\_prob\_AMC()}, \code{cond\_prob()} \\
+$\mu$, $\Sigma$ & \code{update\_Cov()} (\code{src/amcmc-funs.c}) \\
+removing a sampled model from the tree & \code{update\_tree\_range()},
+  \code{update\_tree\_AMC()} \\
+$P_q$ (MCMC+BAS) & \code{tree\_marginals\_unsampled()} \\
+$\tau$, $\tilde\pi$ & \code{solve\_log\_tau()}, \code{log\_size\_pi()}
+  (\code{src/model\_probabilities.c}) \\
+$\hat C$, model probabilities, $w_i$, $\hat\pi_j$ &
+  \code{compute\_FPS\_estimates()} (codes 1 HT, 2 HH, 4--7 BFPS) \\
+the samplers & \code{src/lm\_mcmcbas.c}, \code{src/glm\_mcmcbas.c},
+  \code{src/lm\_amcmc\_growable.c} \\
+argument resolution & \code{.postprob.setup()}, \code{.bfps.model.check()}
+  in \code{R/postprob\_method.R} \\
+benchmarks & \code{tools/benchmarks/bfps-models.R} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{References}
+\begin{description}
+\item Banerjee, S. (2024). Finite population survey sampling: an
+  unapologetic Bayesian perspective. arXiv:2306.10635v3.
+\item Basu, D. (1969). Role of the sufficiency and likelihood principles in
+  sample survey theory. \emph{Sankhy\=a A} 31, 441--454.
+\item Basu, D. (1971). An essay on the logical foundations of survey
+  sampling, part one. In \emph{Foundations of Statistical Inference}
+  (V.\,P.~Godambe and D.\,A.~Sprott, eds.), 203--242. Holt, Rinehart and
+  Winston, Toronto.
+\item Clyde, M.\,A. and Ghosh, J. (2012). Finite population estimators in
+  stochastic search variable selection. \emph{Biometrika} 99, 981--988.
+\item Ghosh, M. and Sinha, B.\,K. (1990). On the consistency between
+  model- and design-based estimators in survey sampling.
+  \emph{Communications in Statistics -- Theory and Methods} 19, 689--702.
+\item Ros\'en, B. (1997). On sampling with probability proportional to
+  size. \emph{Journal of Statistical Planning and Inference} 62, 159--191.
+\item Rubin, D.\,B. (1976). Inference and missing data.
+  \emph{Biometrika} 63, 581--592.
+\item Sugden, R.\,A. and Smith, T.\,M.\,F. (1984). Ignorable and
+  informative designs in survey sampling inference. \emph{Biometrika} 71,
+  495--506.
+\end{description}
+
+\end{document}

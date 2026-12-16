@@ -539,7 +539,20 @@ each chain (recycled); and \code{q0}, the mean of each chain's first
 proposal, the same for every variable, in (0, 1), or \code{NA} for
 \code{initprobs} (recycled; default \code{NA} with one chain, and with
 several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
-sparse; chains with the same start learn the same region).  Ignored with
+sparse; chains with the same start learn the same region);
+\code{batch}, the number of iterations between updates of the learned
+covariance and its Cholesky factor: the vectors of the models visited are
+buffered and added to the sums of squares at once (a BLAS-3 update), and
+the factor is computed again, so that the proposal, and the conditional
+probabilities of the current model, stay fixed in between (default
+\code{NULL}: \code{max(32, n)}, with \code{n} the number of variables
+sampled; 1 updates the factor by a rank-one update at every iteration, as
+in earlier versions, which costs several times as much per iteration for
+100 variables); and \code{chain.tol}, with several chains, the largest
+difference between the chains in the inclusion probabilities of their
+proposals at the end of the burnin above which a warning is given
+(default 1, no warning; the differences are returned as
+\code{amcmc.chain.diff}).  Ignored with
 the other methods.}
 
 \item{FPS}{deprecated; use \code{postprob.method} ("none" is
@@ -650,6 +663,11 @@ inclusion probabilities, the averages over the iterations counted of the
 conditional probabilities of each variable given the others}
 \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 proposals that changed the model, and the final scale of the proposal}
+\item{amcmc.chain.diff}{with \code{method = "AMCMC"}, how far apart the
+chains are at the end of the burnin, when their proposals are pooled: the
+largest (\code{max}) and the root mean square (\code{rms}) over the
+variables of the range between the chains of the inclusion probabilities
+of their proposals (\code{NA} with one chain or no burnin)}
 \item{n.Unique}{with \code{method = "MCMC+BAS"}, the number of models from
 the MCMC stage (the first \code{n.Unique} models, or with
 \code{keep.first.stage = FALSE} the number dropped)}

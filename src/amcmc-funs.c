@@ -91,10 +91,12 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
    and at y), or from q itself (indep = 1); a holds the conditionals of x
    (amc_conditionals()).  Returns log q(y) - log q(x), the log of the ratio
    of the proposal in the acceptance probability min(1, w(y)/w(x)),
-   w = pi/q, of every coupled proposal. */
+   w = pi/q, of every coupled proposal.  If bout is not NULL it gets the
+   conditionals of y (in the order ord), those amc_conditionals() would give
+   for y with the same proposal. */
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double zeta, int indep,
-                   const double *a, double *z) {
+                   const double *a, double *z, double *bout) {
   double lq = 0.0;
   for (int k = 0; k < n; k++) {
     int j = ord[k];
@@ -104,6 +106,7 @@ double amc_propose(const double *x, double *y, const double *mu, const double *R
     if (b < delta) b = delta;
     if (b > 1.0 - delta) b = 1.0 - delta;
     double ak = a[k];
+    if (bout != NULL) bout[k] = b;
     if (indep) {
       y[j] = (unif_rand() < b) ? 1.0 : 0.0;
     } else {
@@ -161,6 +164,77 @@ void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
     for (int jr = 0; jr < n; jr++) S[jc*n + jr] += u[jr] * u[jc];
   for (int k = 0; k < n; k++) uo[k] = u[ord[k]];
   F77_NAME(dch1up)(&n, R, &n, uo, w);
+}
+
+/* the batched form of amc_update(): the state x is added to the mean gbar
+   (Welford) and its vector u to the buffer U (n x B, column nb), and the
+   sums of squares S and the factor are updated only when the buffer is
+   flushed (amc_flush()) */
+void amc_update_buffered(const double *x, double *t, double *gbar, double *U, int *nb,
+                         int n, const double *center) {
+  *t += 1.0;
+  double c = sqrt((*t - 1.0) / *t);
+  double *u = U + (size_t) (*nb) * n;
+  for (int j = 0; j < n; j++) {
+    double d = x[j] - gbar[j];
+    gbar[j] += d / *t;
+    u[j] = (center == NULL) ? c * d : x[j] - center[j];
+  }
+  *nb += 1;
+}
+
+/* S += U U^T for the nb vectors in the buffer (one BLAS-3 call on the
+   upper triangle, then copied to the lower, as S is kept full), and empty
+   it; the factor is refactored by the caller */
+void amc_flush(double *S, double *U, int *nb, int n) {
+  if (*nb <= 0) return;
+  double one = 1.0;
+  F77_NAME(dsyrk)("U", "N", &n, nb, &one, U, &n, &one, S, &n FCONE FCONE);
+  for (int c = 0; c < n; c++)
+    for (int r = c + 1; r < n; r++) S[c*n + r] = S[r*n + c];
+  *nb = 0;
+}
+
+/* amc_propose() for the batched adaptation, where log q(x) is known (the
+   proposal is fixed between flushes): returns log q(y), from products of
+   the probabilities of blocks of 16 variables (one log per block; each
+   probability is at least delta > 0, and the product of 16 at least
+   delta^16, so no underflow for delta > 1e-19), with the dot products of
+   the forward substitution in four partial sums.  The conditionals of y go
+   to bout. */
+double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
+                      const int *ord, int n, double delta, double zeta, int indep,
+                      const double *a, double *z, double *bout) {
+  double lq = 0.0, prod = 1.0;
+  for (int k = 0; k < n; k++) {
+    int j = ord[k];
+    const double *Rk = R + (size_t) k * n;
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+    int i = 0;
+    for (; i + 3 < k; i += 4) {
+      s0 += Rk[i] * z[i]; s1 += Rk[i + 1] * z[i + 1];
+      s2 += Rk[i + 2] * z[i + 2]; s3 += Rk[i + 3] * z[i + 3];
+    }
+    for (; i < k; i++) s0 += Rk[i] * z[i];
+    double m = (s0 + s1) + (s2 + s3);
+    double b = mu[j] + m;
+    if (b < delta) b = delta;
+    if (b > 1.0 - delta) b = 1.0 - delta;
+    bout[k] = b;
+    double ak = a[k];
+    if (indep) {
+      y[j] = (unif_rand() < b) ? 1.0 : 0.0;
+    } else {
+      double j10 = (1.0 - zeta) * fmax2(0.0, ak - b) + zeta * fmin2(ak, 1.0 - b);
+      double j01 = (1.0 - zeta) * fmax2(0.0, b - ak) + zeta * fmin2(1.0 - ak, b);
+      if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
+      else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
+    }
+    z[k] = (y[j] - mu[j] - m) / Rk[k];
+    prod *= (y[j] == 1.0) ? b : 1.0 - b;
+    if ((k & 15) == 15) { lq += log(prod); prod = 1.0; }
+  }
+  return lq + log(prod);
 }
 
 /* the frozen proposal for importance sampling, in vars order for

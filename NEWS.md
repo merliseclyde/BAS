@@ -2,6 +2,23 @@
 
 ## Changes
 
+* `bas.lm(method = "AMCMC")` is faster: new `amcmc.control$batch`, the number of iterations between updates of the learned covariance of the proposal and its Cholesky factor.  The models visited are buffered and added at once (one BLAS-3 update), and the factor is computed again.  Between updates the proposal is fixed, so the conditional probabilities of the current model are kept, and those of an accepted model are the ones the proposal has just computed.  This leaves one O(n^2) pass per iteration, where there were about five (two for the conditionals, one for log q of the counted model, and the rank-one updates of the sums of squares and the factor).  Each proposal (each chain's in the burnin, then the shared one) is still updated at every iteration for its first `batch` iterations: with its mean fixed from the start, the antithetic proposal from the initial model can be the same rejected model over and over.  The default is `max(32, n)`, n the number of variables sampled; `batch = 1` reproduces the earlier results exactly.
+
+  Evidence (`tools/benchmarks/cabs-burnin.R`, M = 2^16, 10 runs each, two chains, against long references): CPU time and PIP RMSE with `batch = 1` and with `batch = 128` (about n for p = 100), and the efficiency (MSE x time) of `batch = 128` relative to `batch = 1`:
+
+  | case, prior | CPU (s) | PIP RMSE | efficiency |
+  |---|---|---|---|
+  | tecator100, `ridge_fixed(100, scaled.X = FALSE)` + BB(1, 19) | 5.38 to 3.18 | 0.0016 to 0.0017 | 1.5 |
+  | tecator100, ZS + beta-binomial(1, 1) | 3.44 to 1.81 | 0.099 to 0.113 | 1.5 |
+  | sim_indep100, ZS + BB(1, 1) | 3.18 to 1.76 | 0.0011 to 0.0011 | 1.7 |
+  | FLS, ZS + BB(1, 1) | 2.10 to 1.71 | 0.0092 to 0.0082 | 1.5 |
+  | Boston103, `ridge_hyper_g(3)` + BB(1, 19.6) | 30.0 to 27.3 | 0.0079 to 0.0055 | 2.3 |
+  | concrete91, `ridge_hyper_g(3)` + Bernoulli(0.05) | 15.3 to 14.2 | 0.156 to 0.174 | 0.86 |
+
+  The error per iteration is unchanged within the noise of 10 runs (concrete91 has not converged at this budget); the gain is the time, largest where the marginal likelihood is cheap (tecator100 with the ridge prior and M = 2^18: 18.1 s with `batch = 1`, 11.1 s with 128).  The geometric mean of the efficiencies is 1.4 with `batch = 32` and 1.5 with 128; with 512 the proposal lags and the error on tecator100 with the ridge prior grows (0.0019).  Against the exact posterior of UScrime (p = 15, 2 x 10^5 iterations, 4 seeds) the RMS error of the PIPs is 0.0012 with `batch = 1`, 0.0011 with 16 and 0.0012 with 64.  On the n = p = 40 design of `test-bas-amcmc.R` a single chain is trapped in 20 of 20 seeds with `batch = 1` and with the default, and two chains are not (0 of 20).
+
+* `bas.lm(method = "AMCMC")` with several chains returns `amcmc.chain.diff`: how far apart the chains' proposals are at the end of the burnin (the largest and the RMS difference between the chains of the inclusion probabilities of their proposals).  `amcmc.control$chain.tol` gives a warning above a threshold (default 1: none).  In the burnin experiment (`tools/benchmarks/cabs-burnin.R`, six cases, 20 runs) the difference did not predict the error of a run: its correlation with the PIP RMSE over runs ranged from -0.9 to 0.8.  With the default coupled burnin it exceeded 0.25 in 85 to 90% of the runs of FLS and sim_indep100, whose errors were small.
+
 * `coef()` and `predict(se.fit = TRUE)` for `bas.lm()`: the posterior standard deviations of the coefficients, and the standard errors of fitted values and predictions, under the g-priors are now exact.  They also change `confint()` and `plot()`.  Before, the scale given each model (`conditionalsd`) was the standard error of the MLE times the square root of the shrinkage.  That used the residual variance of least squares, RSS/(n - p), and for a prior on g it ignored the uncertainty in g.  `postsd` also added the squared scales as variances, which they are not for a t distribution.
 
   With s = g/(1 + g), S = SSY (1 - s R2) and V = (X'X)^-1 (X centred), given g the coefficients are t with n - 1 degrees of freedom and scale^2 s S V_jj/(n - 1).  The intercept has scale^2 S/(n - 1)/sum(w).

@@ -2434,7 +2434,12 @@
     <bcf:citekey order="37" intorder="1">pasa:gelm:2010</bcf:citekey>
     <bcf:citekey order="38" intorder="1">crai:rose:yang:2009</bcf:citekey>
     <bcf:citekey order="39" intorder="1">yang:wain:jord:2016</bcf:citekey>
-    <bcf:citekey order="40" intorder="1">scha:chop:2013</bcf:citekey>
+    <bcf:citekey order="40" intorder="1">zell:1986</bcf:citekey>
+    <bcf:citekey order="40" intorder="2">lian:etal:2008</bcf:citekey>
+    <bcf:citekey order="41" intorder="1">scha:chop:2013</bcf:citekey>
+    <bcf:citekey order="42" intorder="1">scot:berg:2010</bcf:citekey>
+    <bcf:citekey order="43" intorder="1">ley:stee:2009</bcf:citekey>
+    <bcf:citekey order="44" intorder="1">scha:chop:2013</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="nyt">
