@@ -311,6 +311,12 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   /* adapt = "train": the proposal is fixed after the burnin and training
      (the rest of the run is Metropolis-Hastings with a fixed kernel) */
   int fixkern = (int) REAL(Rcontrol)[19 + 2 * K];
+  /* local.moves = "ASI": the local moves are ASI's proposal (each indicator
+     flipped independently, from the mean of the learned proposal) rather
+     than add-delete-swap, with their own zeta, adapted to an acceptance
+     rate of 0.25 from their own acceptances (continuing from the burnin's
+     with burnin = "ASI") */
+  int lasi = (int) REAL(Rcontrol)[20 + 2 * K];
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -479,8 +485,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   /* ASI's kernel: the scale of each chain that uses it */
   double *ch_lz = (double *) R_alloc(K, sizeof(double));
   for (int c = 0; c < K; c++) ch_lz[c] = 0.0;
-  if (any_asi && n > 0 && burn > 0) {
-    asi_burn = 1;
+  if (n > 0 && ((any_asi && burn > 0) || (lasi && plocalmix > 0.0))) {
+    asi_burn = any_asi && burn > 0;
     for (int c = 0; c < K; c++) {
       double wstar = 0.0;
       for (i = 0; i < n; i++) wstar += AMC_Q0(c, i);
@@ -791,6 +797,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
     memcpy(model, modelold, sizeof(int)*p);
     pmodel = n_sure;
+    /* a local move after the burnin: 1 add-delete-swap, 2 ASI's proposal */
+    int lmove = 0;
+    if (!frozen && n > 0 && m >= burn && plocalmix > 0.0 && unif_rand() < plocalmix)
+      lmove = lasi ? 2 : 1;
 
     if (frozen) {
       if (defensive > 0.0 && unif_rand() < defensive) {
@@ -818,8 +828,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                     amc_logq_dep(real_model, n, marg_probs, Cov, ddelta) :
                                     amc_logq_ind(real_model, marg_probs, n), defensive);
       }
-    } else if (n > 0 && ((m < burn && bkernel == 1) ||
-                         (m >= burn && plocalmix > 0.0 && unif_rand() < plocalmix))) {
+    } else if (n > 0 && ((m < burn && bkernel == 1) || lmove == 1)) {
       /* add-delete-swap, as method = "MCMC" (lm_mcmc_grow.c) */
       AMC_MEAN(mu);
       double r = GetNextModelCandidate(pmodel_old, n, n_sure, model, vars, problocal,
@@ -829,7 +838,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       if (!has_heredity(Rparents) && (pm == n_sure || pm == n + n_sure))
         r = 1.0 / (1.0 - problocal);
       lqdiff = -log(r);
-    } else if (n > 0 && m < burn && bkernel == 2) {
+    } else if (n > 0 && ((m < burn && bkernel == 2) || lmove == 2)) {
       /* ASI's proposal: the coupled proposal without dependence */
       AMC_MEAN(mu);
       asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
@@ -893,7 +902,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     /* every thin-th iteration of each chain after the burnin and training */
     bool counted = (m >= Bt) && ((((m - Bt) / K) % thin) == 0);
     int accepted = unif_rand() < MH;
-    if (asi_burn && m < burn && bkernel == 2) {
+    if ((asi_burn && m < burn && bkernel == 2) || lmove == 2) {
       /* ASI's adaptation of zeta: Robbins-Monro to the acceptance rate
          0.25, then at least one expected change (lm_asi.c) */
       asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);

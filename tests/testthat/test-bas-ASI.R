@@ -185,7 +185,9 @@ test_that("lazy X'X (options(BAS.xtx.mb)) gives the same results", {
   on.exit(options(old))
   dense <- fits()
   options(BAS.xtx.mb = 0)
-  expect_identical(fits(), dense)
+  # equal to rounding: an optimized BLAS (dsyrk) may round X'X differently
+  # from the lazy dot products
+  expect_equal(fits(), dense)
   expect_error(bas.lm(y ~ ., data = UScrime, prior = "ZS-full", method = "MCMC",
                       MCMC.iterations = 100), "ZS-full")
 })

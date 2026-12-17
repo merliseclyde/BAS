@@ -530,11 +530,33 @@ proposal of ASI (one chain: each indicator is flipped independently,
 with the scale adapted to an acceptance rate of 0.25).  The proposal
 learns from the models of the burnin whatever its moves, and the training
 iterations and the rest of the run use the coupled proposal; and
-\code{local}, in [0, 1), the probability of an add-delete-swap move in
-place of the coupled proposal at each iteration after the burnin
-(default 0; not with importance sampling, whose draws are from the
-frozen proposal), so that the chain still moves where the proposal puts
-little mass on the current model; \code{chains}, the number of chains
+\code{local}, in [0, 1), the probability of a local move in place of the
+coupled proposal at each iteration after the burnin (not with importance
+sampling, whose draws are from the frozen proposal), so that the chain
+still moves where the proposal puts little mass on the current model, and
+the bias of a proposal that keeps learning from its own draws (a region
+it favours is visited more, and so favoured more) is corrected by moves
+that do not depend on it.  The default \code{NULL} is 0.3 for the full
+proposal, 0.1 with \code{active}, and 0 with importance sampling (where
+they would act in the training only, and made the frozen proposal worse
+in tests).  What decides the value is how the posterior is spread, not
+the size of p: local moves pay off where it is spread over many
+correlated predictors (near-duplicate spectra, polynomial and interaction
+terms), where the bias is largest; there 0.3 to 0.5 is about 1.5 times
+as efficient as 0, for the full proposal and with \code{active} alike.
+Where the learned proposal is already good (small p, low correlation)
+they cost up to about 10\% of the efficiency at 0.3 (20\% with
+add-delete-swap moves); 0 or 0.1 there.  With \code{active} and a sparse
+posterior (many predictors, a few that matter, little bias) they mostly
+spend iterations: 0.3 cost 13 to 38\% in simulations with p = 500, and
+0.1, the default, about as much as it gained; with \code{active} and
+strongly correlated predictors, 0.3 gained 50\% over 0 (0.1: 27\%);
+\code{local.moves}, the local moves: \code{"ASI"} (the default), ASI's
+proposal from the means of the learned proposal (each indicator flipped
+independently, more often the more uncertain its mean), with its own
+scale adapted to an acceptance rate of 0.25, or \code{"add-delete-swap"},
+the moves of \code{method = "MCMC"} (with \code{prob.rw}), which pick a
+variable uniformly and so cost more where the proposal is already good; \code{chains}, the number of chains
 (default 2), which run in turn, so that the iterations are totals over
 the chains, all from \code{initial_model}: in the burnin each chain
 learns its own proposal, and at its end their moments are pooled, with
@@ -591,7 +613,13 @@ covariance with the others).  With \code{active}, the defaults of
 \code{burnin} and \code{q0} are \code{"ASI"} and \code{min(1/2, 10/p)}
 for every chain: with strongly correlated predictors the coupled burnin
 from \code{initprobs} can add a whole correlated block at once and stay
-there.  The
+there; and the default \code{local} is 0.1 (ASI's local moves, which,
+like the coupled proposal, flip every variable from its mean, not only
+those of the active set): use about 0.3 when many correlated predictors
+share the posterior mass, and 0 when a few predictors among many
+matter.  The active set is the hybrid's means of saving time at large p;
+with p of about 100 the full proposal was the more efficient (1.8 times
+ASI's efficiency, against 1.0 to 1.5 with \code{active = 25}).  The
 active set is returned as \code{amcmc.active}, and the proposal means at
 the end of the burnin as \code{amcmc.active.mean}.  Not with
 \code{batch = 1} or \code{importance.sampling = TRUE}.  Ignored with

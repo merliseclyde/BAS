@@ -27,7 +27,8 @@ test_that("AMCMC estimates the inclusion probabilities of UScrime", {
                     list(forget = TRUE), list(reorder = 0), list(RB = FALSE),
                     list(center = FALSE), list(burnin = "add-delete-swap"),
                     list(burnin = "ASI"),
-                    list(burnin = "add-delete-swap", local = 0.3))) {
+                    list(burnin = "add-delete-swap", local = 0.3, local.moves = "add-delete-swap"),
+                    list(local = 0))) {
     set.seed(2)
     g <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 20000,
                 amcmc.control = ctrl)

@@ -222,3 +222,38 @@ test_that("amcmc.control$adapt = \"train\": a fixed kernel after the training", 
                         amcmc.control = list(adapt = a)), "adapt")
   }
 })
+
+test_that("amcmc.control$local: the defaults and ASI's local moves", {
+  skip_on_cran()
+  ctl <- BAS:::.amcmc.control
+  expect_equal(ctl(list())$local, 0.3)
+  expect_equal(ctl(list(active = 5L))$local, 0.1)
+  expect_equal(ctl(list(), IS = TRUE)$local, 0)
+  expect_equal(ctl(list(active = 5L), IS = TRUE)$local, 0)
+  expect_equal(ctl(list(active = 5L, local = 0.2))$local, 0.2)
+  expect_identical(ctl(list())$local.moves, "ASI")
+  d <- .uscrime()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  # add-delete-swap local moves
+  set.seed(5)
+  f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+              amcmc.control = list(local.moves = "add-delete-swap"))
+  expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  # ASI's local moves, with the full proposal and the hybrid (with and
+  # without ASI's kernel in the burnin, which then starts their scale)
+  for (ac in list(list(), list(active = 5L), list(active = 5L, burnin = "coupled"))) {
+    set.seed(3)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                amcmc.control = c(ac, list(local = 0.5, local.moves = "ASI")))
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  }
+  # without local moves the kernel is unused: the same draws
+  set.seed(4); a <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 2000,
+                           amcmc.control = list(local = 0))
+  set.seed(4); b <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 2000,
+                           amcmc.control = list(local = 0, local.moves = "add-delete-swap"))
+  expect_identical(a$probne0, b$probne0)
+  for (lm in list("asi", NA, c("ASI", "add-delete-swap")))
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(local.moves = lm)), "local.moves")
+})
