@@ -7,6 +7,98 @@
 
 #include "bas.h"
 
+/* sum_i a[i] b[i] for the regressions of the proposal (a column of the
+   Cholesky factor and the standardized residuals z): 8 partial sums in four
+   2-wide vectors (GCC and Clang vector extensions; SSE2 or NEON), added in
+   a fixed order, so that the n^2/2 multiply-adds of a proposal are not
+   bound by the latency of one chain of additions.  Without the extensions,
+   four scalar partial sums. */
+static inline double amc_dot(const double *a, const double *b, int k) {
+  int i = 0;
+  double r;
+#if defined(__GNUC__) || defined(__clang__)
+  typedef double v2d __attribute__((vector_size(16)));
+  v2d s0 = {0.0, 0.0}, s1 = {0.0, 0.0}, s2 = {0.0, 0.0}, s3 = {0.0, 0.0};
+  for (; i + 7 < k; i += 8) {
+    v2d a0, a1, a2, a3, b0, b1, b2, b3;
+    memcpy(&a0, a + i, sizeof(v2d)); memcpy(&b0, b + i, sizeof(v2d));
+    memcpy(&a1, a + i + 2, sizeof(v2d)); memcpy(&b1, b + i + 2, sizeof(v2d));
+    memcpy(&a2, a + i + 4, sizeof(v2d)); memcpy(&b2, b + i + 4, sizeof(v2d));
+    memcpy(&a3, a + i + 6, sizeof(v2d)); memcpy(&b3, b + i + 6, sizeof(v2d));
+    s0 += a0 * b0; s1 += a1 * b1; s2 += a2 * b2; s3 += a3 * b3;
+  }
+  v2d sv = (s0 + s1) + (s2 + s3);
+  r = sv[0] + sv[1];
+#else
+  double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+  for (; i + 3 < k; i += 4) {
+    s0 += a[i] * b[i]; s1 += a[i + 1] * b[i + 1];
+    s2 += a[i + 2] * b[i + 2]; s3 += a[i + 3] * b[i + 3];
+  }
+  r = (s0 + s1) + (s2 + s3);
+#endif
+  for (; i < k; i++) r += a[i] * b[i];
+  return r;
+}
+
+/* the dot products over the first k0 elements of the columns c0, ..., c1 - 1
+   of R (leading dimension n) with z: out[c - c0] = sum_{i < k0} R[i, c]
+   z[i].  Four columns at a time, so that each element of z loaded serves
+   four of them (the dot products of a proposal are bound by the loads);
+   the other columns by amc_dot().  The proposal is computed in blocks of
+   AMC_BS variables: the part of the regression of each variable on those
+   of the earlier blocks, whose z are known, by this, and the part within
+   its block sequentially. */
+#define AMC_BS 32
+static void amc_dot_cols(const double *R, int n, int k0, int c0, int c1,
+                         const double *z, double *out) {
+  int c = c0;
+#if defined(__GNUC__) || defined(__clang__)
+  typedef double v2d __attribute__((vector_size(16)));
+  for (; c + 3 < c1; c += 4) {
+    const double *r0 = R + (size_t) c * n, *r1 = r0 + n, *r2 = r1 + n, *r3 = r2 + n;
+    v2d s0 = {0.0, 0.0}, s1 = {0.0, 0.0}, s2 = {0.0, 0.0}, s3 = {0.0, 0.0};
+    v2d t0 = {0.0, 0.0}, t1 = {0.0, 0.0}, t2 = {0.0, 0.0}, t3 = {0.0, 0.0};
+    int i = 0;
+    for (; i + 3 < k0; i += 4) {
+      v2d za, zb, x;
+      memcpy(&za, z + i, sizeof(v2d)); memcpy(&zb, z + i + 2, sizeof(v2d));
+      memcpy(&x, r0 + i, sizeof(v2d)); s0 += x * za;
+      memcpy(&x, r0 + i + 2, sizeof(v2d)); t0 += x * zb;
+      memcpy(&x, r1 + i, sizeof(v2d)); s1 += x * za;
+      memcpy(&x, r1 + i + 2, sizeof(v2d)); t1 += x * zb;
+      memcpy(&x, r2 + i, sizeof(v2d)); s2 += x * za;
+      memcpy(&x, r2 + i + 2, sizeof(v2d)); t2 += x * zb;
+      memcpy(&x, r3 + i, sizeof(v2d)); s3 += x * za;
+      memcpy(&x, r3 + i + 2, sizeof(v2d)); t3 += x * zb;
+    }
+    s0 += t0; s1 += t1; s2 += t2; s3 += t3;
+    double o0 = s0[0] + s0[1], o1 = s1[0] + s1[1], o2 = s2[0] + s2[1], o3 = s3[0] + s3[1];
+    for (; i < k0; i++) {
+      o0 += r0[i] * z[i]; o1 += r1[i] * z[i]; o2 += r2[i] * z[i]; o3 += r3[i] * z[i];
+    }
+    out[c - c0] = o0; out[c + 1 - c0] = o1; out[c + 2 - c0] = o2; out[c + 3 - c0] = o3;
+  }
+#endif
+  for (; c < c1; c++) out[c - c0] = amc_dot(R + (size_t) c * n, z, k0);
+}
+
+/* the clamp of a conditional probability to [delta, 1 - delta], and the
+   probabilities of a flip under the coupling J_zeta(a, b) of the
+   conditionals a (at x) and b (at y): P(x = 1, y = 0) and P(x = 0, y = 1),
+   inline (they are evaluated for every variable of every proposal) */
+static inline double amc_clamp(double b, double delta) {
+  return (b < delta) ? delta : ((b > 1.0 - delta) ? 1.0 - delta : b);
+}
+static inline double amc_pos(double v) { return (v > 0.0) ? v : 0.0; }
+static inline double amc_min(double u, double v) { return (u < v) ? u : v; }
+static inline double amc_j10(double a, double b, double zeta) {
+  return (1.0 - zeta) * amc_pos(a - b) + zeta * amc_min(a, 1.0 - b);
+}
+static inline double amc_j01(double a, double b, double zeta) {
+  return (1.0 - zeta) * amc_pos(b - a) + zeta * amc_min(1.0 - a, b);
+}
+
 /* the posterior mean under an inverse-Wishart prior of the covariance of
    the indicators, from SSgam (sums of gamma gamma^T over m draws) and their
    means marg_probs, left in Cov as the inverse of its upper Cholesky factor
@@ -77,15 +169,19 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
    the means (kdep = n: all) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
                       int n, int kdep, double delta, double *pr, double *z) {
-  for (int k = 0; k < n; k++) {
-    int j = ord[k];
-    double m = 0.0;
-    if (k < kdep) for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
-    double pk = mu[j] + m;
-    if (pk < delta) pk = delta;
-    if (pk > 1.0 - delta) pk = 1.0 - delta;
-    pr[k] = pk;
-    if (k < kdep) z[k] = (x[j] - mu[j] - m) / R[k*n + k];
+  /* in blocks, with the same sums as amc_propose_lq() */
+  double pre[AMC_BS];
+  for (int k0 = 0; k0 < n; k0 += AMC_BS) {
+    int k1 = (k0 + AMC_BS < n) ? k0 + AMC_BS : n;
+    int kd1 = (k1 < kdep) ? k1 : kdep;
+    if (k0 < kd1) amc_dot_cols(R, n, k0, k0, kd1, z, pre);
+    for (int k = k0; k < k1; k++) {
+      int j = ord[k];
+      double m = (k < kdep) ?
+        pre[k - k0] + amc_dot(R + (size_t) k * n + k0, z + k0, k - k0) : 0.0;
+      pr[k] = amc_clamp(mu[j] + m, delta);
+      if (k < kdep) z[k] = (x[j] - mu[j] - m) / R[(size_t) k * n + k];
+    }
   }
 }
 
@@ -104,21 +200,15 @@ double amc_propose(const double *x, double *y, const double *mu, const double *R
   double lq = 0.0;
   for (int k = 0; k < n; k++) {
     int j = ord[k];
-    double m = 0.0;
-    if (R != NULL) for (int i = 0; i < k; i++) m += R[k*n + i] * z[i];
-    double b = mu[j] + m;
-    if (b < delta) b = delta;
-    if (b > 1.0 - delta) b = 1.0 - delta;
+    double m = (R != NULL) ? amc_dot(R + (size_t) k * n, z, k) : 0.0;
+    double b = amc_clamp(mu[j] + m, delta);
     double ak = a[k];
     if (bout != NULL) bout[k] = b;
     if (indep) {
       y[j] = (unif_rand() < b) ? 1.0 : 0.0;
     } else {
-      /* P(x = 1, y = 0) and P(x = 0, y = 1) under J_zeta(a, b) */
-      double j10 = (1.0 - zeta) * fmax2(0.0, ak - b) + zeta * fmin2(ak, 1.0 - b);
-      double j01 = (1.0 - zeta) * fmax2(0.0, b - ak) + zeta * fmin2(1.0 - ak, b);
-      if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
-      else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
+      if (x[j] == 1.0) y[j] = (unif_rand() < amc_j10(ak, b, zeta) / ak) ? 0.0 : 1.0;
+      else y[j] = (unif_rand() < amc_j01(ak, b, zeta) / (1.0 - ak)) ? 1.0 : 0.0;
     }
     if (R != NULL) z[k] = (y[j] - mu[j] - m) / R[k*n + k];
     lq += (y[j] == 1.0) ? log(b) : log1p(-b);
@@ -225,43 +315,46 @@ void amc_flush(double *S, double *C, double *s, const double *g0, double t0,
   *nb = 0;
 }
 
+/* log q(x) from its conditionals pr (in the order ord), as
+   amc_propose_lq() computes log q(y): products over blocks of 16 variables,
+   one log for each */
+double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n) {
+  double lq = 0.0, prod = 1.0;
+  for (int k = 0; k < n; k++) {
+    prod *= (x[ord[k]] == 1.0) ? pr[k] : 1.0 - pr[k];
+    if ((k & 15) == 15) { lq += log(prod); prod = 1.0; }
+  }
+  return lq + log(prod);
+}
+
 /* amc_propose() for the batched adaptation, where log q(x) is known (the
    proposal is fixed between flushes): returns log q(y), from products of
    the probabilities of blocks of 16 variables (one log per block; each
    probability is at least delta > 0, and the product of 16 at least
    delta^16, so no underflow for delta > 1e-19), with the dot products of
-   the forward substitution in four partial sums.  The conditionals of y go
-   to bout. */
+   the forward substitution by amc_dot().  The conditionals of y go to
+   bout. */
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
                       const int *ord, int n, int kdep, double delta, double zeta, int indep,
                       const double *a, double *z, double *bout) {
-  double lq = 0.0, prod = 1.0;
+  double lq = 0.0, prod = 1.0, pre[AMC_BS];
   for (int k = 0; k < n; k++) {
-    int j = ord[k];
-    const double *Rk = (k < kdep) ? R + (size_t) k * n : NULL;
-    double m = 0.0;
-    if (k < kdep) {
-      double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
-      int i = 0;
-      for (; i + 3 < k; i += 4) {
-        s0 += Rk[i] * z[i]; s1 += Rk[i + 1] * z[i + 1];
-        s2 += Rk[i + 2] * z[i + 2]; s3 += Rk[i + 3] * z[i + 3];
-      }
-      for (; i < k; i++) s0 += Rk[i] * z[i];
-      m = (s0 + s1) + (s2 + s3);
+    int j = ord[k], k0 = k - k % AMC_BS;
+    if (k == k0 && k0 < kdep) {
+      /* a new block: the regressions on the earlier blocks */
+      int k1 = (k0 + AMC_BS < n) ? k0 + AMC_BS : n;
+      amc_dot_cols(R, n, k0, k0, (k1 < kdep) ? k1 : kdep, z, pre);
     }
-    double b = mu[j] + m;
-    if (b < delta) b = delta;
-    if (b > 1.0 - delta) b = 1.0 - delta;
+    const double *Rk = (k < kdep) ? R + (size_t) k * n : NULL;
+    double m = (k < kdep) ? pre[k - k0] + amc_dot(Rk + k0, z + k0, k - k0) : 0.0;
+    double b = amc_clamp(mu[j] + m, delta);
     bout[k] = b;
     double ak = a[k];
     if (indep) {
       y[j] = (unif_rand() < b) ? 1.0 : 0.0;
     } else {
-      double j10 = (1.0 - zeta) * fmax2(0.0, ak - b) + zeta * fmin2(ak, 1.0 - b);
-      double j01 = (1.0 - zeta) * fmax2(0.0, b - ak) + zeta * fmin2(1.0 - ak, b);
-      if (x[j] == 1.0) y[j] = (unif_rand() < j10 / ak) ? 0.0 : 1.0;
-      else y[j] = (unif_rand() < j01 / (1.0 - ak)) ? 1.0 : 0.0;
+      if (x[j] == 1.0) y[j] = (unif_rand() < amc_j10(ak, b, zeta) / ak) ? 0.0 : 1.0;
+      else y[j] = (unif_rand() < amc_j01(ak, b, zeta) / (1.0 - ak)) ? 1.0 : 0.0;
     }
     if (k < kdep) z[k] = (y[j] - mu[j] - m) / Rk[k];
     prod *= (y[j] == 1.0) ? b : 1.0 - b;

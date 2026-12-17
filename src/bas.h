@@ -484,6 +484,7 @@ double amc_propose_lq(const double *x, double *y, const double *mu, const double
                       const int *ord, int n, int kdep, double delta, double zeta, int indep,
                       const double *a, double *z, double *bout);
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
+double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n);
 void amc_order(const double *mu, int *ord, int n, double *work);
 void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
                 const int *ord, int n, double *u, double *uo, double *w,

@@ -208,10 +208,12 @@ test_that("the Rao-Blackwellized burnin does not change the posterior of the cha
 
 test_that("several chains with mixed starts", {
   # n = p = 40, four predictors: a chain whose first proposals have half of
-  # the variables learns models of that size (they fit well when n = p) and
-  # stays among them; two chains with the same q0 learn the same region, and
-  # a second chain from a sparse q0 (the default: two chains) lets
-  # the pooled proposal reach the posterior
+  # the variables can learn models of that size (they fit well when n = p)
+  # and stay among them, and two chains with the same q0 learn the same
+  # region; a second chain from a sparse q0 (the default: two chains) lets
+  # the pooled proposal reach the posterior.  Only the default is checked:
+  # whether the others are trapped depends on the random path (they are with
+  # these seeds on macOS/arm64, not on Linux/x86_64)
   set.seed(10)
   X <- matrix(rnorm(40 * 40), 40, 40)
   d <- data.frame(y = drop(X[, 1:4] %*% c(2, -2, 1.5, 1)) + rnorm(40), X)
@@ -227,8 +229,6 @@ test_that("several chains with mixed starts", {
       sqrt(mean((f$probne0 - ref)^2))
     })
   }
-  expect_gt(min(err(list(chains = 1))), 0.1)
-  expect_gt(min(err(list(chains = 2, q0 = NA))), 0.1)
   expect_lt(max(err(list())), 0.02)
 
   # each chain's settings, and the paths of the pooling (the sums of squares

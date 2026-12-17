@@ -85,9 +85,8 @@ static double amc_current_lq(int chain, int ob, const double *x, const double *m
   double *ac = ch_acur + (size_t) chain * n;
   if (ch_obj[chain] != ob || ch_ver[chain] != q_ver[ob]) {
     amc_conditionals(x, mq, R, ord, n, kdep, delta, ac, zw);
-    double lq = 0.0;
-    for (int k = 0; k < n; k++) lq += (x[ord[k]] == 1.0) ? log(ac[k]) : log1p(-ac[k]);
-    ch_lq[chain] = lq; ch_obj[chain] = ob; ch_ver[chain] = q_ver[ob];
+    ch_lq[chain] = amc_logq_blocks(x, ord, ac, n);
+    ch_obj[chain] = ob; ch_ver[chain] = q_ver[ob];
   }
   return ch_lq[chain];
 }
