@@ -427,7 +427,10 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' independence (ridge regressions with ridge \eqn{(\lambda - n - 1)/4}).
 #' The default is \eqn{65 n + 1} for "AMCMC" (a prior weight of
 #' \eqn{64 n} observations: a weak prior lets a dependence learned from the
-#' first models visited reinforce itself) and \eqn{n + 2} for "MCMC+BAS".
+#' first models visited reinforce itself), or with \code{amcmc.control$active}
+#' a prior weight of 64 times the size of the active set (the ridge
+#' \eqn{16 \min(active, n)}: in proportion to the number of variables that
+#' are dependent, not to \eqn{n}), and \eqn{n + 2} for "MCMC+BAS".
 #' @param delta truncation parameter to prevent sampling probabilities to
 #' degenerate to 0 or 1 prior to enumeration for sampling without replacement.
 #' With "AMCMC" the conditional inclusion probabilities of the proposal are
@@ -646,7 +649,13 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' the proposal's mean of variable j, rather than to [\code{delta}, 1 -
 #' \code{delta}], so that a variable almost always in (or out of) the model
 #' is not flipped with probability \code{delta} in every proposal (default
-#' 0: \code{delta}); and \code{chain.tol}, with several chains, the largest
+#' \code{NULL}: 0.5 with \code{active}, else 0, the bound \code{delta});
+#' \code{adapt}, \code{"always"} (the default) to adapt the proposal
+#' throughout the run, or \code{"train"} to fix it after the burnin and
+#' training iterations, so that the rest of the run is a Metropolis-Hastings
+#' chain with a fixed kernel (the coupled proposal last computed; models
+#' still in the buffer of a batched update are not added);
+#' and \code{chain.tol}, with several chains, the largest
 #' difference between the chains in the inclusion probabilities of their
 #' proposals at the end of the burnin above which a warning is given
 #' (default 1, no warning; the differences are returned as
@@ -1652,7 +1661,7 @@ bas.lm <- function(formula,
                              .amcmc.q0(amc, p), amc$burnin.code, amc$batch,
                              if (is.null(amc$active)) 0 else amc$active,
                              amc$active.tol, amc$active.update, amc$batch.growth,
-                             amc$delta.relative)),
+                             amc$delta.relative, amc$adapt == "train")),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1875,7 +1884,7 @@ bas.lm <- function(formula,
                    defensive.delta = 0.1, burnin = "coupled", local = 0,
                    chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL,
                    active = NULL, active.tol = 0.01, active.update = FALSE,
-                   batch.growth = 0, delta.relative = 0)
+                   batch.growth = 0, delta.relative = NULL, adapt = "always")
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1924,9 +1933,15 @@ bas.lm <- function(formula,
   if (!is.null(out$active) && out$batch.growth > 0) {
     stop("amcmc.control$batch.growth is not used with active")
   }
+  # the relative bound: by default with the hybrid only
+  if (is.null(out$delta.relative)) out$delta.relative <- if (is.null(out$active)) 0 else 0.5
   if (!(is.numeric(out$delta.relative) && length(out$delta.relative) == 1 &&
         !is.na(out$delta.relative) && out$delta.relative >= 0 && out$delta.relative <= 0.5)) {
     stop("amcmc.control$delta.relative must be in [0, 0.5]")
+  }
+  if (!(is.character(out$adapt) && length(out$adapt) == 1 &&
+        out$adapt %in% c("always", "train"))) {
+    stop("amcmc.control$adapt must be \"always\" or \"train\"")
   }
   kernels <- c("coupled", "add-delete-swap", "ASI")
   if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&

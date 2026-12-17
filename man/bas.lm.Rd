@@ -333,7 +333,10 @@ number of variables sampled, so that \code{lambda} must be greater than
 independence (ridge regressions with ridge \eqn{(\lambda - n - 1)/4}).
 The default is \eqn{65 n + 1} for "AMCMC" (a prior weight of
 \eqn{64 n} observations: a weak prior lets a dependence learned from the
-first models visited reinforce itself) and \eqn{n + 2} for "MCMC+BAS".}
+first models visited reinforce itself), or with \code{amcmc.control$active}
+a prior weight of 64 times the size of the active set (the ridge
+\eqn{16 \min(active, n)}: in proportion to the number of variables that
+are dependent, not to \eqn{n}), and \eqn{n + 2} for "MCMC+BAS".}
 
 \item{delta}{truncation parameter to prevent sampling probabilities to
 degenerate to 0 or 1 prior to enumeration for sampling without replacement.
@@ -562,7 +565,13 @@ conditional probabilities of the coupled proposal are bounded to
 the proposal's mean of variable j, rather than to [\code{delta}, 1 -
 \code{delta}], so that a variable almost always in (or out of) the model
 is not flipped with probability \code{delta} in every proposal (default
-0: \code{delta}); and \code{chain.tol}, with several chains, the largest
+\code{NULL}: 0.5 with \code{active}, else 0, the bound \code{delta});
+\code{adapt}, \code{"always"} (the default) to adapt the proposal
+throughout the run, or \code{"train"} to fix it after the burnin and
+training iterations, so that the rest of the run is a Metropolis-Hastings
+chain with a fixed kernel (the coupled proposal last computed; models
+still in the buffer of a batched update are not added);
+and \code{chain.tol}, with several chains, the largest
 difference between the chains in the inclusion probabilities of their
 proposals at the end of the burnin above which a warning is given
 (default 1, no warning; the differences are returned as

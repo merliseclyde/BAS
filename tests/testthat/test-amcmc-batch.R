@@ -106,6 +106,29 @@ test_that("amcmc.control$delta.relative: a bound relative to the means", {
   }
 })
 
+test_that("the hybrid's defaults: a prior weight 64 active and delta.relative 0.5", {
+  skip_on_cran()
+  d <- .uscrime()
+  n <- 15
+  set.seed(1)
+  f0 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               amcmc.control = list(active = 5))
+  set.seed(1)
+  f1 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               lambda = n + 1 + 64 * 5,
+               amcmc.control = list(active = 5, delta.relative = 0.5))
+  expect_equal(f1$probne0, f0$probne0)
+  # an active set larger than n: the weight is 64 n, as without active
+  set.seed(1)
+  f2 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               amcmc.control = list(active = 100))
+  set.seed(1)
+  f3 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               lambda = 65 * n + 1,
+               amcmc.control = list(active = 100, delta.relative = 0.5))
+  expect_equal(f3$probne0, f2$probne0)
+})
+
 test_that("amcmc.chain.diff and the chain.tol warning", {
   d <- .uscrime()
   set.seed(1)
@@ -174,4 +197,28 @@ test_that("amcmc.control$active is checked", {
   expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
                       importance.sampling = TRUE, amcmc.control = list(active = 3)),
                "importance")
+})
+
+test_that("amcmc.control$adapt = \"train\": a fixed kernel after the training", {
+  skip_on_cran()
+  d <- .uscrime()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  for (act in list(NULL, 5L)) {
+    set.seed(1)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                burnin.iterations = 2000, train.iterations = 2000,
+                amcmc.control = list(adapt = "train", active = act))
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  }
+  # "always" is the default
+  set.seed(2)
+  a <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 2000)
+  set.seed(2)
+  b <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 2000,
+              amcmc.control = list(adapt = "always"))
+  expect_identical(a$probne0, b$probne0)
+  for (a in list("burnin", NA, c("always", "train"))) {
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(adapt = a)), "adapt")
+  }
 })

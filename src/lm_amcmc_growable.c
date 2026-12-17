@@ -308,6 +308,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   /* delta.relative: the bound of each conditional of the coupled proposal
      is min(delta, drel min(mu_j, 1 - mu_j)) (0: delta) */
   double drel = REAL(Rcontrol)[18 + 2 * K];
+  /* adapt = "train": the proposal is fixed after the burnin and training
+     (the rest of the run is Metropolis-Hastings with a fixed kernel) */
+  int fixkern = (int) REAL(Rcontrol)[19 + 2 * K];
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -331,9 +334,16 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   /* the inverse-Wishart prior of the covariance of the indicators: lambda
      degrees of freedom and scale k I with k = (lambda - n - 1) / 4, worth
      n0 = lambda - n - 1 observations of a Bernoulli(1/2); the default
-     n0 = 64 n (the ridge of the regressions of the proposal is k) */
-  if (lambda == 0.0) lambda = 65.0 * (double) n + 1.0;
-  double kridge = 0.25 * (lambda - (double) n - 1.0);
+     n0 = 64 n (the ridge of the regressions of the proposal is k); for the
+     hybrid, n0 = 64 min(kmax, n), in proportion to the number of variables
+     that are dependent, the size of the active set, not to n */
+  double kridge;
+  if (lambda == 0.0) {
+    double nd = (kmax > 0 && kmax < n) ? (double) kmax : (double) n;
+    kridge = 16.0 * nd;
+  } else {
+    kridge = 0.25 * (lambda - (double) n - 1.0);
+  }
   if (n > 0 && !(kridge > 0.0))
     error("AMCMC needs lambda > n + 1 = %d, the number of variables sampled plus one",
           n + 1);
@@ -646,7 +656,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   double chain_diff[2] = {NA_REAL, NA_REAL};
 
   int total = Bt + nMCMC;
-  int nadapt = IS ? Bt : total;           /* the adaptive iterations */
+  int nadapt = (IS || fixkern) ? Bt : total;  /* the adaptive iterations */
   double reorder_until = reorder * (double) nadapt;
   double lqdiff = 0.0, pigammaold = 0.0, pigammanew = 0.0;
   if (IS) thin = 1;  // every draw of importance sampling is kept
@@ -996,7 +1006,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     /* adapt: the moments and the rank-1 update of the factor; at
        t = 2^m >= 16 forget half the weight of the draws so far, reorder
        (in the first part of the run) and refactor */
-    if (!frozen && n > 0) {
+    if (!frozen && !(fixkern && m >= Bt) && n > 0) {
       /* batched: the first B iterations of each proposal (each chain's in
          the burnin; the shared one) update it at every iteration, as with
          batch = 1, so that its mean moves while the chain starts (with a
