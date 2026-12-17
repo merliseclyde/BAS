@@ -26,7 +26,10 @@ test_that("batched AMCMC: burnin kernels, one chain, forget, importance sampling
   ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
   ctl <- list(list(burnin = "ASI"), list(burnin = "add-delete-swap"),
               list(burnin = c("coupled", "ASI")), list(chains = 1),
-              list(forget = TRUE))
+              list(forget = TRUE),
+              # the sums of squares about the running mean (amc_flush()
+              # from t0, g0), also with the counts halved
+              list(center = FALSE), list(center = FALSE, forget = TRUE))
   for (k in seq_along(ctl)) {
     set.seed(k)
     f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
@@ -48,6 +51,32 @@ test_that("amcmc.control$batch is checked", {
   for (b in list(0, -1, 1.5, "a", c(2, 3))) {
     expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
                         amcmc.control = list(batch = b)), "batch")
+  }
+  for (g in list(-1, NA, "a", c(0.1, 0.2))) {
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(batch.growth = g)), "batch.growth")
+  }
+  expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                      amcmc.control = list(batch.growth = 0.1, active = 5)), "batch.growth")
+})
+
+test_that("amcmc.control$batch.growth: rarer refactors, the same posterior", {
+  skip_on_cran()
+  d <- .uscrime()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  # 0 is the default (a refactor at every flush)
+  set.seed(5)
+  f0 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000)
+  set.seed(5)
+  f1 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               amcmc.control = list(batch.growth = 0))
+  expect_equal(f1$probne0, f0$probne0)
+  for (ctl in list(list(batch.growth = 1/8), list(batch.growth = 1, center = FALSE),
+                   list(batch.growth = 1/8, chains = 1))) {
+    set.seed(6)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                burnin.iterations = 2000, train.iterations = 2000, amcmc.control = ctl)
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
   }
 })
 

@@ -544,14 +544,19 @@ proposal, the same for every variable, in (0, 1), or \code{NA} for
 several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
 sparse; chains with the same start learn the same region);
 \code{batch}, the number of iterations between updates of the learned
-covariance and its Cholesky factor: the vectors of the models visited are
-buffered and added to the sums of squares at once (a BLAS-3 update), and
+covariance and its Cholesky factor: the counts of the models visited are
+buffered and added to the sums of squares at once, and
 the factor is computed again, so that the proposal, and the conditional
 probabilities of the current model, stay fixed in between (default
 \code{NULL}: \code{max(32, n)}, with \code{n} the number of variables
 sampled; 1 updates the factor by a rank-one update at every iteration, as
 in earlier versions, which costs several times as much per iteration for
-100 variables); and \code{chain.tol}, with several chains, the largest
+100 variables); \code{batch.growth}, b >= 0: after the first
+\code{batch} iterations the updates come every \code{max(batch, b t)}
+iterations at iteration t (and at the powers of 2), so that the cost of
+computing the factor again, O(n^3), vanishes per iteration as the
+adaptation settles (default 0: every \code{batch} iterations; not with
+\code{active}); and \code{chain.tol}, with several chains, the largest
 difference between the chains in the inclusion probabilities of their
 proposals at the end of the burnin above which a warning is given
 (default 1, no warning; the differences are returned as

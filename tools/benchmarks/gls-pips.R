@@ -4,7 +4,9 @@
 # p(sigma^2) ~ 1/sigma^2, and independent inclusion with probability
 # h = 0.05: ridge_fixed(100, scaled.X = FALSE), Bernoulli(0.05)) for
 # add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI; --methods=
-# also takes CABS-H, the hybrid (amcmc.control$active = --active, default 100).  Other
+# also takes CABS-H, the hybrid (amcmc.control$active = --active, default 100), and
+# CABS-G, CABS with amcmc.control$batch.growth = --growth (default 1/8; the
+# same seeds as CABS, so the two are paired).  Other
 # priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
 # 3: the standardized predictors, with the hyper-g prior on g), and
 # --gamma=bb is beta.binomial(1, 1) and --gamma=bb5 beta.binomial(1, (p - 5)/5)
@@ -92,7 +94,13 @@ ywj.case <- function(name) {
   beta <- c(2, -3, 2, 2, -3, 3, -2, 3, -2, 3) * snr * sqrt(log(p) / n)
   y <- drop(X[, 1:10] %*% beta) + rnorm(n)
   colnames(X) <- paste0("x", seq_len(p))
-  list(name = name, formula = y ~ ., data = data.frame(y = y, X), true = 1:10)
+  if (p <= 2000)
+    return(list(name = name, formula = y ~ ., data = data.frame(y = y, X), true = 1:10, p = p))
+  # large p: X as a matrix column (y ~ . would make R's terms() build a
+  # (p + 1) x p matrix); the variables are then named Xx1, ...
+  d <- data.frame(y = y)
+  d$X <- X
+  list(name = name, formula = y ~ X, data = d, true = 1:10, p = p)
 }
 
 get.case <- function(name) {
@@ -123,18 +131,22 @@ prior <- switch(beta.opt,
   stop("--beta must be gls or hg-scaled"))
 # the model prior for a case with p predictors
 model.prior <- function(case) {
-  p <- ncol(model.matrix(case$formula, case$data)) - 1
+  p <- if (!is.null(case$p)) case$p else ncol(model.matrix(case$formula, case$data)) - 1
+  n <- nrow(case$data)
   switch(gamma.opt,
     "bern" = Bernoulli(h),
     "h10p" = Bernoulli(10 / p),
     "bb" = beta.binomial(1, 1),
     "bb5" = beta.binomial(1, (p - 5) / 5),
-    stop("--gamma must be bern, h10p, bb or bb5"))
+    # p > n: the truncated counterpart of Bernoulli(10/p) (10 expected)
+    "tp10" = tr.poisson(10, n - 1),
+    stop("--gamma must be bern, h10p, tp10, bb or bb5"))
 }
 prior.lab <- paste0(
   switch(beta.opt, "gls" = sprintf("ridge, g = %g, unscaled X", g),
          "hg-scaled" = sprintf("ridge, hyper-g (a = %g) on g, scaled X", a.hg)),
   "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "h10p" = "Bernoulli(10/p)",
+               "tp10" = "truncated Poisson(10), at most n - 1",
                "bb" = "beta-binomial(1, 1)",
                "bb5" = "beta-binomial(1, (p - 5)/5)"))
 tm.cpu <- function(t0) {
@@ -149,7 +161,7 @@ run.file <- function(case.name, method, M, rep) {
 one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
-  set.seed(1000 * rep + match(method, c("ADS", "CABS", "ASI", "CABS-H")))
+  set.seed(1000 * rep + match(sub("-G$", "", method), c("ADS", "CABS", "ASI", "CABS-H")))
   mp <- model.prior(case)
   f <- case$formula
   d <- case$data
@@ -161,6 +173,10 @@ one.run <- function(case, method, rep) {
     "CABS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
                     MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                     train.iterations = max(1, M %/% 4), coefficients = FALSE),
+    "CABS-G" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+                      MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                      train.iterations = max(1, M %/% 4), coefficients = FALSE,
+                      amcmc.control = list(batch.growth = as.numeric(opt("growth", 1/8)))),
     # the hybrid: an active set of at most --active variables (default 100)
     "CABS-H" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
                       MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),

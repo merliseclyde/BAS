@@ -628,14 +628,19 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' several \code{c(NA, min(1/2, 10/p))}, so that the chains start broad and
 #' sparse; chains with the same start learn the same region);
 #' \code{batch}, the number of iterations between updates of the learned
-#' covariance and its Cholesky factor: the vectors of the models visited are
-#' buffered and added to the sums of squares at once (a BLAS-3 update), and
+#' covariance and its Cholesky factor: the counts of the models visited are
+#' buffered and added to the sums of squares at once, and
 #' the factor is computed again, so that the proposal, and the conditional
 #' probabilities of the current model, stay fixed in between (default
 #' \code{NULL}: \code{max(32, n)}, with \code{n} the number of variables
 #' sampled; 1 updates the factor by a rank-one update at every iteration, as
 #' in earlier versions, which costs several times as much per iteration for
-#' 100 variables); and \code{chain.tol}, with several chains, the largest
+#' 100 variables); \code{batch.growth}, b >= 0: after the first
+#' \code{batch} iterations the updates come every \code{max(batch, b t)}
+#' iterations at iteration t (and at the powers of 2), so that the cost of
+#' computing the factor again, O(n^3), vanishes per iteration as the
+#' adaptation settles (default 0: every \code{batch} iterations; not with
+#' \code{active}); and \code{chain.tol}, with several chains, the largest
 #' difference between the chains in the inclusion probabilities of their
 #' proposals at the end of the burnin above which a warning is given
 #' (default 1, no warning; the differences are returned as
@@ -1640,7 +1645,7 @@ bas.lm <- function(formula,
                              1.0 - prob.rw, amc$local, amc$chains,
                              .amcmc.q0(amc, p), amc$burnin.code, amc$batch,
                              if (is.null(amc$active)) 0 else amc$active,
-                             amc$active.tol, amc$active.update)),
+                             amc$active.tol, amc$active.update, amc$batch.growth)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1862,7 +1867,8 @@ bas.lm <- function(formula,
                    RB.all = FALSE, center = TRUE, defensive = 0,
                    defensive.delta = 0.1, burnin = "coupled", local = 0,
                    chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL,
-                   active = NULL, active.tol = 0.01, active.update = FALSE)
+                   active = NULL, active.tol = 0.01, active.update = FALSE,
+                   batch.growth = 0)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1895,14 +1901,21 @@ bas.lm <- function(formula,
         !is.na(out$active.tol) && out$active.tol >= 0 && out$active.tol < 1)) {
     stop("amcmc.control$active.tol must be in [0, 1)")
   }
-  if (!is.null(out$active) && identical(as.numeric(out$batch), 1)) {
+  if (!is.null(out$active) && identical(as.numeric(out[["batch"]]), 1)) {
     stop("amcmc.control$active needs batched adaptation (batch > 1)")
   }
-  if (is.null(out$batch)) {
-    out$batch <- 0L   # C: max(32, the number of variables sampled)
-  } else if (!(is.numeric(out$batch) && length(out$batch) == 1 && !is.na(out$batch) &&
-               out$batch >= 1 && out$batch == round(out$batch))) {
+  if (is.null(out[["batch"]])) {
+    out[["batch"]] <- 0L   # C: max(32, the number of variables sampled)
+  } else if (!(is.numeric(out[["batch"]]) && length(out[["batch"]]) == 1 && !is.na(out[["batch"]]) &&
+               out[["batch"]] >= 1 && out[["batch"]] == round(out[["batch"]]))) {
     stop("amcmc.control$batch must be NULL or a positive integer")
+  }
+  if (!(is.numeric(out$batch.growth) && length(out$batch.growth) == 1 &&
+        !is.na(out$batch.growth) && out$batch.growth >= 0)) {
+    stop("amcmc.control$batch.growth must be a number >= 0")
+  }
+  if (!is.null(out$active) && out$batch.growth > 0) {
+    stop("amcmc.control$batch.growth is not used with active")
   }
   kernels <- c("coupled", "add-delete-swap", "ASI")
   if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&

@@ -170,32 +170,58 @@ void amc_update(const double *x, double *t, double *gbar, double *S, double *R,
   F77_NAME(dch1up)(&n, R, &n, uo, w);
 }
 
-/* the batched form of amc_update(): the state x is added to the mean gbar
-   (Welford) and its vector u to the buffer U (n x B, column nb), and the
+/* the batched form of amc_update(): the state x (0/1) is added to the mean
+   gbar (Welford), and to the raw moments of the buffer, the counts C = sum
+   x x^T (upper triangle, n x n) and s = sum x: O(k^2) for a model of k
+   variables, where adding the centred vector u u^T would be O(n^2).  The
    sums of squares S and the factor are updated only when the buffer is
-   flushed (amc_flush()) */
-void amc_update_buffered(const double *x, double *t, double *gbar, double *U, int *nb,
-                         int n, const double *center) {
+   flushed (amc_flush()).  At the first state of a buffer its mean and count
+   are kept in g0 and t0.  idx: workspace of n ints */
+void amc_update_buffered(const double *x, double *t, double *gbar, double *C, double *s,
+                         double *g0, double *t0, int *nb, int n, int *idx) {
+  if (*nb == 0) {
+    memcpy(g0, gbar, n * sizeof(double));
+    *t0 = *t;
+  }
   *t += 1.0;
-  double c = sqrt((*t - 1.0) / *t);
-  double *u = U + (size_t) (*nb) * n;
+  int k = 0;
   for (int j = 0; j < n; j++) {
-    double d = x[j] - gbar[j];
-    gbar[j] += d / *t;
-    u[j] = (center == NULL) ? c * d : x[j] - center[j];
+    gbar[j] += (x[j] - gbar[j]) / *t;
+    if (x[j] == 1.0) idx[k++] = j;
+  }
+  for (int b = 0; b < k; b++) {
+    int jb = idx[b];
+    double *Cb = C + (size_t) jb * n;
+    s[jb] += 1.0;
+    for (int a = 0; a <= b; a++) Cb[idx[a]] += 1.0;
   }
   *nb += 1;
 }
 
-/* S += U U^T for the nb vectors in the buffer (one BLAS-3 call on the
-   upper triangle, then copied to the lower, as S is kept full), and empty
-   it; the factor is refactored by the caller */
-void amc_flush(double *S, double *U, int *nb, int n) {
+/* S += the sum of the nb vectors u u^T of the buffer, from its raw moments,
+   and empty it.  Without a center, u = c_t (x_t - gbar_{t-1}) (Welford),
+   and sum u u^T = C + t0 g0 g0^T - t gbar gbar^T, with (t0, g0) the count
+   and mean at the start of the buffer and (t, gbar) now (S + t gbar
+   gbar^T grows by x x^T at each step, also with the counts halved by
+   forget).  With a center c (fixed while the buffer fills), u = x - c and
+   sum u u^T = C - c s^T - s c^T + nb c c^T.  S is kept full; the factor
+   is refactored by the caller */
+void amc_flush(double *S, double *C, double *s, const double *g0, double t0,
+               const double *gbar, double t, const double *center, int *nb, int n) {
   if (*nb <= 0) return;
-  double one = 1.0;
-  F77_NAME(dsyrk)("U", "N", &n, nb, &one, U, &n, &one, S, &n FCONE FCONE);
-  for (int c = 0; c < n; c++)
-    for (int r = c + 1; r < n; r++) S[c*n + r] = S[r*n + c];
+  double nbd = (double) *nb;
+  for (int b = 0; b < n; b++) {
+    double *Cb = C + (size_t) b * n;
+    for (int a = 0; a <= b; a++) {
+      double d = (center == NULL) ?
+        Cb[a] + t0 * g0[a] * g0[b] - t * gbar[a] * gbar[b] :
+        Cb[a] - center[a] * s[b] - s[a] * center[b] + nbd * center[a] * center[b];
+      S[(size_t) b * n + a] += d;
+      if (a < b) S[(size_t) a * n + b] += d;
+      Cb[a] = 0.0;
+    }
+  }
+  memset(s, 0, n * sizeof(double));
   *nb = 0;
 }
 

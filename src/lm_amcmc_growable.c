@@ -300,6 +300,12 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   double atol = REAL(Rcontrol)[15 + 2 * K];
   /* active.update: choose A again at each refactor at a power of 2 */
   int aupdate = (int) REAL(Rcontrol)[16 + 2 * K];
+  /* batch.growth: the buffer is flushed and the mean moves every B
+     iterations, but the factor is computed again (O(n^3)) only every
+     max(B, bgrow t) iterations of the schedule t (and at the powers of 2),
+     so that its cost vanishes per iteration as the adaptation settles (not
+     for the hybrid) */
+  double bgrow = REAL(Rcontrol)[17 + 2 * K];
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -481,12 +487,24 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      of the vectors u (n x B) and the version; for each chain the cached
      conditionals of its current model */
   int batched = (B > 1 && n > 0);
-  double *q_mu = NULL, *q_U = NULL, *ch_acur = NULL, *ch_lq = NULL, *bnew = NULL;
-  int *q_nb = NULL, *q_ver = NULL, *ch_ver = NULL, *ch_obj = NULL;
+  double *q_mu = NULL, *q_C = NULL, *q_s = NULL, *q_g0 = NULL, *q_t0 = NULL,
+    *ch_acur = NULL, *ch_lq = NULL, *bnew = NULL;
+  int *q_nb = NULL, *q_ver = NULL, *ch_ver = NULL, *ch_obj = NULL, *q_idx = NULL,
+    *q_ref = NULL;
   if (batched) {
     q_mu = (double *) R_alloc((size_t) (K + 1) * n, sizeof(double));
-    q_U = (double *) R_alloc(hyb0 ? 1 : (size_t) (K + 1) * n * B, sizeof(double));
+    /* the buffer of each proposal: raw moments (amc_update_buffered()) */
+    if (!hyb0) {
+      q_C = (double *) R_alloc((size_t) (K + 1) * n * n, sizeof(double));
+      q_s = (double *) R_alloc((size_t) (K + 1) * n, sizeof(double));
+      q_g0 = (double *) R_alloc((size_t) (K + 1) * n, sizeof(double));
+      q_t0 = (double *) R_alloc(K + 1, sizeof(double));
+      q_idx = (int *) R_alloc(n, sizeof(int));
+      memset(q_C, 0, (size_t) (K + 1) * n * n * sizeof(double));
+      memset(q_s, 0, (size_t) (K + 1) * n * sizeof(double));
+    }
     q_nb = (int *) R_alloc(K + 1, sizeof(int));
+    q_ref = (int *) R_alloc(K + 1, sizeof(int));  /* the iteration of the last refactor */
     q_ver = (int *) R_alloc(K + 1, sizeof(int));
     ch_acur = (double *) R_alloc((size_t) K * n, sizeof(double));
     ch_lq = (double *) R_alloc(K, sizeof(double));
@@ -494,7 +512,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     ch_obj = (int *) R_alloc(K, sizeof(int));
     bnew = (double *) R_alloc(n, sizeof(double));
     for (int o = 0; o <= K; o++) {
-      q_nb[o] = 0; q_ver[o] = 0;
+      q_nb[o] = 0; q_ver[o] = 0; q_ref[o] = 0;
       for (i = 0; i < n; i++) {
         double q0 = (o < K) ? AMC_Q0(o, i) : mu0[i];
         q_mu[(size_t) o * n + i] = fmin2(fmax2(q0, kappa), 1.0 - kappa);
@@ -632,6 +650,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   if (IS) thin = 1;  // every draw of importance sampling is kept
   m = 0;
 
+#define AMC_FLUSH(S_, o, gb, tt)                                              \
+  amc_flush(S_, q_C + (size_t) (o) * n * n, q_s + (size_t) (o) * n,          \
+            q_g0 + (size_t) (o) * n, q_t0[o], gb, tt,                        \
+            center ? q_mu + (size_t) (o) * n : NULL, &q_nb[o], n)
   while (m < total) {
     bool frozen = IS && m >= Bt;
 
@@ -644,7 +666,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       if (batched)
         for (int c = 0; c < K; c++)
           if (!hyb0)
-            amc_flush(ch_SS + (size_t) c * n * n, q_U + (size_t) c * n * B, &q_nb[c], n);
+            AMC_FLUSH(ch_SS + (size_t) c * n * n, c, ch_gbar + (size_t) c * n, ch_tmom[c]);
       gbar = gbar_sh; SS = SS_sh; Rf = Rf_sh; sumpi = sumpi_sh; mu0 = mu0_sh;
       ord = ord_sh;
       tmom = 0.0; countpi = 0.0;
@@ -736,7 +758,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       /* freeze the proposal: the conditionals in vars order from k I + S,
          for GetNextModel_AMC() and cond_prob() */
       Cov = (double *) R_alloc(nn * nn, sizeof(double));
-      if (batched) amc_flush(SS, q_U + (size_t) K * n * B, &q_nb[K], n);
+      if (batched) AMC_FLUSH(SS, K, gbar, tmom);
       if (n > 0) amc_freeze(Cov, SS, n, kridge);
       AMC_MEAN(marg_probs);
       for (i = 0; i < n; i++) real_model[i] = xcur[i];
@@ -1001,8 +1023,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         }
         for (i = 0; i < n; i++) gbar[i] += (xcur[i] - gbar[i]) / tmom;
       } else if (batched && !early)
-        amc_update_buffered(xcur, &tmom, gbar, q_U + (size_t) ob * n * B, &q_nb[ob], n,
-                            center ? q_mu + (size_t) ob * n : NULL);
+        amc_update_buffered(xcur, &tmom, gbar, q_C + (size_t) ob * n * n,
+                            q_s + (size_t) ob * n, q_g0 + (size_t) ob * n, &q_t0[ob],
+                            &q_nb[ob], n, q_idx);
       else
         amc_update(xcur, &tmom, gbar, SS, Rf, ord, n, uw, uo, ww,
                    center ? (batched ? q_mu + (size_t) ob * n : mu) : NULL);
@@ -1094,10 +1117,15 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         AMC_MEAN(q_mu + (size_t) ob * n);
         q_ver[ob]++;
       } else if (batched && (pow2 || q_nb[ob] >= B)) {
-        /* flush: S += U U^T, and (below, or now) refactor */
-        amc_flush(SS, q_U + (size_t) ob * n * B, &q_nb[ob], n);
+        /* flush: S += U U^T, the mean moves, and (below, or now) refactor;
+           with batch.growth only every bgrow t iterations, otherwise the
+           factor of the last refactor is kept with the new mean */
+        AMC_FLUSH(SS, ob, gbar, tmom);
         if (!pow2) {
-          amc_refactor(Rf, SS, ord, n, kridge);
+          if ((double) (it - q_ref[ob]) >= bgrow * (double) it) {
+            amc_refactor(Rf, SS, ord, n, kridge);
+            q_ref[ob] = it;
+          }
           AMC_MEAN(q_mu + (size_t) ob * n);
           q_ver[ob]++;
         }
@@ -1115,6 +1143,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         }
         amc_refactor(Rf, SS, ord, n, kridge);
         if (batched) {
+          q_ref[ob] = it;
           AMC_MEAN(q_mu + (size_t) ob * n);
           q_ver[ob]++;
         }
