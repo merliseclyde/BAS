@@ -556,7 +556,13 @@ in earlier versions, which costs several times as much per iteration for
 iterations at iteration t (and at the powers of 2), so that the cost of
 computing the factor again, O(n^3), vanishes per iteration as the
 adaptation settles (default 0: every \code{batch} iterations; not with
-\code{active}); and \code{chain.tol}, with several chains, the largest
+\code{active}); \code{delta.relative}, r in [0, 0.5]: with r > 0 the
+conditional probabilities of the coupled proposal are bounded to
+[d_j, 1 - d_j], d_j = min(\code{delta}, r min(m_j, 1 - m_j)), with m_j
+the proposal's mean of variable j, rather than to [\code{delta}, 1 -
+\code{delta}], so that a variable almost always in (or out of) the model
+is not flipped with probability \code{delta} in every proposal (default
+0: \code{delta}); and \code{chain.tol}, with several chains, the largest
 difference between the chains in the inclusion probabilities of their
 proposals at the end of the burnin above which a warning is given
 (default 1, no warning; the differences are returned as

@@ -472,17 +472,17 @@ void QR2cov(double *qr, double *cov, double *covwork, int p, int n);
 void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, double lambda, int n, int m);
 /* the coupled adaptive dependent-Bernoulli proposal of AMCMC (amcmc-funs.c) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, int kdep, double delta, double *pr, double *z);
+                      int n, int kdep, double delta, double rel, double *pr, double *z);
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
-                   const int *ord, int n, double delta, double zeta, int indep,
+                   const int *ord, int n, double delta, double rel, double zeta, int indep,
                    const double *a, double *z, double *bout);
 void amc_update_buffered(const double *x, double *t, double *gbar, double *C, double *s,
                          double *g0, double *t0, int *nb, int n, int *idx);
 void amc_flush(double *S, double *C, double *s, const double *g0, double t0,
                const double *gbar, double t, const double *center, int *nb, int n);
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
-                      const int *ord, int n, int kdep, double delta, double zeta, int indep,
-                      const double *a, double *z, double *bout);
+                      const int *ord, int n, int kdep, double delta, double rel,
+                      double zeta, int indep, const double *a, double *z, double *bout);
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
 double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n);
 void amc_order(const double *mu, int *ord, int n, double *work);

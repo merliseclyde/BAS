@@ -80,6 +80,32 @@ test_that("amcmc.control$batch.growth: rarer refactors, the same posterior", {
   }
 })
 
+test_that("amcmc.control$delta.relative: a bound relative to the means", {
+  d <- .uscrime()
+  for (r in list(-0.1, 0.6, NA, "a", c(0.1, 0.2))) {
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(delta.relative = r)), "delta.relative")
+  }
+  skip_on_cran()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  # 0 is the default (the bound delta)
+  set.seed(5)
+  f0 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000)
+  set.seed(5)
+  f1 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
+               amcmc.control = list(delta.relative = 0))
+  expect_equal(f1$probne0, f0$probne0)
+  # batched and batch = 1, ASI's burnin (its scale uses the same bound), and
+  # the hybrid
+  for (ctl in list(list(), list(batch = 1), list(burnin = "ASI"), list(active = 5))) {
+    set.seed(6)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                burnin.iterations = 2000, train.iterations = 2000,
+                amcmc.control = c(ctl, delta.relative = 0.5))
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  }
+})
+
 test_that("amcmc.chain.diff and the chain.tol warning", {
   d <- .uscrime()
   set.seed(1)

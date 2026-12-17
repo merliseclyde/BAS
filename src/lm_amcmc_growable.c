@@ -80,11 +80,11 @@ static void amc_refactor_A(double *R, const double *SA, int kmax, const int *pos
 
 static double amc_current_lq(int chain, int ob, const double *x, const double *mq,
                              const double *R, const int *ord, int n, int kdep, double delta,
-                             double *ch_acur, double *ch_lq, int *ch_obj, int *ch_ver,
+                             double rel, double *ch_acur, double *ch_lq, int *ch_obj, int *ch_ver,
                              const int *q_ver, double *zw) {
   double *ac = ch_acur + (size_t) chain * n;
   if (ch_obj[chain] != ob || ch_ver[chain] != q_ver[ob]) {
-    amc_conditionals(x, mq, R, ord, n, kdep, delta, ac, zw);
+    amc_conditionals(x, mq, R, ord, n, kdep, delta, rel, ac, zw);
     ch_lq[chain] = amc_logq_blocks(x, ord, ac, n);
     ch_obj[chain] = ob; ch_ver[chain] = q_ver[ob];
   }
@@ -305,6 +305,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      so that its cost vanishes per iteration as the adaptation settles (not
      for the hybrid) */
   double bgrow = REAL(Rcontrol)[17 + 2 * K];
+  /* delta.relative: the bound of each conditional of the coupled proposal
+     is min(delta, drel min(mu_j, 1 - mu_j)) (0: delta) */
+  double drel = REAL(Rcontrol)[18 + 2 * K];
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -820,26 +823,26 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       /* ASI's proposal: the coupled proposal without dependence */
       AMC_MEAN(mu);
       asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
-      amc_conditionals(xcur, mu, NULL, ord, n, 0, delta, acur, zw);
-      lqdiff = amc_propose(xcur, yprop, mu, NULL, ord, n, delta, asi_zeta, 0, acur, zw, NULL);
+      amc_conditionals(xcur, mu, NULL, ord, n, 0, delta, drel, acur, zw);
+      lqdiff = amc_propose(xcur, yprop, mu, NULL, ord, n, delta, drel, asi_zeta, 0, acur, zw, NULL);
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     } else if (n > 0) {
       if (batched) {
         /* the proposal is fixed since the last flush: the conditionals of
            the current model are cached */
         double *mq = q_mu + (size_t) ob * n;
-        amc_current_lq(chain, ob, xcur, mq, Rf, ord, n, kdep_now, delta, ch_acur, ch_lq,
+        amc_current_lq(chain, ob, xcur, mq, Rf, ord, n, kdep_now, delta, drel, ch_acur, ch_lq,
                        ch_obj, ch_ver, q_ver, zw);
         int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
-        lqnew = amc_propose_lq(xcur, yprop, mq, Rf, ord, n, kdep_now, delta, zeta, indep,
+        lqnew = amc_propose_lq(xcur, yprop, mq, Rf, ord, n, kdep_now, delta, drel, zeta, indep,
                                ch_acur + (size_t) chain * n, zw, bnew);
         lqdiff = lqnew - ch_lq[chain];
         coupled_it = 1;
       } else {
         AMC_MEAN(mu);
-        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, acur, zw);
+        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw);
         int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
-        lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, zeta, indep, acur, zw, NULL);
+        lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, drel, zeta, indep, acur, zw, NULL);
       }
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     }
@@ -886,7 +889,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);
       double z = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz)), expec = 0.0;
       for (i = 0; i < n; i++) {
-        double pr = fmin2(fmax2(mu[i], delta), 1.0 - delta);
+        double dlt = (drel > 0.0) ? fmin2(delta, drel * fmin2(mu[i], 1.0 - mu[i])) : delta;
+        double pr = fmin2(fmax2(mu[i], dlt), 1.0 - dlt);
         expec += 2.0 * pr * (1.0 - pr) * z * fmin2(1.0 / pr, 1.0 / (1.0 - pr));
       }
       if (expec < 1.0 && expec > 0.0) asi_lz -= log(expec);
@@ -975,10 +979,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         REAL(sampleprobs)[old_loc] = pigammaold;
       } else if (n > 0 && batched) {
         REAL(sampleprobs)[old_loc] =
-          amc_current_lq(chain, ob, xcur, q_mu + (size_t) ob * n, Rf, ord, n, kdep_now, delta,
+          amc_current_lq(chain, ob, xcur, q_mu + (size_t) ob * n, Rf, ord, n, kdep_now, delta, drel,
                          ch_acur, ch_lq, ch_obj, ch_ver, q_ver, zw);
       } else if (n > 0) {
-        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, acur, zw);
+        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw);
         double lq = 0.0;
         for (int k = 0; k < n; k++) lq += (xcur[ord[k]] == 1.0) ? log(acur[k]) : log1p(-acur[k]);
         REAL(sampleprobs)[old_loc] = lq;

@@ -640,7 +640,13 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' iterations at iteration t (and at the powers of 2), so that the cost of
 #' computing the factor again, O(n^3), vanishes per iteration as the
 #' adaptation settles (default 0: every \code{batch} iterations; not with
-#' \code{active}); and \code{chain.tol}, with several chains, the largest
+#' \code{active}); \code{delta.relative}, r in [0, 0.5]: with r > 0 the
+#' conditional probabilities of the coupled proposal are bounded to
+#' [d_j, 1 - d_j], d_j = min(\code{delta}, r min(m_j, 1 - m_j)), with m_j
+#' the proposal's mean of variable j, rather than to [\code{delta}, 1 -
+#' \code{delta}], so that a variable almost always in (or out of) the model
+#' is not flipped with probability \code{delta} in every proposal (default
+#' 0: \code{delta}); and \code{chain.tol}, with several chains, the largest
 #' difference between the chains in the inclusion probabilities of their
 #' proposals at the end of the burnin above which a warning is given
 #' (default 1, no warning; the differences are returned as
@@ -1645,7 +1651,8 @@ bas.lm <- function(formula,
                              1.0 - prob.rw, amc$local, amc$chains,
                              .amcmc.q0(amc, p), amc$burnin.code, amc$batch,
                              if (is.null(amc$active)) 0 else amc$active,
-                             amc$active.tol, amc$active.update, amc$batch.growth)),
+                             amc$active.tol, amc$active.update, amc$batch.growth,
+                             amc$delta.relative)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1868,7 +1875,7 @@ bas.lm <- function(formula,
                    defensive.delta = 0.1, burnin = "coupled", local = 0,
                    chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL,
                    active = NULL, active.tol = 0.01, active.update = FALSE,
-                   batch.growth = 0)
+                   batch.growth = 0, delta.relative = 0)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -1916,6 +1923,10 @@ bas.lm <- function(formula,
   }
   if (!is.null(out$active) && out$batch.growth > 0) {
     stop("amcmc.control$batch.growth is not used with active")
+  }
+  if (!(is.numeric(out$delta.relative) && length(out$delta.relative) == 1 &&
+        !is.na(out$delta.relative) && out$delta.relative >= 0 && out$delta.relative <= 0.5)) {
+    stop("amcmc.control$delta.relative must be in [0, 0.5]")
   }
   kernels <- c("coupled", "add-delete-swap", "ASI")
   if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&

@@ -90,6 +90,15 @@ static void amc_dot_cols(const double *R, int n, int k0, int c0, int c1,
 static inline double amc_clamp(double b, double delta) {
   return (b < delta) ? delta : ((b > 1.0 - delta) ? 1.0 - delta : b);
 }
+/* the bound of the conditional of a variable with mean mu: delta, or with
+   rel > 0 (delta.relative) min(delta, rel min(mu, 1 - mu)), so that a
+   variable almost always in (or out of) the model is not flipped with
+   probability delta in every proposal; mu >= kappa > 0 keeps it positive */
+static inline double amc_bound(double mu, double delta, double rel) {
+  if (rel <= 0.0) return delta;
+  double d = rel * ((mu < 1.0 - mu) ? mu : 1.0 - mu);
+  return (d < delta) ? d : delta;
+}
 static inline double amc_pos(double v) { return (v > 0.0) ? v : 0.0; }
 static inline double amc_min(double u, double v) { return (u < v) ? u : v; }
 static inline double amc_j10(double a, double b, double zeta) {
@@ -168,7 +177,7 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
    hybrid proposal: the active set first); from kdep on the conditionals are
    the means (kdep = n: all) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, int kdep, double delta, double *pr, double *z) {
+                      int n, int kdep, double delta, double rel, double *pr, double *z) {
   /* in blocks, with the same sums as amc_propose_lq() */
   double pre[AMC_BS];
   for (int k0 = 0; k0 < n; k0 += AMC_BS) {
@@ -179,7 +188,7 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
       int j = ord[k];
       double m = (k < kdep) ?
         pre[k - k0] + amc_dot(R + (size_t) k * n + k0, z + k0, k - k0) : 0.0;
-      pr[k] = amc_clamp(mu[j] + m, delta);
+      pr[k] = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
       if (k < kdep) z[k] = (x[j] - mu[j] - m) / R[(size_t) k * n + k];
     }
   }
@@ -194,14 +203,14 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
    conditionals of y (in the order ord), those amc_conditionals() would give
    for y with the same proposal. */
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
-                   const int *ord, int n, double delta, double zeta, int indep,
+                   const int *ord, int n, double delta, double rel, double zeta, int indep,
                    const double *a, double *z, double *bout) {
   /* R = NULL: no dependence (ASI's proposal), O(n) */
   double lq = 0.0;
   for (int k = 0; k < n; k++) {
     int j = ord[k];
     double m = (R != NULL) ? amc_dot(R + (size_t) k * n, z, k) : 0.0;
-    double b = amc_clamp(mu[j] + m, delta);
+    double b = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
     double ak = a[k];
     if (bout != NULL) bout[k] = b;
     if (indep) {
@@ -335,8 +344,8 @@ double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n)
    the forward substitution by amc_dot().  The conditionals of y go to
    bout. */
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
-                      const int *ord, int n, int kdep, double delta, double zeta, int indep,
-                      const double *a, double *z, double *bout) {
+                      const int *ord, int n, int kdep, double delta, double rel,
+                      double zeta, int indep, const double *a, double *z, double *bout) {
   double lq = 0.0, prod = 1.0, pre[AMC_BS];
   for (int k = 0; k < n; k++) {
     int j = ord[k], k0 = k - k % AMC_BS;
@@ -347,7 +356,7 @@ double amc_propose_lq(const double *x, double *y, const double *mu, const double
     }
     const double *Rk = (k < kdep) ? R + (size_t) k * n : NULL;
     double m = (k < kdep) ? pre[k - k0] + amc_dot(Rk + k0, z + k0, k - k0) : 0.0;
-    double b = amc_clamp(mu[j] + m, delta);
+    double b = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
     bout[k] = b;
     double ak = a[k];
     if (indep) {

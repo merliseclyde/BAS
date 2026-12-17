@@ -6,7 +6,13 @@
 # add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI; --methods=
 # also takes CABS-H, the hybrid (amcmc.control$active = --active, default 100), and
 # CABS-G, CABS with amcmc.control$batch.growth = --growth (default 1/8; the
-# same seeds as CABS, so the two are paired).  Other
+# same seeds as CABS, so the two are paired); and CABS variants named
+# CABS[-r][-n<c>p]: -r, amcmc.control$delta.relative = --rel (default 0.5),
+# the bound of each conditional relative to the variable's mean; -n<c>p,
+# lambda = p + 1 + c p, a prior on the covariance of the indicators worth c p
+# observations (the default of BAS is c = 64), e.g. CABS-r-n8p (paired with
+# CABS); CABS-H-r, CABS-H-n8p, ... are the same variants of the hybrid
+# (paired with CABS-H).  Other
 # priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
 # 3: the standardized predictors, with the hyper-g prior on g), and
 # --gamma=bb is beta.binomial(1, 1) and --gamma=bb5 beta.binomial(1, (p - 5)/5)
@@ -161,12 +167,23 @@ run.file <- function(case.name, method, M, rep) {
 one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
-  set.seed(1000 * rep + match(sub("-G$", "", method), c("ADS", "CABS", "ASI", "CABS-H")))
+  base <- sub("-G$", "", sub("^CABS(-H)?(-r)?(-n[0-9]+p)?$", "CABS\\1", method))
+  set.seed(1000 * rep + match(base, c("ADS", "CABS", "ASI", "CABS-H")))
   mp <- model.prior(case)
   f <- case$formula
   d <- case$data
   t0 <- proc.time()
-  fit <- switch(method,
+  if (grepl("^CABS(-H)?(-r)?(-n[0-9]+p)?$", method) && !method %in% c("CABS", "CABS-H")) {
+    pv <- if (!is.null(case$p)) case$p else ncol(model.matrix(f, d)) - 1
+    ctl <- if (grepl("-r", method)) list(delta.relative = as.numeric(opt("rel", 0.5))) else list()
+    if (grepl("^CABS-H", method)) ctl$active <- as.integer(opt("active", 100))
+    n0 <- regmatches(method, regexpr("[0-9]+(?=p$)", method, perl = TRUE))
+    lam <- if (length(n0)) pv + 1 + as.numeric(n0) * pv else NULL
+    fit <- bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+                  MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
+                  train.iterations = max(1, M %/% 4), coefficients = FALSE,
+                  lambda = lam, amcmc.control = ctl)
+  } else fit <- switch(method,
     "ADS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "MCMC",
                    MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                    coefficients = FALSE),

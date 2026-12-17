@@ -109,6 +109,17 @@ source("R/exact-study.R")
 fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
 num <- function(x, d = 2) ifelse(is.finite(x),
   ifelse(abs(x) >= 1000, formatC(x, format = "e", digits = 1), fmt(x, d)), "$\\infty$")
+# linear and logistic conditionals (Section sec:families; used in the theory)
+cf <- read.csv("data/conditional-families.csv")
+cfe <- cf[cf$part == "exact", ]
+cfv <- function(m, col) setNames(cfe[cfe$method == m, col], cfe$case[cfe$method == m])
+cf_out01 <- cfv("linear0", "out01")
+cf_ess0 <- median(cfv("linear0", "ess"))
+gm <- function(x) exp(mean(log(x)))
+cf_mean <- function(m, col = "acc", part = "exact", M = Inf) {
+  x <- cf[cf$part == part & cf$M == M & cf$method == m, col]
+  if (col %in% c("kl", "chi2")) gm(x) else mean(x)
+}
 @
 
 \maketitle
@@ -181,7 +192,11 @@ one observation, is too weak, and the new default is worth $64n_v$.
 \textbf{Things to verify.}  Equation and proposition numbers of
 \citet{grif:latu:stee:2021} are those of the journal version; their
 simulation run lengths and the $\tau$ used in their Section~4.1 were not
-checked.  References: the entries in \code{bib-additions.bib} were written
+checked.  The comparison of GLS with the sequential Monte Carlo sampler of
+\citet{scha:chop:2013} cited in Section~\ref{sec:intro} is from the arXiv
+version (v3, 2019, Sections 4.3--4.4), which has more examples than the
+journal version and diverges from it: check what the journal version and
+its supplement keep before citing section numbers.  References: the entries in \code{bib-additions.bib} were written
 from memory (marked CHECK); the proposal's \code{description-25.bib} was
 not copied, so keys cited in the proposal but missing from
 \code{nsf-25.bib} were re-created there.
@@ -270,9 +285,19 @@ a distribution costs the same order as sampling independent Bernoulli
 variables, but the
 tree has $2^p-1$ branch probabilities, and they must be modelled.
 \citet{scha:chop:2013} fit them by a sequence of logistic regressions
-inside a sequential Monte Carlo sampler; the regressions at the lower
-nodes can be unstable, through separation or quasi-separation, when $p$ is
-large and most indicators are rarely one.  We approximate them instead by
+inside a sequential Monte Carlo sampler.  They considered and set aside the
+linear regressions of \citet{quaq:2003}, because a fitted linear
+conditional need not be a probability; the logistic regressions, in turn,
+must be refitted by iterative reweighting and separate when most
+indicators are rarely one, so that they need a penalty.  In the
+comparisons of \citet{grif:latu:stee:2021} (arXiv version, Sections~4.3
+and~4.4), at equal computing time, the sampler of \citet{scha:chop:2013}
+was no more accurate than ASI or add--delete--swap on the problems of
+moderate size it was built for ($p$ from $79$ to $104$), and on the
+problems with $p$ of $22\,576$ and $79\,748$ its runs disagreed widely.
+That comparison is of whole algorithms (annealed sequential Monte Carlo
+against adaptive MCMC), not of the two families of conditionals; we
+compare the families directly in Section~\ref{sec:families}.  We approximate the conditionals instead by
 recursive \emph{linear} regressions \citep{werm:1980}, from the mean and a
 Cholesky decomposition of the covariance of the indicators
 (Section~\ref{sec:recursive}): all the regressions come from one
@@ -684,6 +709,85 @@ time $t$ with a probability $p_t\to0$.  The prototype reorders at
 $t = 2^m$; \code{BAS} stops reordering after the first tenth of the run.  The
 shrinkage does not affect the minorization, which comes from $\delta$ and
 $\epsilon$.
+\todo{With \code{batch.growth} $b>0$ the factor is recomputed only when
+$bt$ draws have been added, and it then changes by $O(b)$ times the
+difference between the moments of the new draws and the old: the
+adaptation diminishes because the moments converge, not by a factor
+$1/t$.}
+\end{remark}
+
+\paragraph{What the adaptive proposal converges to.}  The dependent
+proposal is not, in the limit, the posterior: it is a projection of the
+posterior onto the family with linear conditionals, and the projection
+keeps the first two moments.
+
+\begin{proposition}[Moment matching]
+\label{prop:moments}
+Let $\bfpi$ and $\bfSigma$ be the mean and covariance of the indicators
+under $\pi$, in a fixed order, and suppose that the fitted values satisfy
+$\pi_j + m_j(\g)\in[\delta,1-\delta]$ for every $j$ and every $\g$ (no
+projection is active).  Then $q_{\bfpi,\bfSigma,\delta}$ has mean $\bfpi$
+and covariance $\bfSigma$: it has the posterior inclusion probabilities
+$\pi_j$ and the joint inclusion probabilities
+$\Pr_\pi(\gamma_i=\gamma_j=1)$ of $\pi$.  It equals $\pi$ if and only if,
+for every $j$, $\E_\pi[\gamma_j\mid\g_{<j}]$ is linear in $\g_{<j}$.
+\end{proposition}
+
+\begin{proof}
+By induction on $j$.  Suppose that under $q$ the indicators $\g_{<j}$ have
+mean $\bfpi_{<j}$ and covariance $\bfSigma_{<j,<j}$.  The conditional mean
+of $\gamma_j$ is $\pi_j + \boldsymbol{\beta}_j^T(\g_{<j}-\bfpi_{<j})$ with
+$\bfSigma_{<j,<j}\boldsymbol{\beta}_j = \bfSigma_{<j,j}$ (a solution exists when
+$\bfSigma_{<j,<j}$ is singular, and the fitted values do not depend on
+which), so $\E_q\gamma_j = \pi_j$ and
+$\Cov_q(\g_{<j},\gamma_j) = \Cov_q\bigl(\g_{<j},\E_q[\gamma_j\mid\g_{<j}]\bigr)
+= \bfSigma_{<j,<j}\boldsymbol{\beta}_j = \bfSigma_{<j,j}$; the variance of a binary
+$\gamma_j$ with mean $\pi_j$ is $\pi_j(1-\pi_j) = \Sigma_{jj}$.  If the
+conditional expectations of $\pi$ are linear, they are the best linear
+predictors, and $q$ has the conditionals, hence the distribution, of
+$\pi$; conversely, the conditionals of $q$ are linear.
+\end{proof}
+
+\begin{corollary}[The limit of the adaptive proposal]
+\label{cor:limit}
+If the order is fixed after a finite time and $\hat\bfpi^{(t)}\to\bfpi$
+and $\bfS^{(t)}\to\bfSigma$ almost surely, then
+$q_t\to q^*_\delta = q_{\bfpi,\bfSigma,\delta}$, pointwise on $\G$, almost
+surely, for every fixed ridge $k$ (as $k/t\to0$).  $q^*_\delta$ has the
+first two moments of $\pi$ when no projection is active, and equals $\pi$
+when, in addition, the conditional expectations of $\pi$ are linear.
+\end{corollary}
+
+\begin{proof}
+The fitted values are continuous functions of
+$(\hat\bfpi^{(t)}, \bfS^{(t)} + (k/t)\I)$ on the set where the second is
+positive definite, and the projection $[\cdot]_\delta$ is continuous.
+\end{proof}
+
+The convergence of the moments is a strong law of large numbers for the
+adaptive chain (\todo{as in Proposition~\ref{prop:ergodic}}).  For the
+logistic family the limit is instead the Kullback--Leibler projection
+$\arg\min_q \mathrm{KL}(\pi\,\|\,q)$: its score equations match
+$\E_\pi[\gamma_j\g_{<j}]$ to $\E_\pi[\rho_j(\g)\g_{<j}]$, an average over
+the earlier indicators under $\pi$, not under $q$, so that the moments of
+$q$ and $\pi$ differ in general.
+
+\begin{remark}[Letting $\delta\to0$ does not give $\pi$]
+Without the projection, $q^*_0$ is still the linear projection of $\pi$,
+and the condition of Proposition~\ref{prop:moments} is not automatic: the
+best linear predictor can leave $[0,1]$.  On the tier-1 problems, with the
+exact moments, it does so at models with a posterior mass of up to
+\Sexpr{fmt(max(cf_out01), 2)} (Section~\ref{sec:families}).  A small
+$\delta$ also removes the minorization of
+Proposition~\ref{prop:ergodic}: wherever the linear conditional is near
+$0$ but that of $\pi$ is not, $w = \pi/q$ is of order $1/\delta$, and the
+importance-sampling efficiency $1/(1+\chi^2(\pi\|q))$ of $q^*$ falls below
+$10^{\Sexpr{ceiling(log10(cf_ess0))}}$ (median over the problems) at $\delta = 10^{-8}$.
+What a small $\delta$ does buy is acceptance for the variables that are
+almost always in or out of the model, which a constant $\delta$ flips with
+probability $\delta$ in every proposal; a bound relative to the mean of
+each variable keeps that and the minorization
+(Section~\ref{sec:families}).
 \end{remark}
 
 %=====================================================================
@@ -708,7 +812,12 @@ dependent-Bernoulli proposal can be modelled in three ways.
   $n_v$ regressions must be refitted by IRLS, at $O(t\,n_v^2)$ each, so
   $O(t\,n_v^3)$ for every refit, with no rank-1 update.  In sparse problems
   most indicators are $0$ in almost every draw, and the fits separate (the
-  maximum likelihood estimates do not exist) unless they are penalized.
+  maximum likelihood estimates do not exist) unless they are penalized
+  (\citet{scha:chop:2013} use a Gaussian prior on the coefficients rather
+  than the Jeffreys prior of \citet{firt:1993}, as cheaper; in our
+  comparisons the two give the same proposals).  The limit of the fit is
+  the Kullback--Leibler projection of $\pi$ onto the family, which does not
+  in general reproduce the moments of $\pi$ (Proposition~\ref{prop:moments}).
 \item \emph{A tree}: the hyper-Dirichlet or Dirichlet-tree distribution
   \citep{denn:1991,mink:2004}, conjugate for the branch probabilities of
   (\ref{eq:prop-bin}), or a P\'olya tree.  Fully nonparametric and updated
@@ -719,7 +828,12 @@ dependent-Bernoulli proposal can be modelled in three ways.
   growing with its count.  This is natural for Paper~II, whose sampling is
   on the tree.
 \end{enumerate}
-We use the linear conditionals.
+We use the linear conditionals.  With the exact posterior on the tier-1
+problems, the best logistic proposal is only slightly closer to $\pi$
+than the best linear one, and least so where the linear proposal is
+weakest (Section~\ref{sec:families}), so that the cost of refitting is not
+repaid; the linear family has, in addition, the moment-matching property
+of Proposition~\ref{prop:moments}.
 
 \subsection{Recursive regressions}
 \label{sec:recursive}
@@ -1182,6 +1296,117 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
 \todo{Add: estimated rather than exact moments (stage-1 error); $p = 10$
 to $12$; the order of the variables; $\delta$; EIA.  Cost per iteration
 is not reflected here.}
+
+\subsection{Linear or logistic conditionals}
+\label{sec:families}
+
+
+Is a dependent-Bernoulli proposal with logistic conditionals
+\citep{scha:chop:2013} worth its cost?  We answer by enumeration on the
+eleven tier-1 problems of Section~\ref{sec:prelim} ($10\le p\le20$), at
+the limit of the adaptation: each family is fitted to $\pi$ itself, all
+$2^p$ models weighted by their posterior probabilities.  The linear
+proposal is $q^*_\delta$ of Corollary~\ref{cor:limit}, from the exact mean
+and covariance; the logistic proposal is the Kullback--Leibler projection,
+$p$ unpenalized logistic regressions (with $\pi>0$ everywhere there is no
+separation).  Both use the order of \code{BAS} (largest
+$|\mathrm{logit}\,\pi_j|$ first) and the same projection $[\cdot]_\delta$,
+$\delta = \min(0.025, 1/p)$, the default of \code{BAS}.  This is an
+upper bound on what either family can give, before any estimation error.
+We report the expected acceptance rate of the independence sampler at
+stationarity, $\sum_{\g,\g'}\pi(\g)q(\g')\min\{1,w(\g')/w(\g)\}$, and
+$\mathrm{KL}(\pi\|q)$ (Table~\ref{tab:families}).
+
+<<families-table, results="asis">>=
+fam_cols <- c("indep", "linear", "logistic", "linear-rel", "logistic-rel")
+cases <- unique(cfe[order(cfe$p, cfe$case), c("case", "p")])
+cat("\\begin{table}[tp]\\centering\\small\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{Proposals fitted to the exact posterior on the tier-1 problems:",
+    "acceptance rate of the independence sampler and, in parentheses,",
+    "$\\mathrm{KL}(\\pi\\|q)$.  Independent: independent Bernoulli with the",
+    "exact inclusion probabilities.  Linear, logistic: dependent-Bernoulli",
+    "with linear (Cholesky) or logistic conditionals, $\\delta = \\min(0.025, 1/p)$;",
+    "relative: the bound",
+    "$\\delta_j = \\min\\{\\delta, \\max(\\min(\\pi_j, 1-\\pi_j), 10^{-3})/2\\}$.",
+    "Out: the posterior mass of the models at which an exact linear",
+    "conditional leaves $[0,1]$.  Means of the acceptance rates and",
+    "geometric means of KL in the last row.}\n", sep = " ")
+cat("\\label{tab:families}\n\\begin{tabular}{lr ccc cc r}\n\\hline\n")
+cat("& & & & & \\multicolumn{2}{c}{relative bound} & \\\\\n")
+cat("problem & $p$ & independent & linear & logistic & linear & logistic & out \\\\\n\\hline\n")
+cell <- function(m, k) {
+  x <- cfe[cfe$case == k & cfe$method == m, ]
+  sprintf("%s (%s)", fmt(x$acc), fmt(x$kl, 3))
+}
+for (i in seq_len(nrow(cases))) {
+  k <- cases$case[i]
+  cat(sprintf("\\code{%s} & %d & %s & %s \\\\\n", gsub("_", "\\\\_", k), cases$p[i],
+              paste(sapply(fam_cols, cell, k = k), collapse = " & "),
+              fmt(cf_out01[[k]], 3)))
+}
+cat("\\hline\nmean & & ", paste(sapply(fam_cols, function(m)
+  sprintf("%s (%s)", fmt(cf_mean(m)), fmt(cf_mean(m, "kl"), 3))), collapse = " & "),
+  " & \\\\\n\\hline\n\\end{tabular}\n\\end{table}\n", sep = "")
+@
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item Dependence matters much more than the family.  From independent to
+  linear conditionals the mean acceptance rate rises from
+  \Sexpr{fmt(cf_mean("indep"))} to \Sexpr{fmt(cf_mean("linear"))}, and
+  KL falls by a factor of
+  \Sexpr{fmt(cf_mean("indep", "kl") / cf_mean("linear", "kl"), 1)}; from
+  linear to logistic the acceptance rate rises to
+  \Sexpr{fmt(cf_mean("logistic"))} and KL falls by
+  \Sexpr{fmt(100 * (1 - cf_mean("logistic", "kl") / cf_mean("linear", "kl")), 0)}\%.
+\item The gain from logistic conditionals is smallest where the linear
+  proposal is weakest: \code{tecator20}
+  (\Sexpr{fmt(cfv("linear", "acc")[["tecator20"]])} against
+  \Sexpr{fmt(cfv("logistic", "acc")[["tecator20"]])}) and
+  \code{sim\_ar09} (\Sexpr{fmt(cfv("linear", "acc")[["sim_ar09"]])}
+  against \Sexpr{fmt(cfv("logistic", "acc")[["sim_ar09"]])}).  What
+  neither family captures there is not a question of the link.
+\item The constant bound $\delta$ costs more than the choice of family.
+  A variable that is almost always in (or out of) the model is flipped
+  with probability $\delta$ in every proposal, and most such proposals are
+  rejected.  With the bound relative to the mean of each variable,
+  $\delta_j = \min\{\delta, \max(\min(\pi_j,1-\pi_j), 10^{-3})/2\}$, the
+  mean acceptance rate of the linear proposal rises to
+  \Sexpr{fmt(cf_mean("linear-rel"))} and KL falls by a factor of
+  \Sexpr{fmt(cf_mean("linear", "kl") / cf_mean("linear-rel", "kl"), 1)}
+  (\code{Boston}: \Sexpr{fmt(cfv("linear", "acc")[["Boston"]])} to
+  \Sexpr{fmt(cfv("linear-rel", "acc")[["Boston"]])}), and the minorization
+  of Proposition~\ref{prop:ergodic} holds with $\delta_j\ge 5\times10^{-4}$.
+  \todo{Not yet the default of \code{BAS}: implement, and compare in the
+  adaptive sampler at $p>100$, where $n_v\delta$ spurious flips per
+  proposal is of order one.}
+\item The exact linear conditionals leave $[0,1]$ at models with posterior
+  mass from \Sexpr{fmt(min(cf_out01), 3)} to
+  \Sexpr{fmt(max(cf_out01), 2)} (last column), so that the moment
+  matching of Proposition~\ref{prop:moments} is exact only for some of the
+  problems; the PIPs of $q^*$ then differ from those of $\pi$ by up to
+  \Sexpr{fmt(max(cfv("linear0", "pip_err")), 3)} at $\delta = 10^{-8}$.
+\item Fitted to $M$ independent draws from $\pi$ instead of $\pi$ itself
+  (five replicates, $M = 1024$ and $8192$), the logistic regressions need a
+  penalty, and a Gaussian prior on the slopes and the Jeffreys prior of
+  \citet{firt:1993} give the same proposals (mean acceptance
+  \Sexpr{fmt(cf_mean("logis-ridge", part = "sample", M = 1024))} and
+  \Sexpr{fmt(cf_mean("logis-firth", part = "sample", M = 1024))} at
+  $M = 1024$); the Gaussian prior is cheaper.  With independent draws a
+  weak ridge is best for the linear proposal too, but in the adaptive
+  chain the draws come from $q_t$ itself, and a weak ridge lets an early
+  error reinforce itself (Section~\ref{sec:learning}), so these fits do not
+  settle the ridge.
+\end{enumerate}
+The cost is not in the table.  The linear conditionals come from one
+$n_v\times n_v$ matrix updated in $O(n_v^2)$ per draw, and a refit is one
+Cholesky factorization, $O(n_v^3)$, whatever the number of draws; each
+logistic refit is $n_v$ iteratively reweighted fits over the distinct
+models drawn, $O(U n_v^3)$ per Newton step for $U$ distinct models, with no
+rank-one update.  A gain of $0.02$ in acceptance does not pay for that,
+and we use the linear family.  The comparison is reproduced by
+\code{tools/benchmarks/logistic-conditionals.R} in the \code{BAS}
+repository.
 
 \subsection{The adaptive samplers}
 \label{sec:adaptive}
