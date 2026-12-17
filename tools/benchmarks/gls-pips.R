@@ -11,7 +11,8 @@
 # the bound of each conditional relative to the variable's mean; -n<c>p,
 # lambda = p + 1 + c p, a prior on the covariance of the indicators worth c p
 # observations (the default of BAS is c = 64), e.g. CABS-r-n8p (paired with
-# CABS); CABS-H-r, CABS-H-n8p, ... are the same variants of the hybrid
+# CABS); -l<d> (last), amcmc.control$local = d / 10, e.g. CABS-l3;
+# CABS-H-r, CABS-H-n8p, CABS-H-l3, ... are the same variants of the hybrid
 # (paired with CABS-H).  Other
 # priors: --beta=hg-scaled is ridge_hyper_g(a, scaled.X = TRUE) (--a, default
 # 3: the standardized predictors, with the hyper-g prior on g), and
@@ -167,17 +168,19 @@ run.file <- function(case.name, method, M, rep) {
 one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
-  base <- sub("-G$", "", sub("^CABS(-H)?(-r)?(-n[0-9]+p)?$", "CABS\\1", method))
+  base <- sub("-G$", "", sub("^CABS(-H)?(-r)?(-n[0-9]+p)?(-l[0-9])?$", "CABS\\1", method))
   set.seed(1000 * rep + match(base, c("ADS", "CABS", "ASI", "CABS-H")))
   mp <- model.prior(case)
   f <- case$formula
   d <- case$data
   t0 <- proc.time()
-  if (grepl("^CABS(-H)?(-r)?(-n[0-9]+p)?$", method) && !method %in% c("CABS", "CABS-H")) {
+  if (grepl("^CABS(-H)?(-r)?(-n[0-9]+p)?(-l[0-9])?$", method) && !method %in% c("CABS", "CABS-H")) {
     pv <- if (!is.null(case$p)) case$p else ncol(model.matrix(f, d)) - 1
     ctl <- if (grepl("-r", method)) list(delta.relative = as.numeric(opt("rel", 0.5))) else list()
     if (grepl("^CABS-H", method)) ctl$active <- as.integer(opt("active", 100))
-    n0 <- regmatches(method, regexpr("[0-9]+(?=p$)", method, perl = TRUE))
+    lc <- regmatches(method, regexpr("(?<=-l)[0-9]$", method, perl = TRUE))
+    if (length(lc)) ctl$local <- as.numeric(lc) / 10
+    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-l[0-9])?$)", method, perl = TRUE))
     lam <- if (length(n0)) pv + 1 + as.numeric(n0) * pv else NULL
     fit <- bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
                   MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),

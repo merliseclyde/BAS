@@ -6,8 +6,9 @@
 #                                  [--cores=2] [--cases=a,b] [--methods=a,b]
 #                                  [--ref.iterations=2000000]
 #
-# AMCMC variants AMCMC[-r][-n<c>p] (any c): -r, amcmc.control$delta.relative
-# = 0.5; -n<c>p, lambda = p + 1 + c p (the default of BAS is c = 64).
+# AMCMC variants AMCMC[-r][-n<c>p][-l<d>] (any c, one digit d): -r,
+# amcmc.control$delta.relative = 0.5; -n<c>p, lambda = p + 1 + c p (the
+# default of BAS is c = 64); -l<d>, amcmc.control$local = d / 10.
 #
 # Each sampler is run once per case, budget and seed, and every estimator
 # that applies to its output is evaluated (one row of results.csv per
@@ -190,16 +191,20 @@ budget_models <- function(p, level) {
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
              "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
 
-# AMCMC[-r][-n<c>p]: the default AMCMC with amcmc.control$delta.relative =
-# 0.5 (-r) and lambda = p + 1 + c p (-n<c>p), a prior worth c p observations
-amcmc_variant <- function(method) grepl("^AMCMC(-r)?(-n[0-9]+p)?$", method) && method != "AMCMC"
+# AMCMC[-r][-n<c>p][-l<d>]: the default AMCMC with amcmc.control$delta.relative =
+# 0.5 (-r), lambda = p + 1 + c p (-n<c>p), a prior worth c p observations,
+# and amcmc.control$local = d / 10 (-l<d>)
+amcmc_variant <- function(method) grepl("^AMCMC(-r)?(-n[0-9]+p)?(-l[0-9])?$", method) && method != "AMCMC"
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
   d <- case$data
   if (amcmc_variant(method)) {
     ctl <- if (grepl("-r", method)) list(delta.relative = 0.5) else list()
-    n0 <- regmatches(method, regexpr("[0-9]+(?=p$)", method, perl = TRUE))
+    # -l<d>: amcmc.control$local = d / 10
+    lc <- regmatches(method, regexpr("(?<=-l)[0-9]$", method, perl = TRUE))
+    if (length(lc)) ctl$local <- as.numeric(lc) / 10
+    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-l[0-9])?$)", method, perl = TRUE))
     lam <- if (length(n0)) p + 1 + as.numeric(n0) * p else NULL
     return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                   burnin.iterations = max(1, M %/% 4),
