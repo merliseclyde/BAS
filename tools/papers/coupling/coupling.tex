@@ -1,6 +1,6 @@
 % !Rnw weave = knitr
 % Paper 1 (Biometrika): coupled Bernoulli proposals and defensive mixtures
-% of ASI and CABS.  Split from ../amcmc/amcmc.Rnw on 2026-12-18 (see
+% of ASI and CRAB.  Split from ../amcmc/amcmc.Rnw on 2026-12-18 (see
 % ../SPLIT.md); edit this file from now on, not the extraction.
 %   Build from this directory with
 %   BAS_LIB=<library with the BAS build> 
@@ -136,13 +136,13 @@ antithetic coupling applied to every indicator at once.  Coupling the
 conditional distributions of any proposal distribution $q$ in sequence
 gives a $q$-reversible kernel, accepted with the importance-weight ratio of
 the independence sampler, and extends the informed proposal to a dependent
-$q$ learned from recursive linear regressions.  A mixture of such kernels
+$q$, a recursive-Bernoulli distribution learned from recursive linear regressions.  A mixture of such kernels
 is never much worse than its best component: its integrated
 autocorrelation time is bounded by that of each component divided by its
 weight.  An exact computation on a simulated example shows that the
 bound matters.  Two predictors that enter the model together make an
 individually adapted proposal mix slowly, even with the exact inclusion
-probabilities; a dependent proposal with weight $0.1$ in the mixture
+probabilities; a recursive-Bernoulli proposal with weight $0.1$ in the mixture
 reduces its integrated autocorrelation time from about $200$ to $17$.
 \todo{Final numbers after the p = 500 runs.}
 \end{abstract}
@@ -150,6 +150,8 @@ reduces its integrated autocorrelation time from about $200$ to $17$.
 
 \section{Introduction}
 \label{sec:intro}
+
+
 
 Bayesian approaches to variable selection (BVS) or uncertainty quantification using Bayesian Model Averaging (BMA) frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model.  Each of the $2^p$ models is encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$,  where the coefficient  $\beta_j = 0$ if $\gamma_j = 0$ and $\beta_j \neq 0$ if $\gamma_j = 1$. The 
 posterior distribution for  $\g$ is expressed as
@@ -206,7 +208,7 @@ magnitude over the add--delete--swap algorithm  for $p = 5000$ for a target dist
 In practice, the posterior distribution will not have a product form as in Equation (\ref{eq:ind-Bernoulli}), however, any distribution $\pi$ on $\G$ may be represented as a product of
 {\it conditional Bernoulli distributions},
 \begin{equation}
-  \label{eq:prop-bin}
+  \label{eq:target-bin}
   \pi(\g) = \prod_{j=1}^p \pi_{j\mid<j}^{\gamma_j}\,(1-\pi_{j\mid<j})^{1-\gamma_j},
   \qquad \pi_{j\mid<j} \equiv \Pr_\pi(\gamma_j = 1\mid\g_{<j}),
 \end{equation}
@@ -215,9 +217,9 @@ $\gamma_1$ and branch probabilities $\pi_{j\mid<j}$, and motivates exploring pro
 a distribution costs the same order as sampling independent Bernoulli
 variables, however, the
 tree has $2^p-1$ unknown branch probabilities.
-\citet{scha:chop:2013} fit them by a sequence of logistic regressions with $p(p+1)/2$ parameters inside a sequential Monte Carlo sampler and discuss alternative approaches for learning an dependent Bernoulli proposal.
+\citet{scha:chop:2013} fit them by a sequence of logistic regressions with $p(p+1)/2$ parameters inside a sequential Monte Carlo sampler and discuss alternative approaches for learning a recursive-Bernoulli proposal.
 
-When can a dependent Bernoulli proposal do better than
+When can a recursive-Bernoulli proposal do better than
 individual adaptation?  While GLS's optimality is for targets with independent
 indicators, their Proposition~2 gives conditions under which the indicators of
 all but the most important variables are nearly independent when $p$ is large, 
@@ -228,28 +230,70 @@ under heredity constraints, and the dependence that the model prior itself induc
 (the beta-binomial prior on $\g$ makes the indicators exchangeable, not
 independent). 
 
-To motivate the role of dependent proposals of the form \ref{eq:prop-bin}, we describe results for the simulation study  from \citet{yang:wain:jord:2016} used by GLS where two variables with non-zero coefficients are either in or out together, resulting in poor mixing for the informed proposal of ASI. In Section~\ref{sec:coupling} we discuss how to use couplings of Bernoulli distributions to build a deoendent Bernoulli proposal of the form. We begin by reviewing couplings of two Bernoulli variables in
-Section~\ref{sec:coupling-bern}, and show that the two classical
-single-variable moves for $\G$, the Gibbs sampler of SSVS and the
-add--delete move of MC$^3$, are two couplings of a variable with itself (Section~\ref{sec:coupling-single}) and that the adaptive proposal in GLS may also be represented as a coupling in Section~\ref{sec:coupling-GLS}.  We show how couplings may be 
-extended to a dependent $q$ (Section~\ref{sec:coupling-dep}) where any
-  proposal distribution $q$ of the form (\ref{eq:prop-bin}) and any
-  symmetric coupling of Bernoulli distributions, lead to a kernel that is
-  $q$-reversible, so that the Metropolis--Hastings ratio is that of the
-  independence sampler.  This includes GLS's $\zeta$ line-segment proposals, the independence sampler with conditional-Bernoulli proposal, and a new antithetic
-  conditional dependent Bernoulli proposal, the coupled Conditional Adaptive Bernouli Sampler (CABS).  Furthermore mixtures of such kernels are never worse than its best component, leading to a defensive mixture of the ASI and CABS informed proposals for adaptive MCMC. In Section~\ref{sec:theory}, we present theoretical results on the exactness for dependent-Bernoulli targets; spectral gap and asymptotic variance bounds; a family of
-  targets with $B$ dependent blocks for which any individually adapted
-  proposal has spectral gap at most $4/B^2$ and the dependent proposal at
-  least $(1-\delta)^B$; why the expected squared jumping distance is a
-  misleading criterion for non-additive functionals (model probabilities);
-  ergodicity of the adaptive versions. 
-  We provide exact comparisons on  small problems, where every kernel is computed
-  in full (Section~\ref{sec:exact}), and an empirical study at equal
-  computing time, returning to the simulated example of YWJ to show that the mixture of individually adapted proposals with the dependent mixture reduces the integrated autocorrelation time.  The samplers are implemented in \code{C} in the \code{R} package \code{BAS} \citep{bas:2026}. 
+Section~\ref{sec:exact-pair} highlights this issue.  In one of the
+simulated data sets of \citet{yang:wain:jord:2016} (YWJ) used by GLS, two
+predictors with non-zero coefficients enter or leave the model together,
+and ASI's product-Bernoulli proposal mixes slowly even when it is given the exact
+inclusion probabilities.  On a version of the example with the first $12$
+predictors, where every kernel can be computed exactly, ASI with the exact
+PIPs has an integrated autocorrelation time of about
+206 for the indicator of $x_2$,
+and needs 481 to
+1,588 iterations on average to move
+from the models with both variables to those with neither.  A
+recursive-Bernoulli proposal built from the exact moments of the
+posterior has an integrated autocorrelation time of
+1.4 and moves between the two
+states in about 26 iterations,
+and giving it a weight of only $0.1$ in a mixture with ASI brings the
+integrated autocorrelation time down to
+17.  A proposal that learns that the two indicators go in and out together has no such difficulty; the question is how to build one that
+keeps the strengths of ASI.
+
+Our solution incorporates the idea of a \emph{coupling}: a joint
+distribution for the current and the proposed value of an indicator with
+given margins (Section~\ref{sec:coupling-bern}).  The two classical
+single-variable moves on $\G$ are couplings of a variable with itself:
+the Gibbs step of SSVS is the independent coupling, and the add--delete
+move of MC$^3$ is the antithetic one, which mixes faster
+(Section~\ref{sec:coupling-single}).  GLS's informed proposal may be viewed as the
+antithetic coupling applied to every indicator at once
+(Section~\ref{sec:coupling-gls}).   Coupling the conditional
+distributions of the current and the proposed model one indicator at a
+time gives a kernel that is reversible with respect to $q$, so that the
+Metropolis--Hastings ratio is that of the independence sampler,
+$\min\{1, w(\g')/w(\g)\}$ with $w = \pi/q$
+(Section~\ref{sec:coupling-dep}).  The family contains ASI, the
+independence sampler, and a new antithetic proposal with dependent
+conditionals, which, adapted during the run, is the coupled adaptive
+Bernoulli sampler (CRAB).
+
+The theory of Section~\ref{sec:theory} explains when each member works.
+If $q$ equals the target, every member is accepted with probability one,
+and the coupling decides how far the chain moves
+(Proposition~\ref{prop:exact}); independent flips are exact only when the
+indicators are independent (Lemma~\ref{lem:product}).  When they are not,
+the difference can be large: for a target with $B$ pairs of indicators
+that go together, ASI, even with the exact PIPs, has spectral gap at most
+$4/B^2$, while the independence sampler with the recursive-Bernoulli proposal has gap
+$(1-\delta)^B$ (Proposition~\ref{prop:blocks}).  As neither proposal is
+best everywhere, we combine them.  A mixture of kernels is never much
+worse than its best component: its integrated autocorrelation time is
+bounded by that of each component divided by its weight
+(Proposition~\ref{prop:mixture}).  CRAB with a small weight on ASI's moves,
+or ASI with a small weight on CRAB, is therefore a \emph{defensive}
+mixture, in the sense of defensive importance sampling
+\citep{hest:1995}.  The adaptive versions are ergodic under the usual
+diminishing-adaptation conditions (Proposition~\ref{prop:ergodic}).
+
+In Section~\ref{sec:exact}, we compute every kernel exactly on small problems,
+including a $12$-variable version of the example YWJ, and
+Section~\ref{sec:p500} returns to the example at $p = 500$.  The samplers
+are implemented in \code{C} in the \code{R} package \code{BAS}
+\citep{bas:2026}. 
 %=====================================================================
 \section{Example: A pair that is in or out together}
 \label{sec:exact-pair}
-
 
 
 \citet{yang:wain:jord:2016} present a simulation study with $n$
@@ -259,9 +303,12 @@ with $\sigma^2 = 1$. The first $10$ regression coefficients are non-zero,
 $$\b^* = \SNR \sqrt{\frac{\sigma^2 \log p}{n}}
 (2,-3,2 ,2,-3,3,-2,3,-2,3,0, \ldots,0)^\top \in \bbR^p.$$ 
 The $i$-th vector of predictors is generated as $x_i \sim \N(0,\Sigma)$ where $\Sigma_{jk}= r^{|j - k|}$.  We consider one of the cases from GLS with $n = 1000$, $p = 500$, $\SNR = 1$, correlation
-$0.6^{|j-k|}$ between predictors, and GLS's prior on the non-zero coefficients, $\bg \sim \N(0, 9 \I_{\pg})$ and $\gamma_j \iid \Bern(10/p)$.  Under  this
-data set the CABS sampler was $15$ to $30$ times more accurate than
-ASI for the PIPs at the same number of iterations.  The reason is a pair of
+$0.6^{|j-k|}$ between predictors, and GLS's prior on the non-zero coefficients, $\bg \sim \N(0, 9 \I_{\pg})$ and $\gamma_j \iid \Bern(10/p)$.  For this
+data set, CRAB (with its default settings) estimated the PIPs 8 to 18
+times more accurately than ASI in runs of $2^{15}$ to $2^{19}$
+iterations, and 1.5 to 4 times more accurately at equal computing time,
+although one of its iterations costs about five times as much as one of
+ASI's (Section~\ref{sec:p500}).  The reason is a pair of
 predictors, $x_2$ and $x_3$ that are adjacent, with correlation
 $0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
 units of the \SNR).  Each one alone explains little of $\Y$; however, together they
@@ -274,25 +321,29 @@ We will return to this scenario and a miniature version using the first $12$ pre
 models so that all samplers can be compared exactly on this example ane demonstrate how the defensive mixtures can improve mixing and efficiency. 
 
 
-\section{Dependent-Bernoulli proposals}
+\section{Recursive-Bernoulli proposals}
 \label{sec:setting}
 
 \subsection{Conditional inclusion probabilities}
 
-For a distribution $q$ on $\G$ written as in (\ref{eq:prop-bin}), we write
-\[
-  \rhoj \equiv \Pr_q(\gamma_j = 1\mid\g_{<j}),
+The target has the factorization (\ref{eq:target-bin}), with conditionals
+$\pi_{j\mid<j}$.  We write a proposal distribution $q$ on $\G$ in the same
+form, with its own conditionals $\rhoj$:
+\begin{equation}
+  \label{eq:prop-bin}
+  q(\g) = \prod_{j=1}^p q_j(\gamma_j\mid\g_{<j}) =
+  \prod_{j=1}^p \rhoj^{\gamma_j}\,\{1-\rhoj\}^{1-\gamma_j},
   \qquad
-  q(\g) = \prod_{j=1}^p q_j(\gamma_j\mid\g_{<j}),\quad
-  q_j(1\mid\g_{<j}) = \rhoj,
-\]
-for its conditional inclusion probability at a state $\g$, which depends
-on $\g$ only through $\g_{<j}$.  Every distribution on $\G$ is a product of
-Bernoulli factors in this sense; we call $q$ \emph{independent-Bernoulli}
-when every $\rhoj$ is a constant, so that the indicators are independent
-under $q$ (ASI's proposal distribution), and \emph{dependent-Bernoulli}
-otherwise, when the factor of $\gamma_j$ depends on the indicators before
-it.  The factorization depends on the order of the
+  \rhoj \equiv \Pr_q(\gamma_j = 1\mid\g_{<j}),
+\end{equation}
+so that $q_j(1\mid\g_{<j}) = \rhoj$ is the conditional inclusion
+probability of $q$ at a state $\g$; it depends on $\g$ only through
+$\g_{<j}$.  We call $q$ \emph{recursive-Bernoulli} when the factor of
+$\gamma_j$ depends on the indicators before it, and \emph{independent
+product-Bernoulli}, or \emph{product-Bernoulli} for short, when every
+$\rhoj$ is a constant, so that the indicators are independent under $q$
+(ASI's proposal distribution).  Throughout, $\pi_{j\mid<j}$ refers to the
+target and $\rhoj$ to a proposal.  The factorization depends on the order of the
 variables, and we take the variables to be labelled in that order;
 choosing the order is relabelling them (the companion paper \todo{cite Paper 2}).
 
@@ -333,7 +384,7 @@ probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
 
 %=====================================================================
 
-\subsection{A dependent-Bernoulli family: recursive regressions}
+\subsection{A recursive-Bernoulli family: recursive regressions}
 \label{sec:recursive}
 
 They considered and set aside the
@@ -353,15 +404,16 @@ recursive \emph{linear} regressions \citep{werm:1980}, from the mean and a
 Cholesky decomposition of the covariance of the indicators
 (Section~\ref{sec:recursive}): all the regressions come from one
 $p\times p$ matrix, which is updated by rank-one updates as models are
-drawn, and shrinkage toward the independent proposal makes it well
+drawn, and shrinkage toward the product-Bernoulli proposal makes it well
 conditioned.  This generalizes the local proposal of
 \citet{nott:kohn:2005}, who used the least-squares regression of
 $\gamma_j$ on $\g_{-j}$ as a fast approximation to its full conditional,
 to a global one; the family of distributions with linear conditionals is
 that of \citet{quaq:2003}.  The resulting proposal is used in an
-independence Metropolis--Hastings sampler (AMCMC below).  
+independence sampler and, coupled with the current state, in CRAB
+(Section~\ref{sec:coupling-dep}).  
 
-As $\rho_{j\mid<j} = \E[\gamma_j\mid\g_{<j}]$, we approximate the
+As $\pi_{j\mid<j} = \E_\pi[\gamma_j\mid\g_{<j}]$, we approximate the
 conditional expectations by those of a Gaussian vector with the same mean
 $\bfpi = \E[\g]$ and covariance $\bfSigma = \Cov[\g]$.  With the modified
 Cholesky decomposition $\bfSigma = \bfL\bfD\bfL^T$, $\bfL$ lower
@@ -393,7 +445,7 @@ $O(p^2)$, and those of a proposal are computed as it is drawn.  The fitted
 values are not constrained to $[0,1]$; as \citet{nott:kohn:2005} we bound
 them away from zero and one.
 
-\begin{definition}[Dependent-Bernoulli proposal]
+\begin{definition}[Recursive-Bernoulli proposal]
 For means $\bfpi\in(0,1)^p$, a covariance $\bfSigma$ and
 $\delta\in[0,1/2)$, $q_{\bfpi,\bfSigma,\delta}$ is the distribution
 (\ref{eq:prop-bin}) with
@@ -406,7 +458,7 @@ values are still unique (they are projections), with $\bfL$ and $\bfD$
 from a semidefinite factorization.
 \end{definition}
 
-An independent-Bernoulli distribution is the case $\bfB = \zero$, and a
+An product-Bernoulli distribution is the case $\bfB = \zero$, and a
 distribution
 whose conditional expectations are linear in $\g_{<j}$ and lie in
 $[\delta,1-\delta]$ is reproduced exactly by $q_{\bfpi,\bfSigma,\delta}$
@@ -421,7 +473,7 @@ sample covariance $\bfS^{(t)}$ (Section~\ref{sec:cabs-brief}).
 \section{Coupled proposals}
 \label{sec:coupling}
 
-This section builds the proposal of CABS in four steps.  
+This section builds the proposal of CRAB in four steps.  
 
 \subsection{Couplings of two Bernoulli variables}
 \label{sec:coupling-bern}
@@ -565,7 +617,7 @@ rather than the full conditional; and ASI's $A_j = \zeta\min\{1,
 is the rule $J_\zeta$: with probability $\zeta$ the antithetic step, and
 otherwise the comonotone one (no move).  GLS choose $A_j$ and $D_j$ so that
 the proposal satisfies detailed balance with respect to the
-independent-Bernoulli distribution with these means (as in
+product-Bernoulli distribution with these means (as in
 (\ref{eq:AD})), $q(\g) = \prod_j\pi_j^{\gamma_j}
 (1-\pi_j)^{1-\gamma_j}$, which is what gives their acceptance probability
 the form $\min\{1, w(\g')/w(\g)\}$ with $w = \pi/q$.  That is the
@@ -577,10 +629,10 @@ respect to a Gaussian prior so that its acceptance probability involves
 only the likelihood \citep{neal:1999,cott:robe:stua:whit:2013}; the
 general conditions are given by \citet{tier:1998}.
 
-\subsection{Coupling a dependent proposal}
+\subsection{Coupling a recursive-Bernoulli proposal}
 \label{sec:coupling-dep}
 
-For a dependent-Bernoulli $q$ the obvious analogue fails.  The
+For a recursive-Bernoulli $q$ the obvious analogue fails.  The
 conditional probability $\rhoj$ of $\gamma_j$ depends on the earlier
 indicators $\g_{<j}$, and these change in the proposal, so there is no
 single probability $a = b$ to couple $\gamma_j$ with itself (see the
@@ -648,7 +700,7 @@ sampler.
 \label{prop:special}
 \begin{enumerate}
 \item[(i)] $J = I$: $K_q^I(\g,\g') = q(\g')$, the independence sampler.
-\item[(ii)] $q$ independent-Bernoulli with $\rhoj\equiv\pi_j$ and
+\item[(ii)] $q$ product-Bernoulli with $\rhoj\equiv\pi_j$ and
   $J = J_\zeta$: each
   variable flips independently, $0\to1$ with probability
   $\zeta\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
@@ -656,7 +708,7 @@ sampler.
   informed proposal at $\zeta = 1$ (Liu's Metropolized Gibbs step for
   every variable at once), and ASI when $\pi_j$ is replaced by its
   estimate.
-\item[(ii$'$)] $q$ independent-Bernoulli and a rule $J_{\zeta_j}$ for
+\item[(ii$'$)] $q$ product-Bernoulli and a rule $J_{\zeta_j}$ for
   each variable: any proposal that flips the indicators independently,
   $0\to1$ with probability $A_j$ and $1\to0$ with probability $D_j$, is
   the case $\rhoj\equiv A_j/(A_j+D_j)$, $\zeta_j = \max(A_j,D_j)$; in
@@ -678,24 +730,24 @@ factor by factor.
 \end{proof}
 
 So ASI and the independence sampler are two corners of one family, and
-the corner neither uses, a dependent $q$ with the antithetic rule, is new.
+the corner neither uses, a recursive-Bernoulli $q$ with the antithetic rule, is new.
 In the idealized case $q = \pi$ every member of the family is accepted
 with probability one, and the choice of rule decides how far the chain
 moves: the independent rule gives independent draws, and the antithetic
 rule, as for a single variable in Section~\ref{sec:coupling-single},
 gives negatively correlated ones for additive functions such as the
 PIPs (Proposition~\ref{prop:exact}).
-Algorithm~1, which we call CABS (the coupled adaptive Bernoulli sampler),
-contains ASI's proposal (GLS's Algorithm~2) as its independent-Bernoulli
+Algorithm~1, which we call CRAB (the coupled recursive adaptive Bernoulli sampler),
+contains ASI's proposal (GLS's Algorithm~2) as its product-Bernoulli
 case, and EIA's (their Algorithm~1) when $\zeta$ may differ by variable;
 its adaptation extends ASI's.
-We call $K_q^{J_\zeta}$ with a dependent $q$ the \emph{coupled dependent
+We call $K_q^{J_\zeta}$ with a recursive-Bernoulli $q$ the \emph{coupled recursive
 proposal}.  Its cost is about twice that of a draw from $q$: the
 conditionals $\rhoj$ of the current state are stored, and those of the
 proposal are computed as it is drawn.
 
 \begin{remark}[Informed proposals with conditional probabilities]
-The natural ``informed'' version of a dependent proposal replaces $\pi_j$
+The natural ``informed'' version of a recursive-Bernoulli proposal replaces $\pi_j$
 in GLS's $A_j$ and $D_j$ by the conditional probability $\rhoj$ of the
 current state \citep[compare the locally balanced proposals
 of][]{zane:2020}.  That is the coupling with $b = a = \rhoj$, which is not
@@ -721,15 +773,15 @@ for additive functions, with $\IAT(f_j) = |1-2\pi_j|$ and
 $\ESJD = 2\sum_j\min(\pi_j,1-\pi_j)$.
 \end{proposition}
 
-The first part is the content of ``if the target is a dependent-Bernoulli
+The first part is the content of ``if the target is a recursive-Bernoulli
 distribution, the adaptive independence sampler is exact'': when $\pi$ is
 in the family $\{q_{\bfpi,\bfSigma,\delta}\}$ (for its order), the proposal
 with the population mean and covariance of $\pi$ is $q = \pi$.  It does not
-by itself make the dependent proposal better than ASI: for a target with
+by itself make the recursive-Bernoulli proposal better than ASI: for a target with
 independent indicators
 the informed proposal is \emph{antithetic} for additive functions and
 beats independent sampling on PIPs.  The comparison has to be made for
-dependent targets, and the antithetic coupling of a dependent $q$ gives
+dependent targets, and the antithetic coupling of a recursive-Bernoulli $q$ gives
 both.
 
 \begin{lemma}[Independent flips are exact only for independent indicators]
@@ -755,7 +807,7 @@ uniformly ergodic if and only if $w^*<\infty$
 \citep{liu:1996a,meng:twee:1996}.  Hence $\IAT(f) \le 2w^*-1$ for every
 $f$.  With the projection $[\cdot]_\delta$, $q(\g)\ge\delta^{n_v}$ for the
 $n_v$ variables sampled, so $w^*<\infty$.  \todo{A bound on $w^*$ in terms
-of the distance from $\pi$ to the dependent-Bernoulli family, e.g. when
+of the distance from $\pi$ to the recursive-Bernoulli family, e.g. when
 the conditional odds of $\pi$ are within a factor of those of $q$.}
 
 \subsection{Mixtures of kernels: a defensive component}
@@ -813,14 +865,14 @@ sampling \citep{hest:1995}: mixing a small weight of a safe proposal into
 a good one bounds the worst case at little cost.  Two readings matter
 here.
 \begin{itemize}
-\item \emph{CABS defends ASI.}  If ASI's independent flips mix badly, a
-  weight $w$ on the coupled dependent proposal guarantees
-  $\IAT\le(\IAT_{\rm CABS}+1)/w - 1$.  With $w = 0.1$ and
-  $\IAT_{\rm CABS}\approx1.4$, the bound is about $23$, whatever ASI does.
-\item \emph{ASI defends CABS.}  The local moves of \code{bas.lm} (ASI's
+\item \emph{CRAB defends ASI.}  If ASI's independent flips mix badly, a
+  weight $w$ on the coupled recursive proposal guarantees
+  $\IAT\le(\IAT_{\rm CRAB}+1)/w - 1$.  With $w = 0.1$ and
+  $\IAT_{\rm CRAB}\approx1.4$, the bound is about $23$, whatever ASI does.
+\item \emph{ASI defends CRAB.}  The local moves of \code{bas.lm} (ASI's
   proposal with probability \code{local}) are a weight $w$ on ASI in the
-  CABS kernel.  Their cost is at most a factor $1/(1-w)$ in $\IAT+1$
-  (1.43 at the default $w = 0.3$) when CABS's learned $q$ is good, and
+  CRAB kernel.  Their cost is at most a factor $1/(1-w)$ in $\IAT+1$
+  (1.43 at the default $w = 0.3$) when CRAB's learned $q$ is good, and
   they bound the damage when it is not, for example when continual
   adaptation has reinforced a biased $q$.
 \end{itemize}
@@ -856,7 +908,7 @@ $\pi_j = 1/2$.
     4u^2(1-2u)^{B-2} \;\le\; \frac{4}{B^2}.
   \]
   At $\zeta = 1$ it proposes only the complement and is reducible.
-\item[(ii)] The population dependent-Bernoulli proposal, in any order,
+\item[(ii)] The population recursive-Bernoulli proposal, in any order,
   has conditional probability $1/2$ for the first indicator of each pair
   to appear and $[\gamma]_\delta$, with $\gamma$ the value of its partner,
   for the second ($\bfSigma$ is singular, but the fitted values of the
@@ -1056,10 +1108,10 @@ each variable keeps that and the minorization
 \section{The adaptive sampler in brief}
 \label{sec:cabs-brief}
 
-\todo{One page.  CABS: start from ASI's independent-Bernoulli proposal;
+\todo{One page.  CRAB: start from ASI's product-Bernoulli proposal;
 learn $\hat\bfpi^{(t)}$ and a shrunken covariance by rank-one updates of
 the Cholesky factor (shrinkage toward independence, a prior worth $64n_v$
-observations); the coupled dependent proposal $K^{J_\zeta}_{q_t}$ with
+observations); the coupled recursive proposal $K^{J_\zeta}_{q_t}$ with
 $\zeta$ adapted to an acceptance rate; ASI's proposal with probability
 \code{local} (default $0.3$) as the defensive component of
 Proposition~\ref{prop:mixture}; two chains with different starts.
@@ -1074,6 +1126,218 @@ package \code{BAS} (\code{bas.lm(method = "AMCMC")}).}
 
 
 
+
+
+
+
+
+For small $p$ every kernel can be computed in full, so samplers can be
+compared without Monte Carlo error.  Supplementary
+Section~\ref{supp:exact8} does this for six targets with $p = 8$, from
+nearly independent indicators to suppressor pairs, collinear substitutes,
+eight variables of \code{UScrime}, and the pairs of
+Proposition~\ref{prop:blocks}, with each sampler given its ideal tuning
+(ASI the exact PIPs, CRAB the exact first and second moments of $\pi$).
+The results follow the theory.  When the indicators are nearly
+independent, ASI with $\zeta = 1$ is antithetic for the PIPs, as GLS show
+($\IAT = 0.67$).  When
+they are dependent, ASI's mean $\IAT$ for the PIPs at its best $\zeta$ is
+7,556, 4.99
+and 75.9 for the suppressor pairs, the
+substitutes and \code{UScrime}, against
+1.20,
+1.14 and
+1.21 for the independence
+sampler with the recursive-Bernoulli proposal.  The coupled proposal of
+CRAB has the smallest mean $\IAT$ of the PIPs on
+6 of the 6 targets.
+Section~\ref{sec:ywj-revisited} returns to the example of
+Section~\ref{sec:exact-pair}.
+
+\section{The example revisited}
+\label{sec:ywj-revisited}
+
+\subsection{An exact comparison with 12 predictors}
+\label{sec:exact-ywj}
+
+The posterior of the first $12$ predictors of the example of
+Section~\ref{sec:exact-pair}, by enumeration of all $4096$ models,
+reproduces that of $p = 500$ (the same PIPs to three decimals), so all
+the samplers can be compared exactly on this miniature.  Each sampler gets
+the exact posterior as input: ASI's proposal uses the exact PIPs, and
+CRAB's recursive-Bernoulli proposal uses the exact mean and covariance of
+the indicators ($\delta = 0.025$, the natural order of the variables).
+Table~\ref{tab:exact-pair} gives the results, and Supplementary
+Table~\ref{tab:exact-pair-full} the full range of $\zeta$.
+
+\begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Exact comparison on the first 12 predictors of the YWJ data set ($n = 1000$, SNR 1), with each sampler given the exact posterior: probability of a move; relaxation time $1/(1-|\lambda|)$ for the second largest absolute eigenvalue; $\IAT$ of the indicators of $x_2$ and $x_3$; the sum over variables of the asymptotic variances of the PIPs; and the expected number of iterations from ``both in'' to ``both out''. Mixtures: weight $w$ on ASI ($\zeta = 0.5$, its best value) and $1-w$ on the other kernel.}\label{tab:exact-pair}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+kernel & move & relax. & $\IAT(x_2)$ & $\IAT(x_3)$ & $\sum$ var. & both out\\\midrule
+ADS & 0.02 & 235 & 459 & 439 & 48.0 & 5,000 \\
+\addlinespace
+ASI, $\zeta = 0.5$ & 0.10 & 472 & 206 & 230 & 25.9 & 1,588 \\
+ASI, $\zeta = 1$ & 0.16 & 16,845 & 228 & 255 & 36.1 & 481 \\
+\addlinespace
+CRAB, independence sampler & 0.24 & 1.71 & 1.46 & 1.45 & 0.33 & 28.1 \\
+CRAB, $\zeta = 1$ & 0.25 & 1.57 & 1.35 & 1.29 & 0.30 & 26.3 \\
+\addlinespace
+Mixture, $w = 0.9$, CRAB ($\zeta = 1$) & 0.11 & 10.9 & 17.2 & 18.9 & 2.51 & 229 \\
+Mixture, $w = 0.7$, CRAB ($\zeta = 1$) & 0.14 & 4.50 & 5.91 & 6.32 & 1.02 & 84.4 \\
+Mixture, $w = 0.7$, ADS & 0.07 & 89.7 & 151 & 166 & 17.5 & 1,733 \\
+\bottomrule\end{tabular}\end{table}
+
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item ASI mixes slowly even with the exact PIPs.  The $\IAT$ of $x_2$ is
+  205.64 at the best $\zeta$, and it
+  takes 481 to
+  4,931 iterations to move from
+  ``both in'' to ``both out''.  An product-Bernoulli $q$ gives the
+  ``both out'' models about $1/20$ of their probability, and its
+  largest importance weight is $w^* \approx
+  19,736$, which is the relaxation
+  time of the independence sampler (Section~\ref{sec:indep}).
+  ADS is slower still (458.92 and
+  5,000).
+\item The recursive-Bernoulli $q$ learns that the two indicators go together.  Its
+  largest weight is $1.7$, and the $\IAT$ of $x_2$ is
+  1.35 with the antithetic rule
+  and 1.46 for the independence
+  sampler.  It moves between the two states in about
+  26 iterations.
+\item A small weight on CRAB is enough to defend ASI
+  (Proposition~\ref{prop:mixture}).  With weight $0.1$ the $\IAT$ of $x_2$
+  falls from 205.64 to
+  17.18, within the
+  bound of $(1.35+1)/0.1 - 1 = 22.5$; with weight $0.3$ it is
+  5.91.  The same
+  weight on ADS barely helps
+  (150.92).
+\end{enumerate}
+
+The miniature predicts the behaviour of the samplers at $p = 500$.  In
+50 replicate runs at $2^{14}$ to $2^{20}$ iterations, ASI's errors in the PIPs
+of $x_2$ imply an $\IAT$ of $340$ to $570$, close to the exact $206$ to
+$450$ of the miniature (depending on $\zeta$).  Most of ASI's error
+($62$--$72\%$ of its MSE, the median over runs) is in $x_2$ and $x_3$,
+and their PIPs are biased upward in short runs ($+0.018$ at $2^{14}$
+iterations, $+0.003$ at $2^{20}$): the ``both out'' state is visited
+too rarely.
+
+\subsection{The example at \texorpdfstring{$p = 500$}{p = 500}}
+\label{sec:p500}
+
+
+
+In practice neither sampler knows the posterior: ASI learns the PIPs, and
+CRAB learns the mean and covariance of the indicators, during the run.
+Table~\ref{tab:p500} compares them on the data set of
+Section~\ref{sec:exact-pair} with all $p = 500$ predictors, against a
+reference from 64 long runs (Supplementary Section~\ref{supp:ref}).
+Accuracy is the mean squared error of the 500 PIPs of ASI divided by that
+of the sampler, at the same number of iterations; efficiency is the same
+ratio at equal CPU time.  The upper part of the table is CRAB with its
+default settings, in which ASI's proposal is used with probability
+$w = 0.3$ (the defensive mixture of Section~\ref{sec:mixtures}).  The
+lower part uses the hybrid version of CRAB from the companion paper
+\todo{cite Paper 2}, which applies the recursive-Bernoulli proposal to the
+variables whose inclusion is uncertain and ASI's proposal to the rest,
+and varies the weight $w$ on ASI's moves; $w = 0.9$ is ASI with $10\%$ of
+CRAB's moves.
+
+\begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{5pt}
+\caption{The example with $p = 500$ ($n = 1000$, SNR 1): accuracy (ratio of ASI's MSE of the PIPs to the sampler's) at equal iterations and at equal CPU time (efficiency), CPU time per run relative to ASI, and the bias and root mean squared error of the PIP of $x_2$. $M$ models, $2M$ iterations; $w$ is the weight on ASI's moves.  Upper part: 20 paired replicates; lower part: 50.}\label{tab:p500}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+sampler & $M$ & accuracy & efficiency & CPU & bias $x_2$ & RMSE $x_2$\\\midrule
+ASI & $2^{14}$ & 1.0 & 1.00 & 1.0 & $+0.0182$ & 0.0236 \\
+CRAB, $w = 0.3$ & $2^{14}$ & 7.7 & 1.51 & 5.1 & $+0.0010$ & 0.0048 \\
+\addlinespace
+ASI & $2^{16}$ & 1.0 & 1.00 & 1.0 & $+0.0109$ & 0.0125 \\
+CRAB, $w = 0.3$ & $2^{16}$ & 10.2 & 2.14 & 4.7 & $+0.0007$ & 0.0023 \\
+\addlinespace
+ASI & $2^{18}$ & 1.0 & 1.00 & 1.0 & $+0.0040$ & 0.0075 \\
+CRAB, $w = 0.3$ & $2^{18}$ & 18.0 & 3.87 & 4.7 & $+0.0008$ & 0.0012 \\
+\midrule
+ASI & $2^{16}$ & 1.0 & 1.00 & 1.0 & $+0.0107$ & 0.0129 \\
+hybrid CRAB, $w = 0.0$ & $2^{16}$ & 17.8 & 12.88 & 1.4 & $+0.0013$ & 0.0020 \\
+hybrid CRAB, $w = 0.3$ & $2^{16}$ & 12.5 & 7.41 & 1.7 & $+0.0020$ & 0.0029 \\
+hybrid CRAB, $w = 0.9$ & $2^{16}$ & 2.2 & 0.93 & 2.3 & $+0.0061$ & 0.0083 \\
+\addlinespace
+ASI & $2^{18}$ & 1.0 & 1.00 & 1.0 & $+0.0051$ & 0.0073 \\
+hybrid CRAB, $w = 0.0$ & $2^{18}$ & 30.6 & 23.95 & 1.3 & $+0.0010$ & 0.0011 \\
+hybrid CRAB, $w = 0.3$ & $2^{18}$ & 22.9 & 14.26 & 1.6 & $+0.0011$ & 0.0013 \\
+hybrid CRAB, $w = 0.9$ & $2^{18}$ & 5.6 & 2.49 & 2.3 & $+0.0020$ & 0.0030 \\
+\bottomrule\end{tabular}\end{table}
+
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item CRAB with its defaults estimates the PIPs
+  8 to
+  18 times more
+  accurately than ASI at the same number of iterations, and
+  1.5 to
+  3.9 times at equal
+  CPU time, although an iteration costs about five times as much.  The
+  advantage grows with the length of the run.
+\item The mechanism is that of the exact comparison.  ASI
+  over-estimates the PIP of $x_2$ in short runs
+  (+0.018 at
+  $2^{14}$ models), because it visits the ``both out'' models too rarely;
+  CRAB's bias is
+  +0.001.  Over
+  runs, a median of
+  74\% of ASI's
+  squared error is in the PIPs of $x_2$ and $x_3$.
+\item A small weight on CRAB defends ASI in practice as well.  With
+  $10\%$ of CRAB's moves ($w = 0.9$) the hybrid is
+  2.2 and
+  5.6 times more accurate
+  than ASI at $2^{16}$ and $2^{18}$ models, and pays for its cost in the
+  longer run (efficiency
+  2.5).
+\item The defensive component costs nothing in mixing where ASI does
+  well.  On the other seven designs with correlation $0.6$
+  (Supplementary Section~\ref{supp:cases}), the accuracy of the hybrid per
+  iteration is 0.83--1.28 times that of ASI, whatever the
+  weight; at equal CPU time it is 0.35--1.00, the loss
+  being the cost per iteration.
+\end{enumerate}
+\todo{The CPU time of the hybrid grows with the weight on ASI's moves
+(1.0--1.5
+times ASI at $w = 0$,
+1.6--2.5
+at $w = 0.9$): an ASI move inside the hybrid costs more than in ASI
+itself.  Check the implementation (Paper 2) before quoting equal-time
+results for large $w$.}
+
+%=====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\todo{Half a page: the coupling view unifies local, informed and
+independence proposals; recursive-Bernoulli proposals help where the indicators
+are dependent (pairs, blocks, the beta-binomial prior), and individual
+adaptation where they are nearly independent; a mixture costs little and
+protects against both failures.  Open: Peskun ordering of coupling rules
+for recursive-Bernoulli $q$; a bound on $w^*$ in terms of the distance from $\pi$ to
+the recursive-Bernoulli family; the choice of the weight.}
+
+
+%=====================================================================
+\clearpage
+\appendix
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+\setcounter{table}{0}
+\begin{center}\Large Supplementary material\end{center}
+\todo{A separate file for submission.}
+
+\section{Exact comparisons with \texorpdfstring{$p = 8$}{p = 8}}
+\label{supp:exact8}
+
 For $p = 8$ we compute the posterior by enumeration and each kernel as a
 $256\times256$ matrix: acceptance, ESJD, spectral gap, and the integrated
 autocorrelation times of the PIPs and of the indicators of the ten most
@@ -1081,7 +1345,7 @@ probable models, from the fundamental matrix
 (Section~\ref{sec:efficiency}).  No Monte Carlo is involved,
 so the comparison is free of the estimation of the ESS.  Both samplers are
 given their ideal tuning (an oracle comparison): ASI uses the exact PIPs;
-AMCMC uses the dependent-Bernoulli proposal with the exact first and
+CRAB uses the recursive-Bernoulli proposal with the exact first and
 second moments of $\pi$ ($\delta = 0.025$, variables ordered by
 $|\mathrm{logit}\,\pi_j|$).  For ASI and the coupled proposal we report
 $\zeta$ tuned to a mean acceptance probability of $0.234$ (GLS's rule) and
@@ -1108,50 +1372,46 @@ target & sampler & $\zeta$ rule & $\zeta$ & acc. & ESJD & gap & \multicolumn{2}{
 &&&&&&& mean & max & mean & max\\\midrule
 independent & ASI & $\tau = 0.234$ & 0.65 & 0.93 & 2.55 & 0.199 & 1.60 & 3.30 & 1.24 & 2.45 \\
  & ASI & best & 1.00 & 0.94 & 3.99 & 0.158 & 0.67 & 1.77 & 1.83 & 2.46 \\
- & AMCMC (indep.) & -- & -- & 0.97 & 2.64 & 0.906 & 1.06 & 1.06 & 1.06 & 1.17 \\
- & coupled & $\tau = 0.234$ & 1.00 & 0.97 & 4.11 & 0.180 & 0.51 & 0.98 & 1.58 & 1.77 \\
- & coupled & best & 1.00 & 0.97 & 4.11 & 0.180 & 0.51 & 0.98 & 1.58 & 1.77 \\
- & coupled & $U(0,1)$ & -- & 0.98 & 2.10 & 0.504 & 1.97 & 2.97 & 1.53 & 1.69 \\
+ & independence & -- & -- & 0.97 & 2.64 & 0.906 & 1.06 & 1.06 & 1.06 & 1.17 \\
+ & CRAB & $\tau = 0.234$ & 1.00 & 0.97 & 4.11 & 0.180 & 0.51 & 0.98 & 1.58 & 1.77 \\
+ & CRAB & best & 1.00 & 0.97 & 4.11 & 0.180 & 0.51 & 0.98 & 1.58 & 1.77 \\
+ & CRAB & $U(0,1)$ & -- & 0.98 & 2.10 & 0.504 & 1.97 & 2.97 & 1.53 & 1.69 \\
 \addlinespace
 independent-BB & ASI & $\tau = 0.234$ & 0.70 & 0.57 & 1.79 & 0.011 & 20.61 & 32.73 & 25.26 & 181.36 \\
  & ASI & best & 1.00 & 0.62 & 2.82 & 0.044 & 5.69 & 11.33 & 8.81 & 44.50 \\
- & AMCMC (indep.) & -- & -- & 0.94 & 2.75 & 0.407 & 1.19 & 1.25 & 1.09 & 1.25 \\
- & coupled & $\tau = 0.234$ & 1.00 & 0.93 & 3.97 & 0.391 & 0.66 & 1.04 & 1.25 & 1.40 \\
- & coupled & best & 1.00 & 0.93 & 3.97 & 0.391 & 0.66 & 1.04 & 1.25 & 1.40 \\
- & coupled & $U(0,1)$ & -- & 0.95 & 2.16 & 0.323 & 2.09 & 3.08 & 1.79 & 2.72 \\
+ & independence & -- & -- & 0.94 & 2.75 & 0.407 & 1.19 & 1.25 & 1.09 & 1.25 \\
+ & CRAB & $\tau = 0.234$ & 1.00 & 0.93 & 3.97 & 0.391 & 0.66 & 1.04 & 1.25 & 1.40 \\
+ & CRAB & best & 1.00 & 0.93 & 3.97 & 0.391 & 0.66 & 1.04 & 1.25 & 1.40 \\
+ & CRAB & $U(0,1)$ & -- & 0.95 & 2.16 & 0.323 & 2.09 & 3.08 & 1.79 & 2.72 \\
 \addlinespace
 suppressor & ASI & $\tau = 0.234$ & 0.65 & 0.75 & 1.65 & 0.000 & 2.9e+04 & 9.8e+04 & 21.12 & 38.13 \\
  & ASI & best & 0.30 & 0.81 & 0.74 & 0.000 & 7.6e+03 & 2.6e+04 & 8.87 & 17.43 \\
- & AMCMC (indep.) & -- & -- & 0.89 & 1.77 & 0.784 & 1.20 & 1.26 & 1.24 & 1.34 \\
- & coupled & $\tau = 0.234$ & 1.00 & 0.88 & 2.97 & 0.293 & 0.71 & 1.12 & 2.02 & 2.31 \\
- & coupled & best & 1.00 & 0.88 & 2.97 & 0.293 & 0.71 & 1.12 & 2.02 & 2.31 \\
- & coupled & $U(0,1)$ & -- & 0.93 & 1.60 & 0.412 & 2.28 & 3.14 & 1.74 & 1.97 \\
+ & independence & -- & -- & 0.89 & 1.77 & 0.784 & 1.20 & 1.26 & 1.24 & 1.34 \\
+ & CRAB & $\tau = 0.234$ & 1.00 & 0.88 & 2.97 & 0.293 & 0.71 & 1.12 & 2.02 & 2.31 \\
+ & CRAB & best & 1.00 & 0.88 & 2.97 & 0.293 & 0.71 & 1.12 & 2.02 & 2.31 \\
+ & CRAB & $U(0,1)$ & -- & 0.93 & 1.60 & 0.412 & 2.28 & 3.14 & 1.74 & 1.97 \\
 \addlinespace
 substitutes & ASI & $\tau = 0.234$ & 0.75 & 0.33 & 0.74 & 0.014 & 8.60 & 12.71 & 6.47 & 16.54 \\
  & ASI & best & 1.00 & 0.37 & 1.20 & 0.010 & 4.99 & 6.36 & 4.63 & 8.89 \\
- & AMCMC (indep.) & -- & -- & 0.97 & 2.30 & 0.151 & 1.14 & 1.20 & 1.07 & 1.11 \\
- & coupled & $\tau = 0.234$ & 1.00 & 0.97 & 2.97 & 0.145 & 0.77 & 1.03 & 0.98 & 1.16 \\
- & coupled & best & 1.00 & 0.97 & 2.97 & 0.145 & 0.77 & 1.03 & 0.98 & 1.16 \\
- & coupled & $U(0,1)$ & -- & 0.98 & 1.53 & 0.141 & 2.38 & 2.96 & 1.96 & 2.12 \\
+ & independence & -- & -- & 0.97 & 2.30 & 0.151 & 1.14 & 1.20 & 1.07 & 1.11 \\
+ & CRAB & $\tau = 0.234$ & 1.00 & 0.97 & 2.97 & 0.145 & 0.77 & 1.03 & 0.98 & 1.16 \\
+ & CRAB & best & 1.00 & 0.97 & 2.97 & 0.145 & 0.77 & 1.03 & 0.98 & 1.16 \\
+ & CRAB & $U(0,1)$ & -- & 0.98 & 1.53 & 0.141 & 2.38 & 2.96 & 1.96 & 2.12 \\
 \addlinespace
 UScrime8 & ASI & $\tau = 0.234$ & 0.95 & 0.74 & 1.10 & 0.000 & 3.6e+03 & 2.2e+04 & 4.98 & 17.20 \\
  & ASI & best & 0.25 & 0.87 & 0.28 & 0.003 & 75.95 & 418.97 & 5.86 & 8.25 \\
- & AMCMC (indep.) & -- & -- & 0.91 & 1.19 & 0.685 & 1.21 & 1.31 & 1.26 & 1.44 \\
- & coupled & $\tau = 0.234$ & 1.00 & 0.91 & 1.54 & 0.675 & 0.95 & 1.22 & 1.11 & 1.42 \\
- & coupled & best & 1.00 & 0.91 & 1.54 & 0.675 & 0.95 & 1.22 & 1.11 & 1.42 \\
- & coupled & $U(0,1)$ & -- & 0.94 & 0.83 & 0.454 & 2.77 & 3.30 & 2.15 & 2.45 \\
+ & independence & -- & -- & 0.91 & 1.19 & 0.685 & 1.21 & 1.31 & 1.26 & 1.44 \\
+ & CRAB & $\tau = 0.234$ & 1.00 & 0.91 & 1.54 & 0.675 & 0.95 & 1.22 & 1.11 & 1.42 \\
+ & CRAB & best & 1.00 & 0.91 & 1.54 & 0.675 & 0.95 & 1.22 & 1.11 & 1.42 \\
+ & CRAB & $U(0,1)$ & -- & 0.94 & 0.83 & 0.454 & 2.77 & 3.30 & 2.15 & 2.45 \\
 \addlinespace
 blocks & ASI & $\tau = 0.234$ & 0.20 & 0.23 & 0.12 & 0.028 & 70.09 & 70.09 & 42.74 & 42.74 \\
  & ASI & best & 0.95 & 0.68 & 5.40 & 0.009 & 0.48 & 0.48 & 94.16 & 94.16 \\
- & AMCMC (indep.) & -- & -- & 0.94 & 3.77 & 0.941 & 1.12 & 1.12 & 1.13 & 1.13 \\
- & coupled & $\tau = 0.234$ & 0.50 & 0.97 & 3.88 & 0.494 & 1.06 & 1.06 & 1.07 & 1.07 \\
- & coupled & best & 0.95 & 0.99 & 7.56 & 0.096 & 0.06 & 0.06 & 4.29 & 4.29 \\
- & coupled & $U(0,1)$ & -- & 0.98 & 3.92 & 0.331 & 1.04 & 1.04 & 1.50 & 1.50 \\
+ & independence & -- & -- & 0.94 & 3.77 & 0.941 & 1.12 & 1.12 & 1.13 & 1.13 \\
+ & CRAB & $\tau = 0.234$ & 0.50 & 0.97 & 3.88 & 0.494 & 1.06 & 1.06 & 1.07 & 1.07 \\
+ & CRAB & best & 0.95 & 0.99 & 7.56 & 0.096 & 0.06 & 0.06 & 4.29 & 4.29 \\
+ & CRAB & $U(0,1)$ & -- & 0.98 & 3.92 & 0.331 & 1.04 & 1.04 & 1.50 & 1.50 \\
 \bottomrule\end{tabular}\end{table}
-
-
-
-
 
 
 \paragraph{Findings (oracle tuning, per iteration).}
@@ -1167,7 +1427,7 @@ blocks & ASI & $\tau = 0.234$ & 0.20 & 0.23 & 0.12 & 0.028 & 70.09 & 70.09 & 42.
   worse ($\IAT$ of the PIPs
   5.69 at the best
   $\zeta$, 20.61 at
-  $\tau = 0.234$), while the dependent proposals are not affected
+  $\tau = 0.234$), while the recursive-Bernoulli proposals are not affected
   (1.19 and
   0.66).
 \item Under dependence (suppressor pairs, substitutes, \code{UScrime},
@@ -1218,71 +1478,69 @@ blocks & ASI & $\tau = 0.234$ & 0.20 & 0.23 & 0.12 & 0.028 & 70.09 & 70.09 & 42.
 to $12$; the order of the variables; $\delta$; EIA.  Cost per iteration
 is not reflected here.}
 
-\section{YWJ Example revisited}
-so all the samplers can be compared exactly on this miniature, as in
-Table~\ref{tab:exact}.  Each sampler gets the exact posterior as input:
-ASI's proposal uses the exact PIPs, and CABS's dependent proposal uses
-the exact mean and covariance of the indicators ($\delta = 0.025$, the
-natural order of the variables).  
+\section{The 12-predictor example: all kernels}
+\label{supp:exact-pair}
 
 \begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{4pt}
-\caption{Exact comparison on the first 12 predictors of the YWJ data set ($n = 1000$, SNR 1), oracle tuning: probability of a move, relaxation time $1/(1-|\lambda|)$ for the second largest absolute eigenvalue, $\IAT$ of the indicators of $x_2$ and $x_3$, the sum over variables of the asymptotic variances of the PIPs, and the expected number of iterations from ``both in'' to ``both out''.}\label{tab:exact-pair}
+\caption{Exact comparison on the first 12 predictors of the YWJ data set ($n = 1000$, SNR 1), with each sampler given the exact posterior: probability of a move; relaxation time $1/(1-|\lambda|)$ for the second largest absolute eigenvalue; $\IAT$ of the indicators of $x_2$ and $x_3$; the sum over variables of the asymptotic variances of the PIPs; and the expected number of iterations from ``both in'' to ``both out''. Mixtures: weight $w$ on ASI ($\zeta = 0.5$, its best value) and $1-w$ on the other kernel. The comonotone rule ($\zeta = 0$) never moves and is omitted.}\label{tab:exact-pair-full}
 \begin{tabular}{@{}lrrrrrr@{}}\toprule
 kernel & move & relax. & $\IAT(x_2)$ & $\IAT(x_3)$ & $\sum$ var. & both out\\\midrule
 ADS & 0.02 & 235 & 459 & 439 & 48.0 & 5,000 \\
 \addlinespace
 ASI, independence sampler & 0.16 & 19,736 & 248 & 277 & 39.3 & 525 \\
+ASI, $\zeta = 0.25$ & 0.05 & 276 & 450 & 502 & 51.0 & 4,931 \\
 ASI, $\zeta = 0.5$ & 0.10 & 472 & 206 & 230 & 25.9 & 1,588 \\
+ASI, $\zeta = 0.75$ & 0.13 & 3,410 & 214 & 240 & 30.6 & 794 \\
 ASI, $\zeta = 1$ & 0.16 & 16,845 & 228 & 255 & 36.1 & 481 \\
 \addlinespace
-CABS, independence sampler & 0.24 & 1.71 & 1.46 & 1.45 & 0.33 & 28.1 \\
-CABS, $\zeta = 0.5$ & 0.15 & 4.28 & 3.24 & 3.03 & 0.71 & 46.2 \\
-CABS, $\zeta = 1$ & 0.25 & 1.57 & 1.35 & 1.29 & 0.30 & 26.3 \\
+CRAB, independence sampler & 0.24 & 1.71 & 1.46 & 1.45 & 0.33 & 28.1 \\
+CRAB, $\zeta = 0.25$ & 0.08 & 6.45 & 7.07 & 6.63 & 1.55 & 87.3 \\
+CRAB, $\zeta = 0.5$ & 0.15 & 4.28 & 3.24 & 3.03 & 0.71 & 46.2 \\
+CRAB, $\zeta = 0.75$ & 0.21 & 2.71 & 1.98 & 1.85 & 0.43 & 32.7 \\
+CRAB, $\zeta = 1$ & 0.25 & 1.57 & 1.35 & 1.29 & 0.30 & 26.3 \\
 \addlinespace
-0.9 ASI ($\zeta=0.5$) + 0.1 CABS ($\zeta=1$) & 0.11 & 10.9 & 17.2 & 18.9 & 2.51 & 229 \\
-0.7 ASI ($\zeta=0.5$) + 0.3 CABS ($\zeta=1$) & 0.14 & 4.50 & 5.91 & 6.32 & 1.02 & 84.4 \\
-0.5 ASI ($\zeta=0.5$) + 0.5 CABS ($\zeta=1$) & 0.17 & 2.94 & 3.37 & 3.50 & 0.64 & 51.8 \\
-0.7 ASI ($\zeta=0.5$) + 0.3 ADS & 0.07 & 89.7 & 151 & 166 & 17.5 & 1,733 \\
+Mixture, $w = 0.9$, CRAB ($\zeta = 1$) & 0.11 & 10.9 & 17.2 & 18.9 & 2.51 & 229 \\
+Mixture, $w = 0.7$, CRAB ($\zeta = 1$) & 0.14 & 4.50 & 5.91 & 6.32 & 1.02 & 84.4 \\
+Mixture, $w = 0.5$, CRAB ($\zeta = 1$) & 0.17 & 2.94 & 3.37 & 3.50 & 0.64 & 51.8 \\
+Mixture, $w = 0.7$, ADS & 0.07 & 89.7 & 151 & 166 & 17.5 & 1,733 \\
 \bottomrule\end{tabular}\end{table}
 
 
-\paragraph{Findings.}
-\begin{enumerate}
-\item ASI mixes slowly even with the exact PIPs.  The $\IAT$ of $x_2$ is
-  205.64 at the best $\zeta$, and it
-  takes 481 to
-  4,931 iterations to move from
-  ``both in'' to ``both out''.  An independent-Bernoulli $q$ gives the
-  ``both out'' models about $1/20$ of their probability, and its
-  largest importance weight is $w^* \approx
-  19,736$, which is the relaxation
-  time of the independence sampler (Section~\ref{sec:indep}).
-  ADS is slower still (458.92 and
-  5,000).
-\item The dependent $q$ learns that the two indicators go together.  Its
-  largest weight is $1.7$, and the $\IAT$ of $x_2$ is
-  1.35 with the antithetic rule
-  and 1.46 for the independence
-  sampler.  It moves between the two states in about
-  26 iterations.
-\item A small weight on CABS is enough to defend ASI
-  (Proposition~\ref{prop:mixture}).  With weight $0.1$ the $\IAT$ of $x_2$
-  falls from 205.64 to
-  17.18, within the
-  bound of $(1.35+1)/0.1 - 1 = 22.5$; with weight $0.3$ it is
-  5.91.  The same
-  weight on ADS barely helps
-  (150.92).
-\end{enumerate}
+\section{The other designs with correlation 0.6}
+\label{supp:cases}
 
-The miniature predicts the behaviour of the samplers at $p = 500$.  In
-50 replicate runs at $2^{14}$ to $2^{20}$ iterations, ASI's errors in the PIPs
-of $x_2$ imply an $\IAT$ of $340$ to $570$, close to the exact $206$ to
-$450$ of the miniature (depending on $\zeta$).  Most of ASI's error
-($62$--$72\%$ of its MSE, the median over runs) is in $x_2$ and $x_3$,
-and their PIPs are biased upward in short runs ($+0.018$ at $2^{14}$
-iterations, $+0.003$ at $2^{20}$): the ``both out'' state is visited
-too rarely.  The reference
+\begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{The eight YWJ designs with $p = 500$ and correlation $0.6$, $M = 2^{16}$ models: accuracy (upper part) and efficiency at equal CPU time (lower part) of the hybrid CRAB relative to ASI, by the weight $w$ on ASI's moves.  10 replicates (50 for $n = 1000$, SNR 1).}\label{tab:cases}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+design & $w = 0.0$ & $w = 0.1$ & $w = 0.3$ & $w = 0.5$ & $w = 0.7$ & $w = 0.9$ \\\midrule
+\multicolumn{7}{@{}l}{\emph{accuracy}}\\
+n1000, SNR 0.5 & 0.84 & 0.90 & 1.03 & 1.04 & 0.94 & 0.89 \\
+n1000, SNR 1 & 17.77 & 4.99 & 12.54 & 8.68 & 4.55 & 2.18 \\
+n1000, SNR 2 & 1.10 & 1.15 & 1.05 & 0.98 & 1.02 & 0.85 \\
+n1000, SNR 3 & 0.94 & 1.10 & 0.99 & 1.01 & 1.03 & 0.83 \\
+n500, SNR 0.5 & 1.25 & 1.23 & 1.27 & 1.10 & 1.08 & 1.04 \\
+n500, SNR 1 & 1.00 & 1.05 & 1.22 & 1.17 & 1.28 & 1.08 \\
+n500, SNR 2 & 0.92 & 1.07 & 1.02 & 0.95 & 0.91 & 0.92 \\
+n500, SNR 3 & 0.94 & 0.86 & 1.04 & 0.95 & 1.00 & 0.98 \\
+\addlinespace
+\multicolumn{7}{@{}l}{\emph{efficiency}}\\
+n1000, SNR 0.5 & 0.58 & 0.57 & 0.57 & 0.51 & 0.41 & 0.35 \\
+n1000, SNR 1 & 12.88 & 3.37 & 7.41 & 4.54 & 2.13 & 0.93 \\
+n1000, SNR 2 & 1.00 & 0.98 & 0.78 & 0.65 & 0.61 & 0.46 \\
+n1000, SNR 3 & 0.86 & 0.94 & 0.73 & 0.66 & 0.61 & 0.45 \\
+n500, SNR 0.5 & 0.85 & 0.77 & 0.70 & 0.54 & 0.49 & 0.43 \\
+n500, SNR 1 & 0.82 & 0.79 & 0.82 & 0.70 & 0.69 & 0.53 \\
+n500, SNR 2 & 0.88 & 0.95 & 0.79 & 0.65 & 0.56 & 0.52 \\
+n500, SNR 3 & 0.97 & 0.83 & 0.88 & 0.72 & 0.69 & 0.61 \\
+\bottomrule\end{tabular}\end{table}
+
+
+\section{The reference}
+\label{supp:ref}
+
+The reference PIPs for each design are the means of 64 runs of
+$4\times10^7$ iterations, 32 of add--delete--swap and 32 of ASI.
+The reference
 runs also show the problem.  Add--delete--swap chains of $4\times10^7$
 iterations have an $\IAT$ of about $9400$ for $x_2$ at $p = 500$, against
 $459$ for the miniature, because a move picks $x_2$ only once in $p$
@@ -1291,34 +1549,6 @@ and many long chains are needed for a reliable reference.  ASI's
 reference chains have an $\IAT$ of about $425$.
 \todo{Weight the reference chains by their between-chain variance,
 variable by variable, rather than equally.}
-
-
-%=====================================================================
-\section{The example at \texorpdfstring{$p = 500$}{p = 500}}
-\label{sec:p500}
-
-\todo{From the overnight runs of 2026-12-18 (\texttt{\~{}/bas-bench/night/defmix}):
-the hybrid CABS with ASI's moves at weight \code{local} $= 0, 0.1, \dots,
-0.9$ (\code{local} $= 0.9$ is ASI with $10\%$ CABS) against ASI, 50
-replicates at $2^{16}$ and $2^{18}$ iterations on the pair case, and 10
-replicates on the other seven $\rho = 0.6$ cases (the cost of the
-defensive component where ASI does well).  Table: MSE of the PIPs
-relative to ASI, at equal iterations and equal CPU time; the share of
-ASI's MSE in $x_2$ and $x_3$; the bias of their PIPs.  Reference: 64
-long chains (32 add--delete--swap, 32 ASI); note the $\IAT$ of the
-add--delete--swap reference chains, about $9400$ for $x_2$.}
-
-%=====================================================================
-\section{Discussion}
-\label{sec:discussion}
-
-\todo{Half a page: the coupling view unifies local, informed and
-independence proposals; dependent proposals help where the indicators
-are dependent (pairs, blocks, the beta-binomial prior), and individual
-adaptation where they are nearly independent; a mixture costs little and
-protects against both failures.  Open: Peskun ordering of coupling rules
-for dependent $q$; a bound on $w^*$ in terms of the distance from $\pi$ to
-the dependent-Bernoulli family; the choice of the weight.}
 
 \printbibliography
 
