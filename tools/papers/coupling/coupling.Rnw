@@ -41,8 +41,6 @@
 \DeclareMathAlphabet\mathbfcal{OMS}{cmsy}{b}{n}
 \input{proposal/macros}
 % macros.tex defines \Cov as \textsf{E}; covariance here
-\def\Cov{\textsf{Cov}}
-
 \newtheorem{proposition}{Proposition}
 \newtheorem{lemma}{Lemma}
 \newtheorem{corollary}{Corollary}
@@ -63,7 +61,7 @@
   authors (to be removed)}\par\smallskip}{\end{shaded}}
 \newenvironment{algbox}[1]{\begin{framed}\noindent\textbf{#1}\par}{\end{framed}}
 
-\title{Coupled Bernoulli Proposals and Defensive Mixtures for Bayesian
+\title{Coupled Conditional Bernoulli Proposals and Defensive Mixtures for Bayesian
   Variable Selection}
 \author{Merlise A. Clyde}
 \date{\today}
@@ -203,44 +201,56 @@ under heredity constraints, and the dependence that the model prior itself induc
 (the beta-binomial prior on $\g$ makes the indicators exchangeable, not
 independent). 
 
-To motivate the role of dependent proposals of the form \ref{eq:prop-bin}, we describe results from the simulation study  from \citet{yang:wain:jord:2016} used by GLS where two of variables with non-zero coefficients are either in or out together, resulting in poor mixing for the informed proposal. We then review couplings of two Bernoulli variables in
-(Section~\ref{sec:coupling-bern}), and show that the two classical
+To motivate the role of dependent proposals of the form \ref{eq:prop-bin}, we describe results for the simulation study  from \citet{yang:wain:jord:2016} used by GLS where two variables with non-zero coefficients are either in or out together, resulting in poor mixing for the informed proposal of ASI. In Section~\ref{sec:coupling} we discuss how to use couplings of Bernoulli distributions to build a deoendent Bernoulli proposal of the form. We begin by reviewing couplings of two Bernoulli variables in
+Section~\ref{sec:coupling-bern}, and show that the two classical
 single-variable moves for $\G$, the Gibbs sampler of SSVS and the
-add--delete move of MC$^3$, are two couplings of a variable with itself (Section~\ref{sec:coupling-single}).  GLS's
-proposal is the second coupling applied to every variable at once
-(Section~\ref{sec:coupling-gls}) and show how it may be 
-extended to a dependent $q$ (Section~\ref{sec:coupling-dep}). The mixtures of such kernels are never worse than its best component, leading to a defensive mixture for adaptive MCMC. We return to the simulated examples to show that the mixture of individually adapted proposals with the dependent mixture reduces the integrated autocorellation time.
-
-
-
- 
-
-\paragraph{Contributions.}
-\begin{enumerate}
-\item A \emph{coupled proposal} (Section~\ref{sec:coupling}): for any
+add--delete move of MC$^3$, are two couplings of a variable with itself (Section~\ref{sec:coupling-single}) and that the adaptive proposal in GLS may also be represented as a coupling in Section~\ref{sec:coupling-GLS}.  We show how couplings may be 
+extended to a dependent $q$ (Section~\ref{sec:coupling-dep}) where any
   proposal distribution $q$ of the form (\ref{eq:prop-bin}) and any
-  symmetric coupling of Bernoulli distributions, a kernel that is
+  symmetric coupling of Bernoulli distributions, lead to a kernel that is
   $q$-reversible, so that the Metropolis--Hastings ratio is that of the
-  independence sampler.  GLS's line-segment proposals, the independence
-  sampler with a dependent-Bernoulli proposal, and new antithetic
-  dependent proposals are members.  It is the reversible form of an
-  ``informed'' proposal with conditional inclusion probabilities.
-\item Theory (Section~\ref{sec:theory}): exactness for dependent-Bernoulli
-  targets; spectral gap and asymptotic variance bounds; a family of
+  independence sampler.  This includes GLS's $\zeta$ line-segment proposals, the independence sampler with conditional-Bernoulli proposal, and a new antithetic
+  conditional dependent Bernoulli proposal, the coupled Conditional Adaptive Bernouli Sampler (CABS).  Furthermore mixtures of such kernels are never worse than its best component, leading to a defensive mixture of the ASI and CABS informed proposals for adaptive MCMC. In Section~\ref{sec:theory}, we present theoretical results on the exactness for dependent-Bernoulli targets; spectral gap and asymptotic variance bounds; a family of
   targets with $B$ dependent blocks for which any individually adapted
   proposal has spectral gap at most $4/B^2$ and the dependent proposal at
   least $(1-\delta)^B$; why the expected squared jumping distance is a
   misleading criterion for non-additive functionals (model probabilities);
-  ergodicity of the adaptive versions.
-
-\item Exact comparisons on small problems, where every kernel is computed
+  ergodicity of the adaptive versions. 
+  We provide exact comparisons on  small problems, where every kernel is computed
   in full (Section~\ref{sec:exact}), and an empirical study at equal
-  computing time, with an efficiency measure that does not need the
-  trajectory of the chain (the companion paper \todo{cite Paper 2}).
-\end{enumerate}
-The samplers are implemented in C in the R package \code{BAS}
-\citep{bas:2024}. 
+  computing time, returning to the simulated example of YWJ to show that the mixture of individually adapted proposals with the dependent mixture reduces the integrated autocorrelation time.  The samplers are implemented in \code{C} in the \code{R} package \code{BAS} \citep{bas:2026}. 
 %=====================================================================
+\section{Example: A pair that is in or out together}
+\label{sec:exact-pair}
+
+<<exact-pair>>=
+ep <- read.csv("data/exact-ywj-pair.csv")
+ek <- function(k, col) ep[ep$kernel == k, col]
+int <- function(x) formatC(round(x), format = "d", big.mark = ",")
+rf <- function(x) ifelse(x < 10, fmt(x, 2), ifelse(x < 100, fmt(x, 1), int(x)))
+@
+
+\citet{yang:wain:jord:2016} present a simulation study with $n$
+observations and $p$ predictor, with data generated from the model
+$$\Y= \X \b^* + \eps, \quad \eps \sim \N(0,\sigma^2 \I_n)$$ 
+with $\sigma^2 = 1$. The first $10$ regression coefficients are non-zero, 
+$$\b^* = \SNR \sqrt{\frac{\sigma^2 \log p}{n}}
+(2,-3,2 ,2,-3,3,-2,3,-2,3,0, \ldots,0)^\top \in \bbR^p.$$ 
+The $i$-th vector of predictors is generated as $x_i \sim \N(0,\Sigma)$ where $\Sigma_{jk}= r^{|j - k|}$.  We consider one of the cases from GLS with $n = 1000$, $p = 500$, $\SNR = 1$, correlation
+$0.6^{|j-k|}$ between predictors, and GLS's prior on the non-zero coefficients, $\bg \sim \N(0, 9 \I_{\pg})$ and $\gamma_j \iid \Bern(10/p)$.  Under  this
+data set the CABS sampler was $15$ to $30$ times more accurate than
+ASI for the PIPs at the same number of iterations.  The reason is a pair of
+predictors, $x_2$ and $x_3$ that are adjacent, with correlation
+$0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
+units of the \SNR).  Each one alone explains little of $\Y$; however, together they
+explain an important contrast.  The posterior has both in the model with
+probability $0.949$ and both out with probability $0.044$; the models
+with only one of them have less than $1\%$ of the mass.  To move between
+the two states a sampler must change both indicators in one step.
+
+We will return to this scenario and a miniature version using the first $12$ predictors and enumeration of all $4096$
+models so that all samplers can be compared exactly on this example ane demonstrate how the defensive mixtures can improve mixing and efficiency. 
+
 
 \section{Dependent-Bernoulli proposals}
 \label{sec:setting}
@@ -1188,38 +1198,12 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
 to $12$; the order of the variables; $\delta$; EIA.  Cost per iteration
 is not reflected here.}
 
-\subsection{A pair that is in or out together}
-\label{sec:exact-pair}
-
-<<exact-pair>>=
-ep <- read.csv("data/exact-ywj-pair.csv")
-ek <- function(k, col) ep[ep$kernel == k, col]
-int <- function(x) formatC(round(x), format = "d", big.mark = ",")
-rf <- function(x) ifelse(x < 10, fmt(x, 2), ifelse(x < 100, fmt(x, 1), int(x)))
-@
-
-This example comes from GLS's simulation design
-\citep{yang:wain:jord:2016}, with $n = 1000$, $p = 500$, correlation
-$0.6^{|j-k|}$ between predictors, SNR $1$, and GLS's prior.  On this
-data set the full CABS sampler was $15$ to $30$ times more accurate than
-ASI for the PIPs at the same number of iterations.  ASI is not trapped:
-every one of its runs is close to the truth.  The reason is a pair of
-predictors.  The variables $x_2$ and $x_3$ are adjacent, so correlated
-$0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
-units of the SNR).  Each one alone explains little of $y$; together they
-explain a contrast.  The posterior has both in the model with
-probability $0.949$ and both out with probability $0.044$; the models
-with only one of them have less than $1\%$ of the mass.  To move between
-the two states a sampler must change both indicators in one step.
-
-The posterior of the first $12$ predictors, by enumeration of all $4096$
-models, reproduces that of $p = 500$ (the same PIPs to three decimals),
+\section{YWJ Example revisited}
 so all the samplers can be compared exactly on this miniature, as in
 Table~\ref{tab:exact}.  Each sampler gets the exact posterior as input:
 ASI's proposal uses the exact PIPs, and CABS's dependent proposal uses
 the exact mean and covariance of the indicators ($\delta = 0.025$, the
-natural order of the variables).  Table~\ref{tab:exact-pair} gives the
-results.
+natural order of the variables).  
 
 <<exact-pair-table, results="asis">>=
 rows <- c("ADS", "ind independence", "ind J_zeta=0.50", "ind J_zeta=1.00",

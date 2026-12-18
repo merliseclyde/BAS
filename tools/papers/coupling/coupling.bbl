@@ -239,7 +239,7 @@
       \range{pages}{14}
     \endentry
     \entry{clyd:ghos:litt:2011}{article}{}{}
-      \name{author}{3}{ul=3}{%
+      \name{author}{3}{ul=2}{%
         {{hash=871e3fe06f87ee2b9e64bfa5e5f4678c}{%
            family={Clyde},
            familyi={C\bibinitperiod},
@@ -256,12 +256,12 @@
            given={M.},
            giveni={M\bibinitperiod}}}%
       }
-      \strng{namehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{namehash}{e8fd0e575c363daa7a09dc115e71ac34}
       \strng{fullhash}{87b47cd4e98e0be63100e398e7f1d117}
       \strng{fullhashraw}{87b47cd4e98e0be63100e398e7f1d117}
       \strng{bibnamehash}{87b47cd4e98e0be63100e398e7f1d117}
       \strng{authorbibnamehash}{87b47cd4e98e0be63100e398e7f1d117}
-      \strng{authornamehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{authornamehash}{e8fd0e575c363daa7a09dc115e71ac34}
       \strng{authorfullhash}{87b47cd4e98e0be63100e398e7f1d117}
       \strng{authorfullhashraw}{87b47cd4e98e0be63100e398e7f1d117}
       \field{sortinit}{C}
@@ -278,7 +278,7 @@
       \verb 10.1198/jcgs.2010.09049
       \endverb
     \endentry
-    \entry{bas:2024}{manual}{}{}
+    \entry{bas:2026}{manual}{}{}
       \name{author}{1}{}{%
         {{hash=201b23a7f4e57200f83daab7953f4fdb}{%
            family={Clyde},
@@ -300,54 +300,11 @@
       \field{labeldatesource}{}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{title}
-      \field{note}{R package version 1.7.5}
+      \field{note}{R package version 2.2.0}
       \field{title}{{BAS}: Bayesian Variable Selection and Model Averaging using Bayesian Adaptive Sampling}
-      \field{year}{2024}
+      \field{year}{2026}
       \verb{doi}
       \verb doi:10.32614/CRAN.package.BAS
-      \endverb
-    \endentry
-    \entry{clyd:ghos:2012}{article}{}{}
-      \name{author}{2}{}{%
-        {{hash=85064adec18cacad0f00db609e8c9095}{%
-           family={Clyde},
-           familyi={C\bibinitperiod},
-           given={Merlise\bibnamedelima A},
-           giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
-        {{hash=cdc78a8fdd713b6fb5d9912aefd6fdf2}{%
-           family={Ghosh},
-           familyi={G\bibinitperiod},
-           given={Joyee},
-           giveni={J\bibinitperiod}}}%
-      }
-      \strng{namehash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{fullhash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{fullhashraw}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{bibnamehash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{authorbibnamehash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{authornamehash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{authorfullhash}{978e0dd978e47d4886652fdbb646bcb0}
-      \strng{authorfullhashraw}{978e0dd978e47d4886652fdbb646bcb0}
-      \field{sortinit}{C}
-      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
-      \field{extradatescope}{labelyear}
-      \field{labeldatesource}{}
-      \field{labelnamesource}{author}
-      \field{labeltitlesource}{title}
-      \field{journaltitle}{bka}
-      \field{title}{Finite population estimators in stochastic search variable selection}
-      \field{volume}{99}
-      \field{year}{2012}
-      \field{pages}{981\bibrangedash 988}
-      \range{pages}{8}
-      \verb{doi}
-      \verb doi: 10.1093/biomet/ass040
-      \endverb
-      \verb{urlraw}
-      \verb http://biomet.oxfordjournals.org/content/early/2012/09/30/biomet.ass040.abstract
-      \endverb
-      \verb{url}
-      \verb http://biomet.oxfordjournals.org/content/early/2012/09/30/biomet.ass040.abstract
       \endverb
     \endentry
     \entry{cott:robe:stua:whit:2013}{article}{}{}
