@@ -423,21 +423,173 @@ probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
 \section{Coupled proposals}
 \label{sec:coupling}
 
+This section builds the proposal of CABS in four steps.  We first recall
+what a coupling of two Bernoulli variables is
+(Section~\ref{sec:coupling-bern}).  We then show that the two classical
+single-variable moves for $\G$, the Gibbs sampler of SSVS and the
+add--delete move of MC$^3$, are two couplings of a variable with itself,
+and why the second is better (Section~\ref{sec:coupling-single}).  GLS's
+proposal is the second coupling applied to every variable at once
+(Section~\ref{sec:coupling-gls}), although GLS derive it from detailed
+balance and do not describe it as a coupling.  Seen as a coupling, it
+extends to a dependent $q$ (Section~\ref{sec:coupling-dep}).
+
+\subsection{Couplings of two Bernoulli variables}
+\label{sec:coupling-bern}
+
+A \emph{coupling} of two distributions is a joint distribution with
+those margins \citep{lind:1992}.  For two Bernoulli variables
+$X\sim\mathrm{Bern}(a)$ and $Y\sim\mathrm{Bern}(b)$ a coupling is a
+$2\times2$ table of probabilities $J(x,y)$, $x,y\in\{0,1\}$, whose row
+sums are $(1-a, a)$ and whose column sums are $(1-b, b)$.  The margins
+fix three of the four cells once one is chosen, so a coupling is
+determined by $J(1,1) = \Pr(X = 1, Y = 1)$, which can be anything in
+\begin{equation}
+\label{eq:frechet}
+  \max(0,\,a+b-1)\;\le\;J(1,1)\;\le\;\min(a,b),
+\end{equation}
+the Fr\'echet--Hoeffding bounds \citep{hoef:1940,frec:1951}.  The
+couplings of two Bernoulli variables are thus a line segment, and three
+points on it are useful.  The easiest way to see them is to make $X$ and
+$Y$ from uniform random variables, $X = 1\{U < a\}$ and $Y = 1\{V < b\}$
+with $U, V\sim\mathrm{Unif}(0,1)$, and to ask how $V$ is related to $U$:
+\begin{itemize}
+\item \emph{Comonotone} ($C$), $V = U$: the same uniform for both.  Then
+  $X = Y = 1$ whenever $U<\min(a,b)$, so $J(1,1) = \min(a,b)$, the upper
+  bound.  $X$ and $Y$ agree as often as their margins allow; they
+  disagree, with probability $|a-b|$, only because $a\neq b$.  If $a = b$
+  then $Y = X$.  (In the coupling literature this is the \emph{maximal
+  coupling}, maximal in the probability that $X = Y$; it is the
+  coupling used to bound the time a Markov chain takes to converge
+  \citep{lind:1992}.)
+\item \emph{Independent} ($I$), $V$ independent of $U$: $J(1,1) = ab$.
+\item \emph{Antithetic} or counter-monotone ($A$), $V = 1-U$: $X = Y = 1$
+  only when $1-b < U < a$, so $J(1,1) = (a+b-1)^+$, the lower bound.  $X$
+  and $Y$ disagree as often as their margins allow.  This is the
+  construction of antithetic variates \citep{hamm:mort:1956}, which in
+  MCMC has been used to run two Gibbs chains with negatively correlated
+  output \citep{frig:gase:rue:2000}.
+\end{itemize}
+Written out, with $J(1,1) = a - J(1,0)$ and $J(0,0) = 1-a-J(0,1)$, the
+three rules are
+\begin{equation}
+\label{eq:rules}
+\begin{aligned}
+C:&\quad J(1,0) = (a-b)^+, & J(0,1) &= (b-a)^+;\\
+I:&\quad J(1,0) = a(1-b), & J(0,1) &= (1-a)b;\\
+A:&\quad J(1,0) = \min(a, 1-b), & J(0,1) &= \min(1-a, b).
+\end{aligned}
+\end{equation}
+For example, with $a = b = 0.2$: under $C$, $X = Y$ always; under $I$,
+$\Pr(X\ne Y) = 0.32$; under $A$, $\Pr(X\ne Y) = 0.4$, the largest
+possible, since with $\Pr(X=1) = \Pr(Y=1) = 0.2$ at most one of them can
+be $1$ when they disagree.
+
 \begin{definition}[Coupling rule]
-A coupling rule assigns to $(a,b)\in[0,1]^2$ a distribution $J(\cdot,\cdot;a,b)$
-on $\{0,1\}^2$ with margins $\mathrm{Bern}(a)$ and $\mathrm{Bern}(b)$, and is
-\emph{symmetric} if $J(x,y;a,b) = J(y,x;b,a)$.  The comonotone ($C$),
-independent ($I$) and counter-monotone or antithetic ($A$) rules are
-\begin{align*}
-C:&\ J(1,0) = (a-b)^+,\ J(0,1) = (b-a)^+;\\
-I:&\ J(1,0) = a(1-b),\ J(0,1) = (1-a)b;\\
-A:&\ J(1,0) = \min(a, 1-b),\ J(0,1) = \min(1-a, b),
-\end{align*}
-with $J(1,1) = a - J(1,0)$ and $J(0,0) = 1-a-J(0,1)$.  Mixtures of
-symmetric rules are symmetric; $J_\zeta = (1-\zeta)C + \zeta A$ is the
-line segment.  $C$ minimizes and $A$ maximizes the probability of
-disagreement, $J(1,0)+J(0,1)$, among all couplings.
+A coupling rule assigns to $(a,b)\in[0,1]^2$ a coupling
+$J(\cdot,\cdot;a,b)$ of $\mathrm{Bern}(a)$ and $\mathrm{Bern}(b)$, and is
+\emph{symmetric} if $J(x,y;a,b) = J(y,x;b,a)$: swapping the roles of $X$
+and $Y$ gives the same table.  $C$, $I$ and $A$ of (\ref{eq:rules}) are
+symmetric, and so is any mixture of symmetric rules; $J_\zeta =
+(1-\zeta)C + \zeta A$, $\zeta\in[0,1]$, runs along the segment from the
+comonotone to the antithetic rule.  $C$ minimizes and $A$ maximizes the
+probability of disagreement, $J(1,0)+J(0,1)$, among all couplings.
 \end{definition}
+
+\subsection{Single-variable moves: SSVS, \texorpdfstring{MC$^3$}{MC3} and Liu's sampler}
+\label{sec:coupling-single}
+
+A coupling of a distribution with \emph{itself} ($a = b$) defines a
+Markov move that leaves that distribution invariant: given the current
+value $x$, draw the new value $y$ from the row of the table,
+$J(x,\cdot)/\Pr(X = x)$.  Since $(X,Y)$ has the joint distribution $J$,
+$Y$ has the same distribution as $X$, and if $J$ is symmetric the move is
+reversible.  Take one indicator $\gamma_j$ and its full conditional
+probability $\pi_j = \pi(\gamma_j = 1\mid\g_{-j})$ under the posterior,
+and let $a = b = \pi_j$.  The three rules give:
+\begin{itemize}
+\item $C$: no move.
+\item $I$: $\gamma_j'$ is drawn afresh from $\mathrm{Bern}(\pi_j)$,
+  whatever $\gamma_j$ was.  This is the Gibbs sampler, the update of
+  SSVS \citep{geor:mccu:1997}.  It moves $0\to1$ with probability
+  $\pi_j$ and $1\to0$ with probability $1-\pi_j$.
+\item $A$: from (\ref{eq:rules}), $\gamma_j$ moves $0\to1$ with
+  probability $\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
+  $\min\{1,(1-\pi_j)/\pi_j\}$.  These are the transition probabilities of
+  a Metropolis step that always proposes to flip $\gamma_j$ and accepts
+  with probability $\min\{1,\pi(\g')/\pi(\g)\}$: the add--delete move of
+  MC$^3$ \citep{madi:york:1995}, for the variable it chooses.  It is
+  also the \emph{Metropolized Gibbs sampler} of \citet{liu:1996b}, who
+  showed that, for a variable with few values, replacing the Gibbs draw
+  by a Metropolis step that never proposes the current value is more
+  efficient.
+\end{itemize}
+Why $A$ beats $I$ is easiest to see for a single binary variable.  A
+two-state chain with $\Pr(0\to1) = \alpha$ and $\Pr(1\to0) = \beta$ has
+second eigenvalue $\lambda = 1-\alpha-\beta$, and the IAT of $\gamma_j$
+is $(1+\lambda)/(1-\lambda)$.  For the Gibbs step $\alpha + \beta = 1$,
+so $\lambda = 0$ and $\IAT = 1$: the draws are independent.  For the
+antithetic step with $\pi_j\le1/2$, $\alpha = \pi_j/(1-\pi_j)$ and
+$\beta = 1$, so $\lambda = -\pi_j/(1-\pi_j) \le 0$ and $\IAT = 1-2\pi_j$
+(in general $|1-2\pi_j|$): successive values are negatively correlated,
+and the chain estimates $\pi_j$ \emph{more} precisely than independent
+draws.  With $\pi_j = 0.2$, $\IAT = 0.6$; with $\pi_j = 1/2$ the chain
+alternates deterministically and $\IAT = 0$.  This is an instance of
+Peskun's ordering \citep{pesk:1973}: of two reversible kernels with the
+same invariant distribution, the one with larger off-diagonal
+transition probabilities has smaller asymptotic variance for every
+function, and the antithetic rule has the largest off-diagonal entries
+possible.  Among all reversible kernels for a variable with few values,
+the antithetic one is optimal in this sense
+\citep{frig:hwan:youn:1992,liu:1996b}.
+
+\subsection{ASI's proposal as a coupling}
+\label{sec:coupling-gls}
+
+GLS's proposal (\ref{eq:prop}) changes every indicator at once,
+independently, moving $0\to1$ with probability $A_j$ and $1\to0$ with
+probability $D_j$.  Its informed version, $A_j = \min\{1,
+\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, is the antithetic
+step of Section~\ref{sec:coupling-single} applied to every variable
+simultaneously, with $\pi_j$ now the marginal inclusion probability
+rather than the full conditional; and ASI's $A_j = \zeta\min\{1,
+\hat\pi_j/(1-\hat\pi_j)\}$, $D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$
+is the rule $J_\zeta$: with probability $\zeta$ the antithetic step, and
+otherwise the comonotone one (no move).  GLS choose $A_j$ and $D_j$ so that
+the proposal satisfies detailed balance with respect to the
+independent-Bernoulli distribution with these means (as in
+(\ref{eq:AD})), $q(\g) = \prod_j\pi_j^{\gamma_j}
+(1-\pi_j)^{1-\gamma_j}$, which is what gives their acceptance probability
+the form $\min\{1, w(\g')/w(\g)\}$ with $w = \pi/q$.  That is the
+property we generalize: a proposal that is reversible with respect to an
+approximation $q$ of $\pi$ is accepted according to the importance
+weights $\pi/q$ alone.  The same device appears for continuous targets
+in the preconditioned Crank--Nicolson proposal, which is reversible with
+respect to a Gaussian prior so that its acceptance probability involves
+only the likelihood \citep{neal:1999,cott:robe:stua:whit:2013}; the
+general conditions are given by \citet{tier:1998}.
+
+\subsection{Coupling a dependent proposal}
+\label{sec:coupling-dep}
+
+For a dependent-Bernoulli $q$ the obvious analogue fails.  The
+conditional probability $\rhoj$ of $\gamma_j$ depends on the earlier
+indicators $\g_{<j}$, and these change in the proposal, so there is no
+single probability $a = b$ to couple $\gamma_j$ with itself (see the
+remark at the end of this section).  A coupling handles this naturally,
+because it allows $a\ne b$: couple $\gamma_j\sim\mathrm{Bern}(a)$ at the
+current state, $a = \rhoj$, with $\gamma'_j\sim\mathrm{Bern}(b)$ at the
+proposed state, $b = \rhoj[\g']$, which is known once $\g'_{<j}$ has been
+drawn.  In terms of uniforms: write each state through the conditionals
+of $q$, $\gamma_j = 1\{U_j < \rhoj\}$, $j = 1,\ldots,p$ in order (drawing
+$U_1,\ldots,U_p$ independently gives $\g\sim q$); given the current
+$\g$, draw $U_j$ uniformly on the interval that produces $\gamma_j$
+($[0,\rhoj)$ if $\gamma_j = 1$, $[\rhoj,1)$ if not); reflect it,
+$U'_j = 1-U_j$, for the antithetic rule (keep it, $U'_j = U_j$, for the
+comonotone one); and read off $\gamma'_j = 1\{U'_j < \rhoj[\g']\}$,
+again in order.  The map $U\mapsto 1-U$ preserves the uniform
+distribution, just as the Crank--Nicolson step preserves the Gaussian
+one, so the proposal preserves $q$.
 
 \begin{definition}[Coupled proposal]
 For $q$ of the form (\ref{eq:prop-bin}) and a coupling rule $J$, draw
@@ -451,6 +603,14 @@ kernel is
        {q_j(\gamma_j\mid\g_{<j})}.
 \]
 \end{definition}
+
+The factor $J(\gamma_j,\cdot\,;a,b)/q_j(\gamma_j\mid\g_{<j})$ is the
+row of the coupling table at the current value, as in
+Section~\ref{sec:coupling-single}; the difference is that the column
+margin $b$ is that of the proposed state.  Under the antithetic rule
+$\gamma_j$ is flipped with the largest probability that the two
+conditionals allow, and under the comonotone rule it changes only when
+the conditional has changed enough to require it.
 
 \begin{proposition}[Reversibility]
 \label{prop:rev}
@@ -468,6 +628,14 @@ when $(\g,\g')$ is replaced by $(\g',\g)$ by symmetry of $J$.  Then
 $\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g,\g')\} = w(\g')/w(\g)$.
 \end{proof}
 
+In words: drawing $\g\sim q$ and then $\g'$ from the coupled proposal
+gives a pair whose joint probability is the product of the coupling
+tables, and a symmetric rule makes that product the same for
+$(\g,\g')$ and $(\g',\g)$.  The pair is therefore exchangeable, $\g'$ is
+also distributed as $q$, and the Metropolis--Hastings ratio reduces to
+the ratio of importance weights, exactly as for the independence
+sampler.
+
 \begin{proposition}[Special cases]
 \label{prop:special}
 \begin{enumerate}
@@ -477,8 +645,9 @@ $\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g
   variable flips independently, $0\to1$ with probability
   $\zeta\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
   $\zeta\min\{1,(1-\pi_j)/\pi_j\}$: GLS's line segment (their eq.~6), the
-  informed proposal at $\zeta = 1$, and ASI when $\pi_j$ is replaced by
-  its estimate.
+  informed proposal at $\zeta = 1$ (Liu's Metropolized Gibbs step for
+  every variable at once), and ASI when $\pi_j$ is replaced by its
+  estimate.
 \item[(ii$'$)] $q$ independent-Bernoulli and a rule $J_{\zeta_j}$ for
   each variable: any proposal that flips the indicators independently,
   $0\to1$ with probability $A_j$ and $1\to0$ with probability $D_j$, is
@@ -502,6 +671,12 @@ factor by factor.
 
 So ASI and the independence sampler are two corners of one family, and
 the corner neither uses, a dependent $q$ with the antithetic rule, is new.
+In the idealized case $q = \pi$ every member of the family is accepted
+with probability one, and the choice of rule decides how far the chain
+moves: the independent rule gives independent draws, and the antithetic
+rule, as for a single variable in Section~\ref{sec:coupling-single},
+gives negatively correlated ones for additive functions such as the
+PIPs (Proposition~\ref{prop:exact}).
 Algorithm~1, which we call CABS (the coupled adaptive Bernoulli sampler),
 contains ASI's proposal (GLS's Algorithm~2) as its independent-Bernoulli
 case, and EIA's (their Algorithm~1) when $\zeta$ may differ by variable;
@@ -514,7 +689,8 @@ proposal are computed as it is drawn.
 \begin{remark}[Informed proposals with conditional probabilities]
 The natural ``informed'' version of a dependent proposal replaces $\pi_j$
 in GLS's $A_j$ and $D_j$ by the conditional probability $\rhoj$ of the
-current state.  That is the coupling with $b = a = \rhoj$, which is not
+current state \citep[compare the locally balanced proposals
+of][]{zane:2020}.  That is the coupling with $b = a = \rhoj$, which is not
 $q$-reversible when $\rhoj[\g']\ne\rhoj$, so that its acceptance is not
 one even when $q = \pi$.  The coupled proposal evaluates the conditional
 probability at both states, and the antithetic rule with $a\ne b$ flips
@@ -562,6 +738,7 @@ $\gamma_j$ do not depend on $\g_{-j}$.
 \end{proof}
 
 \subsection{The independence sampler}
+\label{sec:indep}
 
 For the independence sampler with $w^* = \max_{\g}\pi(\g)/q(\g)$:
 the spectrum of the kernel is non-negative, the spectral gap is
@@ -572,6 +749,81 @@ $f$.  With the projection $[\cdot]_\delta$, $q(\g)\ge\delta^{n_v}$ for the
 $n_v$ variables sampled, so $w^*<\infty$.  \todo{A bound on $w^*$ in terms
 of the distance from $\pi$ to the dependent-Bernoulli family, e.g. when
 the conditional odds of $\pi$ are within a factor of those of $q$.}
+
+\subsection{Mixtures of kernels: a defensive component}
+\label{sec:mixtures}
+
+Each sampler in this paper is a Metropolis--Hastings kernel with target
+$\pi$, and so is reversible with respect to $\pi$.  Any mixture of such
+kernels, $P = \sum_k w_kP_k$ with weights $w_k\ge0$ summing to one (at each
+iteration, choose kernel $k$ with probability $w_k$, independently of
+the state), is again $\pi$-reversible.  The question is how good the
+mixture is when one of its components is poor.  The answer is that a
+mixture is never much worse than its best component.
+
+Recall the quantities involved.  For $f$ with $\E_\pi f = 0$ and
+$\mathrm{Var}_\pi f = \sigma_f^2$, the asymptotic variance of the ergodic average
+$n^{-1}\sum_{t\le n}f(\g_t)$ is $\sigma_f^2\,\IAT(f)/n$, with
+\[
+  \sigma_f^2\,\IAT(f) = 2\,\langle f,(I-P)^{-1}f\rangle_\pi - \sigma_f^2,
+\]
+where $\langle f,g\rangle_\pi = \sum_{\g}\pi(\g)f(\g)g(\g)$ and the
+inverse is taken on the functions with mean zero.  The quadratic form
+$\mathcal{E}_P(f) = \langle f,(I-P)f\rangle_\pi =
+\tfrac12\sum_{\g,\g'}\pi(\g)P(\g,\g')\{f(\g)-f(\g')\}^2$ is the
+\emph{Dirichlet form} of $P$: the expected squared change of $f$ in one
+step.  The spectral gap is the smallest value of
+$\mathcal{E}_P(f)/\sigma_f^2$ over non-constant $f$.
+
+\begin{proposition}[Defensive mixtures]
+\label{prop:mixture}
+Let $P_1$ and $P_2$ be $\pi$-reversible and $P = (1-w)P_1 + wP_2$,
+$0<w<1$.  Then
+\begin{enumerate}
+\item[(i)] $\mathrm{gap}(P)\ge(1-w)\,\mathrm{gap}(P_1) + w\,\mathrm{gap}(P_2)$;
+\item[(ii)] for every $f$,
+  \[
+    \IAT_P(f) \le \min\Bigl\{\frac{\IAT_{P_1}(f)+1}{1-w},\;
+                           \frac{\IAT_{P_2}(f)+1}{w}\Bigr\} - 1 .
+  \]
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+The Dirichlet form is linear in the kernel,
+$\mathcal{E}_P = (1-w)\mathcal{E}_{P_1} + w\,\mathcal{E}_{P_2}$, and (i)
+follows by taking the infimum of each term separately.  For (ii),
+$\mathcal{E}_{P_1}\ge0$ gives $I - P\ge w(I-P_2)$ as operators on the
+functions with mean zero.  Matrix inversion reverses this order for
+positive definite operators, so $(I-P)^{-1}\le w^{-1}(I-P_2)^{-1}$.
+Substitute this into the formula for $\sigma_f^2\,\IAT(f)$ and divide by
+$\sigma_f^2$; the same argument with $P_1$ gives the other term.
+\end{proof}
+
+Part (ii) is the Markov chain counterpart of defensive importance
+sampling \citep{hest:1995}: mixing a small weight of a safe proposal into
+a good one bounds the worst case at little cost.  Two readings matter
+here.
+\begin{itemize}
+\item \emph{CABS defends ASI.}  If ASI's independent flips mix badly, a
+  weight $w$ on the coupled dependent proposal guarantees
+  $\IAT\le(\IAT_{\rm CABS}+1)/w - 1$.  With $w = 0.1$ and
+  $\IAT_{\rm CABS}\approx1.4$, the bound is about $23$, whatever ASI does.
+\item \emph{ASI defends CABS.}  The local moves of \code{bas.lm} (ASI's
+  proposal with probability \code{local}) are a weight $w$ on ASI in the
+  CABS kernel.  Their cost is at most a factor $1/(1-w)$ in $\IAT+1$
+  (1.43 at the default $w = 0.3$) when CABS's learned $q$ is good, and
+  they bound the damage when it is not, for example when continual
+  adaptation has reinforced a biased $q$.
+\end{itemize}
+The bound is on the asymptotic variance per iteration; the cost of an
+iteration of the two kernels differs (about two to one), and the
+adaptive samplers' kernels change with time.
+Section~\ref{sec:exact-pair} gives the exact values on an example where
+ASI mixes badly.
+\todo{Cite the comparison of asymptotic variances by Dirichlet forms
+(e.g.\ Caracciolo, Pelissetto and Sokal, 1990; Andrieu and Vihola, 2016)
+after checking where it first appears.}
 
 \subsection{Dependent blocks}
 
@@ -1296,6 +1548,113 @@ mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model
 \todo{Add: estimated rather than exact moments (stage-1 error); $p = 10$
 to $12$; the order of the variables; $\delta$; EIA.  Cost per iteration
 is not reflected here.}
+
+\subsection{A pair that is in or out together}
+\label{sec:exact-pair}
+
+<<exact-pair>>=
+ep <- read.csv("data/exact-ywj-pair.csv")
+ek <- function(k, col) ep[ep$kernel == k, col]
+int <- function(x) formatC(round(x), format = "d", big.mark = ",")
+rf <- function(x) ifelse(x < 10, fmt(x, 2), ifelse(x < 100, fmt(x, 1), int(x)))
+@
+
+This example comes from GLS's simulation design
+\citep{yang:wain:jord:2016}, with $n = 1000$, $p = 500$, correlation
+$0.6^{|j-k|}$ between predictors, SNR $1$, and GLS's prior.  On this
+data set the full CABS sampler was $15$ to $30$ times more accurate than
+ASI for the PIPs at the same number of iterations.  ASI is not trapped:
+every one of its runs is close to the truth.  The reason is a pair of
+predictors.  The variables $x_2$ and $x_3$ are adjacent, so correlated
+$0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
+units of the SNR).  Each one alone explains little of $y$; together they
+explain a contrast.  The posterior has both in the model with
+probability $0.949$ and both out with probability $0.044$; the models
+with only one of them have less than $1\%$ of the mass.  To move between
+the two states a sampler must change both indicators in one step.
+
+The posterior of the first $12$ predictors, by enumeration of all $4096$
+models, reproduces that of $p = 500$ (the same PIPs to three decimals),
+so all the samplers can be compared exactly on this miniature, as in
+Table~\ref{tab:exact}.  Each sampler gets the exact posterior as input:
+ASI's proposal uses the exact PIPs, and CABS's dependent proposal uses
+the exact mean and covariance of the indicators ($\delta = 0.025$, the
+natural order of the variables).  Table~\ref{tab:exact-pair} gives the
+results.
+
+<<exact-pair-table, results="asis">>=
+rows <- c("ADS", "ind independence", "ind J_zeta=0.50", "ind J_zeta=1.00",
+          "dep independence", "dep J_zeta=0.50", "dep J_zeta=1.00",
+          grep("^mix", ep$kernel, value = TRUE))
+lab <- c("ADS", "ASI, independence sampler", "ASI, $\\zeta = 0.5$", "ASI, $\\zeta = 1$",
+         "CABS, independence sampler", "CABS, $\\zeta = 0.5$", "CABS, $\\zeta = 1$",
+         "0.9 ASI ($\\zeta=0.5$) + 0.1 CABS ($\\zeta=1$)",
+         "0.7 ASI ($\\zeta=0.5$) + 0.3 CABS ($\\zeta=1$)",
+         "0.5 ASI ($\\zeta=0.5$) + 0.5 CABS ($\\zeta=1$)",
+         "0.7 ASI ($\\zeta=0.5$) + 0.3 ADS")
+e <- ep[match(rows, ep$kernel), ]
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{Exact comparison on the first 12 predictors of the YWJ data set",
+    "($n = 1000$, SNR 1), oracle tuning: probability of a move, relaxation",
+    "time $1/(1-|\\lambda|)$ for the second largest absolute eigenvalue,",
+    "$\\IAT$ of the indicators of $x_2$ and $x_3$, the sum over",
+    "variables of the asymptotic variances of the PIPs, and the expected number",
+    "of iterations from ``both in'' to ``both out''.}\\label{tab:exact-pair}\n")
+cat("\\begin{tabular}{@{}lrrrrrr@{}}\\toprule\n")
+cat("kernel & move & relax. & $\\IAT(x_2)$ & $\\IAT(x_3)$ & $\\sum$ var. & both out\\\\\\midrule\n")
+for (i in seq_len(nrow(e))) {
+  if (i %in% c(2, 5, 8)) cat("\\addlinespace\n")
+  cat(lab[i], "&", fmt(e$move[i]), "&", rf(e$relax[i]), "&", rf(e$IAT_x2[i]), "&",
+      rf(e$IAT_x3[i]), "&", rf(e$sum_avar[i]), "&", rf(e$hit00[i]), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item ASI mixes slowly even with the exact PIPs.  The $\IAT$ of $x_2$ is
+  \Sexpr{num(ek("ind J_zeta=0.50", "IAT_x2"))} at the best $\zeta$, and it
+  takes \Sexpr{int(ek("ind J_zeta=1.00", "hit00"))} to
+  \Sexpr{int(ek("ind J_zeta=0.25", "hit00"))} iterations to move from
+  ``both in'' to ``both out''.  An independent-Bernoulli $q$ gives the
+  ``both out'' models about $1/20$ of their probability, and its
+  largest importance weight is $w^* \approx
+  \Sexpr{int(ek("ind independence", "relax"))}$, which is the relaxation
+  time of the independence sampler (Section~\ref{sec:indep}).
+  ADS is slower still (\Sexpr{num(ek("ADS", "IAT_x2"))} and
+  \Sexpr{int(ek("ADS", "hit00"))}).
+\item The dependent $q$ learns that the two indicators go together.  Its
+  largest weight is $1.7$, and the $\IAT$ of $x_2$ is
+  \Sexpr{fmt(ek("dep J_zeta=1.00", "IAT_x2"))} with the antithetic rule
+  and \Sexpr{fmt(ek("dep independence", "IAT_x2"))} for the independence
+  sampler.  It moves between the two states in about
+  \Sexpr{int(ek("dep J_zeta=1.00", "hit00"))} iterations.
+\item A small weight on CABS is enough to defend ASI
+  (Proposition~\ref{prop:mixture}).  With weight $0.1$ the $\IAT$ of $x_2$
+  falls from \Sexpr{num(ek("ind J_zeta=0.50", "IAT_x2"))} to
+  \Sexpr{num(ep$IAT_x2[grep("^mix 0.1 CABS", ep$kernel)])}, within the
+  bound of $(1.35+1)/0.1 - 1 = 22.5$; with weight $0.3$ it is
+  \Sexpr{fmt(ep$IAT_x2[grep("^mix 0.3 CABS", ep$kernel)])}.  The same
+  weight on ADS barely helps
+  (\Sexpr{num(ep$IAT_x2[grep("ADS \\+", ep$kernel)])}).
+\end{enumerate}
+
+The miniature predicts the behaviour of the samplers at $p = 500$.  In
+50 replicate runs at $2^{14}$ to $2^{20}$ iterations, ASI's errors in the PIPs
+of $x_2$ imply an $\IAT$ of $340$ to $570$, close to the exact $206$ to
+$450$ of the miniature (depending on $\zeta$).  Most of ASI's error
+($62$--$72\%$ of its MSE, the median over runs) is in $x_2$ and $x_3$,
+and their PIPs are biased upward in short runs ($+0.018$ at $2^{14}$
+iterations, $+0.003$ at $2^{20}$): the ``both out'' state is visited
+too rarely.  The reference
+runs also show the problem.  Add--delete--swap chains of $4\times10^7$
+iterations have an $\IAT$ of about $9400$ for $x_2$ at $p = 500$, against
+$459$ for the miniature, because a move picks $x_2$ only once in $p$
+tries.  So each chain has only about $4000$ effective draws for this PIP,
+and many long chains are needed for a reliable reference.  ASI's
+reference chains have an $\IAT$ of about $425$.
+\todo{Weight the reference chains by their between-chain variance,
+variable by variable, rather than equally.}
 
 \subsection{Linear or logistic conditionals}
 \label{sec:families}
