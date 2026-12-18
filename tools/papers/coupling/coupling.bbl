@@ -1,0 +1,2012 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{nyt/global//global/global/global}
+    \entry{andr:thom:2008}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=ac7a0b060593ea80a10f55d530432a50}{%
+           family={Andrieu},
+           familyi={A\bibinitperiod},
+           given={Christophe},
+           giveni={C\bibinitperiod}}}%
+        {{hash=fd8017f80e3f5738477f95cb8a1b327b}{%
+           family={Thoms},
+           familyi={T\bibinitperiod},
+           given={Johannes},
+           giveni={J\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {Hingham, MA, USA}%
+      }
+      \list{publisher}{1}{%
+        {Kluwer Academic Publishers}%
+      }
+      \strng{namehash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{fullhash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{fullhashraw}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{bibnamehash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{authorbibnamehash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{authornamehash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{authorfullhash}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \strng{authorfullhashraw}{5d042b0a0bfd5729adacbce88c4c6fd1}
+      \field{sortinit}{A}
+      \field{sortinithash}{2f401846e2029bad6b3ecc16d50031e2}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{issn}{0960-3174}
+      \field{issue}{4}
+      \field{journaltitle}{Statistics and Computing}
+      \field{month}{12}
+      \field{title}{A tutorial on adaptive MCMC}
+      \field{volume}{18}
+      \field{year}{2008}
+      \field{pages}{343\bibrangedash 373}
+      \range{pages}{31}
+      \keyw{Adaptive MCMC,Controlled Markov chain,MCMC,Stochastic approximation}
+    \endentry
+    \entry{baya:etal:2012}{article}{}{}
+      \name{author}{4}{}{%
+        {{hash=4ca0200f30d8d5cd8b5cf094209d1c54}{%
+           family={Bayarri},
+           familyi={B\bibinitperiod},
+           given={M.\bibnamedelimi J.},
+           giveni={M\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=697e8a0cf0c331486672bd86624bcdeb}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={J.\bibnamedelimi O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=e5da456932f5f69ff86c4a46b9e01362}{%
+           family={Forte},
+           familyi={F\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+        {{hash=4e01bbac04c22b0cb21e719c0fda7428}{%
+           family={García-Donato},
+           familyi={G\bibinithyphendelim D\bibinitperiod},
+           given={G.},
+           giveni={G\bibinitperiod}}}%
+      }
+      \strng{namehash}{fba022a4ebac25aca7064a2ff5e34496}
+      \strng{fullhash}{4541bb0b9301cc86b49b94a37f66a049}
+      \strng{fullhashraw}{4541bb0b9301cc86b49b94a37f66a049}
+      \strng{bibnamehash}{4541bb0b9301cc86b49b94a37f66a049}
+      \strng{authorbibnamehash}{4541bb0b9301cc86b49b94a37f66a049}
+      \strng{authornamehash}{fba022a4ebac25aca7064a2ff5e34496}
+      \strng{authorfullhash}{4541bb0b9301cc86b49b94a37f66a049}
+      \strng{authorfullhashraw}{4541bb0b9301cc86b49b94a37f66a049}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{number}{3}
+      \field{title}{Criteria for {B}ayesian Model Choice with Application to Variable Selection}
+      \field{volume}{40}
+      \field{year}{2012}
+      \field{pages}{1550\bibrangedash 1577}
+      \range{pages}{28}
+      \keyw{consistency,variable selection,g-prior}
+    \endentry
+    \entry{brow:etal:1998}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=da8d524f8bfe88e16dcf302bc5f4fd5d}{%
+           family={Brown},
+           familyi={B\bibinitperiod},
+           given={P.\bibnamedelimi J.},
+           giveni={P\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=ea9ec0aade538c6e5e5fac8111b2c521}{%
+           family={Vannucci},
+           familyi={V\bibinitperiod},
+           given={M.},
+           giveni={M\bibinitperiod}}}%
+        {{hash=55fbcb0bf393e5bc4b48b9c46d836e9d}{%
+           family={Fearn},
+           familyi={F\bibinitperiod},
+           given={T.},
+           giveni={T\bibinitperiod}}}%
+      }
+      \strng{namehash}{2603d61f972ca7601417f14076e51662}
+      \strng{fullhash}{8ad80b4f3976acd332244330d53e434b}
+      \strng{fullhashraw}{8ad80b4f3976acd332244330d53e434b}
+      \strng{bibnamehash}{8ad80b4f3976acd332244330d53e434b}
+      \strng{authorbibnamehash}{8ad80b4f3976acd332244330d53e434b}
+      \strng{authornamehash}{2603d61f972ca7601417f14076e51662}
+      \strng{authorfullhash}{8ad80b4f3976acd332244330d53e434b}
+      \strng{authorfullhashraw}{8ad80b4f3976acd332244330d53e434b}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{"J. Roy.Statist. Soc. Ser. B"}
+      \field{title}{Multivariate {B}ayesian variable selection and prediction}
+      \field{volume}{60}
+      \field{year}{1998}
+      \field{pages}{627\bibrangedash 641}
+      \range{pages}{15}
+      \keyw{Bayesian variable selection; Markov chain Monte Carlo; Multivariate regression; Predictive distribution}
+    \endentry
+    \entry{chip:geor:mccu:2001}{incollection}{}{}
+      \name{author}{3}{}{%
+        {{hash=97741011863177f55088bd4728a7ef6b}{%
+           family={Chipman},
+           familyi={C\bibinitperiod},
+           given={Hugh},
+           giveni={H\bibinitperiod}}}%
+        {{hash=9aef0eb8a8f52665ab3b4fbad41f63d4}{%
+           family={George},
+           familyi={G\bibinitperiod},
+           given={Edward\bibnamedelima I.},
+           giveni={E\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+        {{hash=1e3476fac941013a5f73f2827bbd4482}{%
+           family={McCulloch},
+           familyi={M\bibinitperiod},
+           given={Robert\bibnamedelima E.},
+           giveni={R\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+      }
+      \name{editor}{1}{}{%
+        {{hash=56bc3238f65450c101c25e277c34d84f}{%
+           family={Lahiri},
+           familyi={L\bibinitperiod},
+           given={P.},
+           giveni={P\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Institute of Mathematical Statistics}%
+      }
+      \strng{namehash}{122bade692ab3d96d829e623539b709e}
+      \strng{fullhash}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{fullhashraw}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{bibnamehash}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{authorbibnamehash}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{authornamehash}{122bade692ab3d96d829e623539b709e}
+      \strng{authorfullhash}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{authorfullhashraw}{d8f8d7f5ca05eeaa8fe9ddabc28e8913}
+      \strng{editorbibnamehash}{56bc3238f65450c101c25e277c34d84f}
+      \strng{editornamehash}{56bc3238f65450c101c25e277c34d84f}
+      \strng{editorfullhash}{56bc3238f65450c101c25e277c34d84f}
+      \strng{editorfullhashraw}{56bc3238f65450c101c25e277c34d84f}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Model Selection}
+      \field{series}{IMS Lecture Notes -- Monograph Series}
+      \field{title}{The practical implementation of {B}ayesian model selection}
+      \field{volume}{38}
+      \field{year}{2001}
+      \field{pages}{65\bibrangedash 116}
+      \range{pages}{52}
+    \endentry
+    \entry{clyd:geor:2004}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=871e3fe06f87ee2b9e64bfa5e5f4678c}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={M.\bibnamedelimi A.},
+           giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
+        {{hash=02b649e33c586c8962f68cf628ee7f8c}{%
+           family={George},
+           familyi={G\bibinitperiod},
+           given={E.\bibnamedelimi I.},
+           giveni={E\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+      }
+      \strng{namehash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{fullhash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{fullhashraw}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{bibnamehash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{authorbibnamehash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{authornamehash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{authorfullhash}{9e1164ba26df2d5bad19a5cd11401b04}
+      \strng{authorfullhashraw}{9e1164ba26df2d5bad19a5cd11401b04}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistical Science}
+      \field{number}{1}
+      \field{title}{Model uncertainty}
+      \field{volume}{19}
+      \field{year}{2004}
+      \field{pages}{81\bibrangedash 94}
+      \range{pages}{14}
+    \endentry
+    \entry{clyd:ghos:litt:2011}{article}{}{}
+      \name{author}{3}{ul=3}{%
+        {{hash=871e3fe06f87ee2b9e64bfa5e5f4678c}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={M.\bibnamedelimi A.},
+           giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
+        {{hash=f34195ad7462e18b2dde83ff3fe9840f}{%
+           family={Ghosh},
+           familyi={G\bibinitperiod},
+           given={J.},
+           giveni={J\bibinitperiod}}}%
+        {{hash=8bef827f8ae8573a0cbef101dd91f36a}{%
+           family={Littman},
+           familyi={L\bibinitperiod},
+           given={M.},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{fullhash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{fullhashraw}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{bibnamehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{authorbibnamehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{authornamehash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{authorfullhash}{87b47cd4e98e0be63100e398e7f1d117}
+      \strng{authorfullhashraw}{87b47cd4e98e0be63100e398e7f1d117}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{"Journal of Computational and Graphical Statistics"}
+      \field{note}{\url{http://dx.doi.org/10.1198/jcgs.2010.09049}}
+      \field{title}{Bayesian adaptive sampling for variable selection and model averaging}
+      \field{year}{2011}
+      \verb{doi}
+      \verb 10.1198/jcgs.2010.09049
+      \endverb
+    \endentry
+    \entry{bas:2024}{manual}{}{}
+      \name{author}{1}{}{%
+        {{hash=201b23a7f4e57200f83daab7953f4fdb}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={Merlise},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{fullhash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{fullhashraw}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{bibnamehash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{authorbibnamehash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{authornamehash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{authorfullhash}{201b23a7f4e57200f83daab7953f4fdb}
+      \strng{authorfullhashraw}{201b23a7f4e57200f83daab7953f4fdb}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{note}{R package version 1.7.5}
+      \field{title}{{BAS}: Bayesian Variable Selection and Model Averaging using Bayesian Adaptive Sampling}
+      \field{year}{2024}
+      \verb{doi}
+      \verb doi:10.32614/CRAN.package.BAS
+      \endverb
+    \endentry
+    \entry{clyd:ghos:2012}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=85064adec18cacad0f00db609e8c9095}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={Merlise\bibnamedelima A},
+           giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
+        {{hash=cdc78a8fdd713b6fb5d9912aefd6fdf2}{%
+           family={Ghosh},
+           familyi={G\bibinitperiod},
+           given={Joyee},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{fullhash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{fullhashraw}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{bibnamehash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{authorbibnamehash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{authornamehash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{authorfullhash}{978e0dd978e47d4886652fdbb646bcb0}
+      \strng{authorfullhashraw}{978e0dd978e47d4886652fdbb646bcb0}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{bka}
+      \field{title}{Finite population estimators in stochastic search variable selection}
+      \field{volume}{99}
+      \field{year}{2012}
+      \field{pages}{981\bibrangedash 988}
+      \range{pages}{8}
+      \verb{doi}
+      \verb doi: 10.1093/biomet/ass040
+      \endverb
+      \verb{urlraw}
+      \verb http://biomet.oxfordjournals.org/content/early/2012/09/30/biomet.ass040.abstract
+      \endverb
+      \verb{url}
+      \verb http://biomet.oxfordjournals.org/content/early/2012/09/30/biomet.ass040.abstract
+      \endverb
+    \endentry
+    \entry{cott:robe:stua:whit:2013}{article}{}{}
+      \name{author}{4}{}{%
+        {{hash=3b2f7e4234180837e0dce060debde9df}{%
+           family={Cotter},
+           familyi={C\bibinitperiod},
+           given={S.\bibnamedelimi L.},
+           giveni={S\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+        {{hash=dc27a561af7f950a929814f516529c27}{%
+           family={Roberts},
+           familyi={R\bibinitperiod},
+           given={G.\bibnamedelimi O.},
+           giveni={G\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=fde3c68fe9c30dbf4f8da9a36f9833ef}{%
+           family={Stuart},
+           familyi={S\bibinitperiod},
+           given={A.\bibnamedelimi M.},
+           giveni={A\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=76884028b02b94390ee9d3e88b670a95}{%
+           family={White},
+           familyi={W\bibinitperiod},
+           given={D.},
+           giveni={D\bibinitperiod}}}%
+      }
+      \strng{namehash}{609e9933af1c08a363ea400343202b0b}
+      \strng{fullhash}{3e6029ece966b5385991e9a935e77f2d}
+      \strng{fullhashraw}{3e6029ece966b5385991e9a935e77f2d}
+      \strng{bibnamehash}{3e6029ece966b5385991e9a935e77f2d}
+      \strng{authorbibnamehash}{3e6029ece966b5385991e9a935e77f2d}
+      \strng{authornamehash}{609e9933af1c08a363ea400343202b0b}
+      \strng{authorfullhash}{3e6029ece966b5385991e9a935e77f2d}
+      \strng{authorfullhashraw}{3e6029ece966b5385991e9a935e77f2d}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistical Science}
+      \field{number}{3}
+      \field{title}{{MCMC} methods for functions: modifying old algorithms to make them faster}
+      \field{volume}{28}
+      \field{year}{2013}
+      \field{pages}{424\bibrangedash 446}
+      \range{pages}{23}
+    \endentry
+    \entry{fleg:jone:2010}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=8813678f61d643ae1140afb6d1490eb7}{%
+           family={Flegal},
+           familyi={F\bibinitperiod},
+           given={J.\bibnamedelimi M.},
+           giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=e793e015e9e1ef749c645ba9c745d7cd}{%
+           family={Jones},
+           familyi={J\bibinitperiod},
+           given={G.\bibnamedelimi L.},
+           giveni={G\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+      }
+      \strng{namehash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{fullhash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{fullhashraw}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{bibnamehash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{authorbibnamehash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{authornamehash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{authorfullhash}{9e103dae50ed46fb044ebf99680376d6}
+      \strng{authorfullhashraw}{9e103dae50ed46fb044ebf99680376d6}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{number}{2}
+      \field{title}{Batch means and spectral variance estimators in {M}arkov chain {M}onte {C}arlo}
+      \field{volume}{38}
+      \field{year}{2010}
+      \field{pages}{1034\bibrangedash 1070}
+      \range{pages}{37}
+    \endentry
+    \entry{frec:1951}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=1d393ebc47e92725f36740a729034707}{%
+           family={Fréchet},
+           familyi={F\bibinitperiod},
+           given={M.},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{1d393ebc47e92725f36740a729034707}
+      \strng{fullhash}{1d393ebc47e92725f36740a729034707}
+      \strng{fullhashraw}{1d393ebc47e92725f36740a729034707}
+      \strng{bibnamehash}{1d393ebc47e92725f36740a729034707}
+      \strng{authorbibnamehash}{1d393ebc47e92725f36740a729034707}
+      \strng{authornamehash}{1d393ebc47e92725f36740a729034707}
+      \strng{authorfullhash}{1d393ebc47e92725f36740a729034707}
+      \strng{authorfullhashraw}{1d393ebc47e92725f36740a729034707}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Annales de l'Université de Lyon, Section A}
+      \field{title}{Sur les tableaux de corrélation dont les marges sont données}
+      \field{volume}{14}
+      \field{year}{1951}
+      \field{pages}{53\bibrangedash 77}
+      \range{pages}{25}
+    \endentry
+    \entry{frig:gase:rue:2000}{article}{}{}
+      \name{author}{3}{ul=2}{%
+        {{hash=616e54c3e0cda21521422d7db55c2ac1}{%
+           family={Frigessi},
+           familyi={F\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+        {{hash=d808cb18d914517cf121bb09243082ad}{%
+           family={G{å}semyr},
+           familyi={G\bibinitperiod},
+           given={J.},
+           giveni={J\bibinitperiod}}}%
+        {{hash=174800a2deee884ac0ac18b60684a400}{%
+           family={Rue},
+           familyi={R\bibinitperiod},
+           given={H.},
+           giveni={H\bibinitperiod}}}%
+      }
+      \strng{namehash}{f400476aa9de67e9eac7ee49c6ce1b3c}
+      \strng{fullhash}{271389c370fced44ca046c5829246cda}
+      \strng{fullhashraw}{271389c370fced44ca046c5829246cda}
+      \strng{bibnamehash}{271389c370fced44ca046c5829246cda}
+      \strng{authorbibnamehash}{271389c370fced44ca046c5829246cda}
+      \strng{authornamehash}{f400476aa9de67e9eac7ee49c6ce1b3c}
+      \strng{authorfullhash}{271389c370fced44ca046c5829246cda}
+      \strng{authorfullhashraw}{271389c370fced44ca046c5829246cda}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{number}{4}
+      \field{title}{Antithetic coupling of two {G}ibbs sampler chains}
+      \field{volume}{28}
+      \field{year}{2000}
+      \field{pages}{1128\bibrangedash 1149}
+      \range{pages}{22}
+    \endentry
+    \entry{frig:hwan:youn:1992}{article}{}{}
+      \name{author}{3}{ul=2}{%
+        {{hash=616e54c3e0cda21521422d7db55c2ac1}{%
+           family={Frigessi},
+           familyi={F\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+        {{hash=d1186f174443b011472e533dbb400128}{%
+           family={Hwang},
+           familyi={H\bibinitperiod},
+           given={C.-R.},
+           giveni={C\bibinithyphendelim R\bibinitperiod}}}%
+        {{hash=f1377899b0e043ca5032fa53833a7212}{%
+           family={Younes},
+           familyi={Y\bibinitperiod},
+           given={L.},
+           giveni={L\bibinitperiod}}}%
+      }
+      \strng{namehash}{a4397eec9b3f4aae835c119b3f015353}
+      \strng{fullhash}{0c907ef5c5f9629d0962b43300cb88e5}
+      \strng{fullhashraw}{0c907ef5c5f9629d0962b43300cb88e5}
+      \strng{bibnamehash}{0c907ef5c5f9629d0962b43300cb88e5}
+      \strng{authorbibnamehash}{0c907ef5c5f9629d0962b43300cb88e5}
+      \strng{authornamehash}{a4397eec9b3f4aae835c119b3f015353}
+      \strng{authorfullhash}{0c907ef5c5f9629d0962b43300cb88e5}
+      \strng{authorfullhashraw}{0c907ef5c5f9629d0962b43300cb88e5}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Applied Probability}
+      \field{number}{3}
+      \field{title}{Optimal spectral structure of reversible stochastic matrices, {M}onte {C}arlo methods and the simulation of {M}arkov random fields}
+      \field{volume}{2}
+      \field{year}{1992}
+      \field{pages}{610\bibrangedash 628}
+      \range{pages}{19}
+    \endentry
+    \entry{gelm:etal:1996}{incollection}{}{}
+      \name{author}{3}{}{%
+        {{hash=ba82e2f52cafc6076f0de4ae6be66db0}{%
+           family={Gelman},
+           familyi={G\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+        {{hash=dc27a561af7f950a929814f516529c27}{%
+           family={Roberts},
+           familyi={R\bibinitperiod},
+           given={G.\bibnamedelimi O.},
+           giveni={G\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=f8c8acff92e9f6de308a6a4681fe59d0}{%
+           family={Gilks},
+           familyi={G\bibinitperiod},
+           given={W.\bibnamedelimi R.},
+           giveni={W\bibinitperiod\bibinitdelim R\bibinitperiod}}}%
+      }
+      \name{editor}{4}{}{%
+        {{hash=709bfb51de36d43f1856e2adccd92b9f}{%
+           family={Bernardo},
+           familyi={B\bibinitperiod},
+           given={J.\bibnamedelimi M.},
+           giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=697e8a0cf0c331486672bd86624bcdeb}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={J.\bibnamedelimi O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=0fd7c53cd3fec3c3e5ddb0acf6de5a84}{%
+           family={David},
+           familyi={D\bibinitperiod},
+           given={A.\bibnamedelimi P.},
+           giveni={A\bibinitperiod\bibinitdelim P\bibinitperiod}}}%
+        {{hash=21756563078f87ba92b99cd3920f7a66}{%
+           family={Smith},
+           familyi={S\bibinitperiod},
+           given={F.\bibnamedelimi M.},
+           giveni={F\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {oup}%
+      }
+      \strng{namehash}{a428ac65ac4ae3fdbf2c9d0835d9c6f3}
+      \strng{fullhash}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{fullhashraw}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{bibnamehash}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{authorbibnamehash}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{authornamehash}{a428ac65ac4ae3fdbf2c9d0835d9c6f3}
+      \strng{authorfullhash}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{authorfullhashraw}{0d8ecf32be5bdb8532fefb7d07660ac7}
+      \strng{editorbibnamehash}{f274a101717ae6d605e255639c7c9221}
+      \strng{editornamehash}{9c2233430bef1043c75e5abbe061a875}
+      \strng{editorfullhash}{f274a101717ae6d605e255639c7c9221}
+      \strng{editorfullhashraw}{f274a101717ae6d605e255639c7c9221}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Bayesian Statistics 5}
+      \field{title}{Efficient Metropolis jumping rules}
+      \field{year}{1996}
+      \field{pages}{599\bibrangedash 607}
+      \range{pages}{9}
+    \endentry
+    \entry{geor:mccu:1997}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=9aef0eb8a8f52665ab3b4fbad41f63d4}{%
+           family={George},
+           familyi={G\bibinitperiod},
+           given={Edward\bibnamedelima I.},
+           giveni={E\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+        {{hash=1e3476fac941013a5f73f2827bbd4482}{%
+           family={McCulloch},
+           familyi={M\bibinitperiod},
+           given={Robert\bibnamedelima E.},
+           giveni={R\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Institute of Statistical Science, Academia Sinica}%
+      }
+      \strng{namehash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{fullhash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{fullhashraw}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{bibnamehash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{authorbibnamehash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{authornamehash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{authorfullhash}{b775e579a00b9b4b3e845f5482a00e22}
+      \strng{authorfullhashraw}{b775e579a00b9b4b3e845f5482a00e22}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{This paper describes and compares various hierarchical mixture prior formulations of variable selection uncertainty in normal linear regression models. These include the nonconjugate SSVS formulation of George and McCulloch (1993), as well as conjugate formulations which allow for analytical simplification. Hyperparameter settings which base selection on practical significance, and the implications of using mixtures with point priors are discussed. Computational methods for posterior evaluation and exploration are considered. Rapid updating methods are seen to provide feasible methods for exhaustive evaluation using Gray Code sequencing in moderately sized problems, and fast Markov Chain Monte Carlo exploration in large problems. Estimation of normalization constants is seen to provide improved posterior estimates of individual model probabilities and the total visited probability. Various procedures are illustrated on simulated sample problems and on a real problem concerning the construction of financial index tracking portfolios.}
+      \field{journaltitle}{Statistica Sinica}
+      \field{number}{2}
+      \field{title}{Approached for Bayesian Variable Selection}
+      \field{urlday}{14}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{7}
+      \field{year}{1997}
+      \field{urldateera}{ce}
+      \field{pages}{339\bibrangedash 373}
+      \range{pages}{35}
+      \verb{urlraw}
+      \verb http://www.jstor.org/stable/24306083
+      \endverb
+      \verb{url}
+      \verb http://www.jstor.org/stable/24306083
+      \endverb
+    \endentry
+    \entry{geye:1992}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}{%
+           family={Geyer},
+           familyi={G\bibinitperiod},
+           given={C.\bibnamedelimi J.},
+           giveni={C\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+      }
+      \strng{namehash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{fullhash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{fullhashraw}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{bibnamehash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{authorbibnamehash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{authornamehash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{authorfullhash}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \strng{authorfullhashraw}{c7b1e8f80efd5bc2a2ddc9ec1b9a46ee}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistical Science}
+      \field{number}{4}
+      \field{title}{Practical {M}arkov chain {M}onte {C}arlo}
+      \field{volume}{7}
+      \field{year}{1992}
+      \field{pages}{473\bibrangedash 483}
+      \range{pages}{11}
+      \verb{doi}
+      \verb 10.1214/ss/1177011137
+      \endverb
+    \endentry
+    \entry{grif:wan:2021}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=713a6c256edba266bd022c13c0b020d1}{%
+           family={Griffin},
+           familyi={G\bibinitperiod},
+           given={J},
+           giveni={J\bibinitperiod}}}%
+        {{hash=cb8e7c4307a4170b4072532471165770}{%
+           family={Wan},
+           familyi={W\bibinitperiod},
+           given={K},
+           giveni={K\bibinitperiod}}}%
+      }
+      \strng{namehash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{fullhash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{fullhashraw}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{bibnamehash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{authorbibnamehash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{authornamehash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{authorfullhash}{ba5e5d67248a5926c92e62f34720627f}
+      \strng{authorfullhashraw}{ba5e5d67248a5926c92e62f34720627f}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistics and Computing}
+      \field{month}{10}
+      \field{title}{An adaptive MCMC method for Bayesian variable selection in logistic and accelerated failure time regression models}
+      \field{volume}{31}
+      \field{year}{2021}
+      \field{pages}{Article 06}
+      \range{pages}{-1}
+      \verb{doi}
+      \verb 10.1007/s11222-020-09974-2
+      \endverb
+      \verb{urlraw}
+      \verb https://doi.org/10.1007/s11222-020-09974-2
+      \endverb
+      \verb{url}
+      \verb https://doi.org/10.1007/s11222-020-09974-2
+      \endverb
+    \endentry
+    \entry{grif:latu:stee:2021}{article}{}{}
+      \name{author}{3}{ul=2}{%
+        {{hash=0cafdd565603a913e6f3152bfcd63e43}{%
+           family={Griffin},
+           familyi={G\bibinitperiod},
+           given={J\bibnamedelima E},
+           giveni={J\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+        {{hash=0eec972af57e74d22eeadc8445ff368d}{%
+           family={Łatuszyński},
+           familyi={Ł\bibinitperiod},
+           given={K\bibnamedelima G},
+           giveni={K\bibinitperiod\bibinitdelim G\bibinitperiod}}}%
+        {{hash=b4b93fb5c299c7f8e8ca355444f0235d}{%
+           family={Steel},
+           familyi={S\bibinitperiod},
+           given={M\bibnamedelima F\bibnamedelima J},
+           giveni={M\bibinitperiod\bibinitdelim F\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+      }
+      \strng{namehash}{81f4a685a59501caf609e59334e53e60}
+      \strng{fullhash}{135821feecff46e4a319b80cdce4fd04}
+      \strng{fullhashraw}{135821feecff46e4a319b80cdce4fd04}
+      \strng{bibnamehash}{135821feecff46e4a319b80cdce4fd04}
+      \strng{authorbibnamehash}{135821feecff46e4a319b80cdce4fd04}
+      \strng{authornamehash}{81f4a685a59501caf609e59334e53e60}
+      \strng{authorfullhash}{135821feecff46e4a319b80cdce4fd04}
+      \strng{authorfullhashraw}{135821feecff46e4a319b80cdce4fd04}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{The availability of datasets with large numbers of variables is rapidly increasing. The effective application of Bayesian variable selection methods for regression with these datasets has proved difficult since available Markov chain Monte Carlo methods do not perform well in typical problem sizes of interest. We propose new adaptive Markov chain Monte Carlo algorithms to address this shortcoming. The adaptive design of these algorithms exploits the observation that in large-\$p\$, small-\$n\$ settings, the majority of the \$p\$ variables will be approximately uncorrelated a posteriori. The algorithms adaptively build suitable nonlocal proposals that result in moves with squared jumping distance significantly larger than standard methods. Their performance is studied empirically in high-dimensional problems and speed-ups of up to four orders of magnitude are observed.}
+      \field{issn}{0006-3444}
+      \field{journaltitle}{Biometrika}
+      \field{month}{10}
+      \field{number}{1}
+      \field{title}{In search of lost mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian variable selection with very large p}
+      \field{volume}{108}
+      \field{year}{2021}
+      \field{pages}{53\bibrangedash 69}
+      \range{pages}{17}
+      \verb{doi}
+      \verb 10.1093/biomet/asaa055
+      \endverb
+      \verb{eprint}
+      \verb https://academic.oup.com/biomet/article-pdf/108/1/53/36441124/asaa055.pdf
+      \endverb
+      \verb{urlraw}
+      \verb https://doi.org/10.1093/biomet/asaa055
+      \endverb
+      \verb{url}
+      \verb https://doi.org/10.1093/biomet/asaa055
+      \endverb
+    \endentry
+    \entry{hamm:mort:1956}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=08a376882401bc1c10ca00e178fdc184}{%
+           family={Hammersley},
+           familyi={H\bibinitperiod},
+           given={J.\bibnamedelimi M.},
+           giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=51c103d90e91424207eca639a6e942b8}{%
+           family={Morton},
+           familyi={M\bibinitperiod},
+           given={K.\bibnamedelimi W.},
+           giveni={K\bibinitperiod\bibinitdelim W\bibinitperiod}}}%
+      }
+      \strng{namehash}{44ef08213de616f3bac31920eede1e96}
+      \strng{fullhash}{44ef08213de616f3bac31920eede1e96}
+      \strng{fullhashraw}{44ef08213de616f3bac31920eede1e96}
+      \strng{bibnamehash}{44ef08213de616f3bac31920eede1e96}
+      \strng{authorbibnamehash}{44ef08213de616f3bac31920eede1e96}
+      \strng{authornamehash}{44ef08213de616f3bac31920eede1e96}
+      \strng{authorfullhash}{44ef08213de616f3bac31920eede1e96}
+      \strng{authorfullhashraw}{44ef08213de616f3bac31920eede1e96}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Mathematical Proceedings of the Cambridge Philosophical Society}
+      \field{number}{3}
+      \field{title}{A new {M}onte {C}arlo technique: antithetic variates}
+      \field{volume}{52}
+      \field{year}{1956}
+      \field{pages}{449\bibrangedash 475}
+      \range{pages}{27}
+    \endentry
+    \entry{hest:1995}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=eec6af77c63486ed115dcf27fbf7db76}{%
+           family={Hesterberg},
+           familyi={H\bibinitperiod},
+           given={T.},
+           giveni={T\bibinitperiod}}}%
+      }
+      \strng{namehash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{fullhash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{fullhashraw}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{bibnamehash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{authorbibnamehash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{authornamehash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{authorfullhash}{eec6af77c63486ed115dcf27fbf7db76}
+      \strng{authorfullhashraw}{eec6af77c63486ed115dcf27fbf7db76}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Technometrics}
+      \field{number}{2}
+      \field{title}{Weighted average importance sampling and defensive mixture distributions}
+      \field{volume}{37}
+      \field{year}{1995}
+      \field{pages}{185\bibrangedash 194}
+      \range{pages}{10}
+    \endentry
+    \entry{hoef:1940}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=e15e61dd56d224d10d77b3a974671141}{%
+           family={Hoeffding},
+           familyi={H\bibinitperiod},
+           given={W.},
+           giveni={W\bibinitperiod}}}%
+      }
+      \strng{namehash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{fullhash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{fullhashraw}{e15e61dd56d224d10d77b3a974671141}
+      \strng{bibnamehash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{authorbibnamehash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{authornamehash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{authorfullhash}{e15e61dd56d224d10d77b3a974671141}
+      \strng{authorfullhashraw}{e15e61dd56d224d10d77b3a974671141}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Schriften des Mathematischen Instituts und des Instituts für Angewandte Mathematik der Universität Berlin}
+      \field{title}{Masstabinvariante {K}orrelationstheorie}
+      \field{volume}{5}
+      \field{year}{1940}
+      \field{pages}{181\bibrangedash 233}
+      \range{pages}{53}
+    \endentry
+    \entry{hoet:madi:raft:voli:1999}{article}{}{}
+      \name{author}{4}{}{%
+        {{hash=c4bbfcb25682ab16abde67f37ee718de}{%
+           family={Hoeting},
+           familyi={H\bibinitperiod},
+           given={Jennifer\bibnamedelima A.},
+           giveni={J\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
+        {{hash=5e335cf7e8a765cdb5bb0c04c8843f99}{%
+           family={Madigan},
+           familyi={M\bibinitperiod},
+           given={David},
+           giveni={D\bibinitperiod}}}%
+        {{hash=205b9f60128ee13642fa79b6f1330d63}{%
+           family={Raftery},
+           familyi={R\bibinitperiod},
+           given={Adrian\bibnamedelima E.},
+           giveni={A\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+        {{hash=527304e3e9490ca555e13138c5c00051}{%
+           family={Volinsky},
+           familyi={V\bibinitperiod},
+           given={Chris\bibnamedelima T.},
+           giveni={C\bibinitperiod\bibinitdelim T\bibinitperiod}}}%
+      }
+      \strng{namehash}{b9e706252cfc76f0ebb15e0f685443c5}
+      \strng{fullhash}{ec745266b86213ce9bda002e659affa6}
+      \strng{fullhashraw}{ec745266b86213ce9bda002e659affa6}
+      \strng{bibnamehash}{ec745266b86213ce9bda002e659affa6}
+      \strng{authorbibnamehash}{ec745266b86213ce9bda002e659affa6}
+      \strng{authornamehash}{b9e706252cfc76f0ebb15e0f685443c5}
+      \strng{authorfullhash}{ec745266b86213ce9bda002e659affa6}
+      \strng{authorfullhashraw}{ec745266b86213ce9bda002e659affa6}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{"Statistical Science"}
+      \field{note}{Corrected version at http://www.stat.washington.edu/www/research/online/hoeting1999.pdf}
+      \field{number}{4}
+      \field{title}{{B}ayesian model averaging: a tutorial (with discussion)}
+      \field{volume}{14}
+      \field{year}{1999}
+      \field{pages}{382\bibrangedash 401}
+      \range{pages}{20}
+      \keyw{{B}ayesian model averaging; {B}ayesian graphical models; learning; Model uncertainty; Markov chain Monte Carlo; Graphical model; Model uncertainty; Markov chain Monte Carlo; Model selection}
+    \endentry
+    \entry{ji:schm:2013}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=455f743d59efbf8fe2902d5a51068faa}{%
+           family={Ji},
+           familyi={J\bibinitperiod},
+           given={C.},
+           giveni={C\bibinitperiod}}}%
+        {{hash=91a45ac1e02103efdcf119d138703be8}{%
+           family={Schmidler},
+           familyi={S\bibinitperiod},
+           given={S.\bibnamedelimi C.},
+           giveni={S\bibinitperiod\bibinitdelim C\bibinitperiod}}}%
+      }
+      \strng{namehash}{a664feeabce274eab44324569e056b8d}
+      \strng{fullhash}{a664feeabce274eab44324569e056b8d}
+      \strng{fullhashraw}{a664feeabce274eab44324569e056b8d}
+      \strng{bibnamehash}{a664feeabce274eab44324569e056b8d}
+      \strng{authorbibnamehash}{a664feeabce274eab44324569e056b8d}
+      \strng{authornamehash}{a664feeabce274eab44324569e056b8d}
+      \strng{authorfullhash}{a664feeabce274eab44324569e056b8d}
+      \strng{authorfullhashraw}{a664feeabce274eab44324569e056b8d}
+      \field{sortinit}{J}
+      \field{sortinithash}{b2f54a9081ace9966a7cb9413811edb4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{jcgs}
+      \field{number}{4}
+      \field{title}{Adaptive Markov chain Monte Carlo for Bayesian variable selection}
+      \field{volume}{22}
+      \field{year}{2013}
+      \field{pages}{708\bibrangedash 728}
+      \range{pages}{21}
+    \endentry
+    \entry{keme:snel:1960}{book}{}{}
+      \name{author}{2}{}{%
+        {{hash=f887c11a8aa057323f25bf9d41565fd4}{%
+           family={Kemeny},
+           familyi={K\bibinitperiod},
+           given={J.\bibnamedelimi G.},
+           giveni={J\bibinitperiod\bibinitdelim G\bibinitperiod}}}%
+        {{hash=7bf780549f73f3793ec4f33f4834c3df}{%
+           family={Snell},
+           familyi={S\bibinitperiod},
+           given={J.\bibnamedelimi L.},
+           giveni={J\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {Princeton}%
+      }
+      \list{publisher}{1}{%
+        {Van Nostrand}%
+      }
+      \strng{namehash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{fullhash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{fullhashraw}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{bibnamehash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{authorbibnamehash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{authornamehash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{authorfullhash}{c22e2f38165481e1a24d290eb08f4330}
+      \strng{authorfullhashraw}{c22e2f38165481e1a24d290eb08f4330}
+      \field{sortinit}{K}
+      \field{sortinithash}{c02bf6bff1c488450c352b40f5d853ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Finite {M}arkov Chains}
+      \field{year}{1960}
+    \endentry
+    \entry{kim:shep:chib:1998}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=20b4de09eb2c0f6fbdf0febbafea948d}{%
+           family={Kim},
+           familyi={K\bibinitperiod},
+           given={S.},
+           giveni={S\bibinitperiod}}}%
+        {{hash=390318d164520c2338f4a80a566e8ab6}{%
+           family={Shephard},
+           familyi={S\bibinitperiod},
+           given={N.},
+           giveni={N\bibinitperiod}}}%
+        {{hash=bb1989ff94b635039410afa13250904d}{%
+           family={Chib},
+           familyi={C\bibinitperiod},
+           given={S.},
+           giveni={S\bibinitperiod}}}%
+      }
+      \strng{namehash}{91829915b952758f10b3175ba92115a5}
+      \strng{fullhash}{62eca36689bf94bcb46d25f426b3e8d6}
+      \strng{fullhashraw}{62eca36689bf94bcb46d25f426b3e8d6}
+      \strng{bibnamehash}{62eca36689bf94bcb46d25f426b3e8d6}
+      \strng{authorbibnamehash}{62eca36689bf94bcb46d25f426b3e8d6}
+      \strng{authornamehash}{91829915b952758f10b3175ba92115a5}
+      \strng{authorfullhash}{62eca36689bf94bcb46d25f426b3e8d6}
+      \strng{authorfullhashraw}{62eca36689bf94bcb46d25f426b3e8d6}
+      \field{sortinit}{K}
+      \field{sortinithash}{c02bf6bff1c488450c352b40f5d853ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Review of Economic Studies}
+      \field{number}{3}
+      \field{title}{Stochastic volatility: likelihood inference and comparison with {ARCH} models}
+      \field{volume}{65}
+      \field{year}{1998}
+      \field{pages}{361\bibrangedash 393}
+      \range{pages}{33}
+    \endentry
+    \entry{lamn:grif:stee:2013}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=2512ec1d1a93e82ed8e52951b2748123}{%
+           family={Lamnisos},
+           familyi={L\bibinitperiod},
+           given={D.\bibnamedelimi S.},
+           giveni={D\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+        {{hash=0cafdd565603a913e6f3152bfcd63e43}{%
+           family={Griffin},
+           familyi={G\bibinitperiod},
+           given={J.\bibnamedelimi E.},
+           giveni={J\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+        {{hash=b4b93fb5c299c7f8e8ca355444f0235d}{%
+           family={Steel},
+           familyi={S\bibinitperiod},
+           given={M.\bibnamedelimi F.\bibnamedelimi J.},
+           giveni={M\bibinitperiod\bibinitdelim F\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+      }
+      \strng{namehash}{8eecea0cbad7f5dde9378e63a9e831a0}
+      \strng{fullhash}{a65e74dd3cb58a6bc276090d09112055}
+      \strng{fullhashraw}{a65e74dd3cb58a6bc276090d09112055}
+      \strng{bibnamehash}{a65e74dd3cb58a6bc276090d09112055}
+      \strng{authorbibnamehash}{a65e74dd3cb58a6bc276090d09112055}
+      \strng{authornamehash}{8eecea0cbad7f5dde9378e63a9e831a0}
+      \strng{authorfullhash}{a65e74dd3cb58a6bc276090d09112055}
+      \strng{authorfullhashraw}{a65e74dd3cb58a6bc276090d09112055}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{jcgs}
+      \field{number}{4}
+      \field{title}{Adaptive Monte Carlo for Bayesian variable selection in regression models}
+      \field{volume}{22}
+      \field{year}{2013}
+      \field{pages}{729\bibrangedash 748}
+      \range{pages}{20}
+    \endentry
+    \entry{li:clyd:2018}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=66d548e0e670e107fc4a80dc0c3825b3}{%
+           family={Li},
+           familyi={L\bibinitperiod},
+           given={Y.},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=871e3fe06f87ee2b9e64bfa5e5f4678c}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={M.A.},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{fullhash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{fullhashraw}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{bibnamehash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{authorbibnamehash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{authornamehash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{authorfullhash}{9477a708711ad0994e38a9a1fc96465e}
+      \strng{authorfullhashraw}{9477a708711ad0994e38a9a1fc96465e}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{"Journal of the American Statistical Association"}
+      \field{note}{\url{https://doi.org/10.1080/01621459.2018.1469992}}
+      \field{title}{Mixtures of g-priors in Generalized Linear Models}
+      \field{volume}{113}
+      \field{year}{2018}
+      \field{pages}{1828\bibrangedash 1845}
+      \range{pages}{18}
+      \verb{doi}
+      \verb 10.1080/01621459.2018.1469992
+      \endverb
+    \endentry
+    \entry{lian:etal:2008}{article}{}{}
+      \name{author}{5}{ul=2}{%
+        {{hash=e5c3e4d1e7d16366cd322dcdee94f5e9}{%
+           family={Liang},
+           familyi={L\bibinitperiod},
+           given={Feng},
+           giveni={F\bibinitperiod}}}%
+        {{hash=e76d9ced465c26a9c0f4f9196583427f}{%
+           family={Paulo},
+           familyi={P\bibinitperiod},
+           given={Rui},
+           giveni={R\bibinitperiod}}}%
+        {{hash=c0a130846cb4eabd9de6b2508934c433}{%
+           family={Molina},
+           familyi={M\bibinitperiod},
+           given={German},
+           giveni={G\bibinitperiod}}}%
+        {{hash=85064adec18cacad0f00db609e8c9095}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={Merlise\bibnamedelima A.},
+           giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod}}}%
+        {{hash=1a306c5ecfd75dd9c62ab028b202bce3}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={James\bibnamedelima O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+      }
+      \strng{namehash}{fcb215d8865a73ae8935d0478a7cfedd}
+      \strng{fullhash}{812c1183c92d5edba229116b728df1e1}
+      \strng{fullhashraw}{812c1183c92d5edba229116b728df1e1}
+      \strng{bibnamehash}{812c1183c92d5edba229116b728df1e1}
+      \strng{authorbibnamehash}{812c1183c92d5edba229116b728df1e1}
+      \strng{authornamehash}{fcb215d8865a73ae8935d0478a7cfedd}
+      \strng{authorfullhash}{812c1183c92d5edba229116b728df1e1}
+      \strng{authorfullhashraw}{812c1183c92d5edba229116b728df1e1}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{"Journal of the American Statistical Association"}
+      \field{number}{481}
+      \field{title}{Mixtures of $g$-priors for {B}ayesian Variable Selection}
+      \field{volume}{103}
+      \field{year}{2008}
+      \field{pages}{410\bibrangedash 423}
+      \range{pages}{14}
+      \verb{urlraw}
+      \verb http://ideas.repec.org/a/bes/jnlasa/v103y2008mmarchp410-423.html
+      \endverb
+      \verb{url}
+      \verb http://ideas.repec.org/a/bes/jnlasa/v103y2008mmarchp410-423.html
+      \endverb
+    \endentry
+    \entry{lian:livi:grif:2023}{article}{}{}
+      \name{author}{3}{ul=2}{%
+        {{hash=015f7973afb7895567fc067ba17e054b}{%
+           family={Liang},
+           familyi={L\bibinitperiod},
+           given={Xitong},
+           giveni={X\bibinitperiod}}}%
+        {{hash=ef11adf5ab8391f09c2997461957a479}{%
+           family={Livingstone},
+           familyi={L\bibinitperiod},
+           given={Samuel},
+           giveni={S\bibinitperiod}}}%
+        {{hash=65fdfe910a53d13760fd29eb414291d2}{%
+           family={Griffin},
+           familyi={G\bibinitperiod},
+           given={Jim},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{ef4534c20ab0175aff79a53d719cd85f}
+      \strng{fullhash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{fullhashraw}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{bibnamehash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authorbibnamehash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authornamehash}{ef4534c20ab0175aff79a53d719cd85f}
+      \strng{authorfullhash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authorfullhashraw}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Entropy}
+      \field{number}{9}
+      \field{title}{Adaptive MCMC for Bayesian Variable Selection in Generalised Linear Models and Survival Models}
+      \field{volume}{25}
+      \field{year}{2023}
+      \field{pages}{1310}
+      \range{pages}{1}
+      \verb{doi}
+      \verb 10.3390/e25091310
+      \endverb
+      \verb{urlraw}
+      \verb https://doi.org/10.3390/e25091310
+      \endverb
+      \verb{url}
+      \verb https://doi.org/10.3390/e25091310
+      \endverb
+    \endentry
+    \entry{lind:1992}{book}{}{}
+      \name{author}{1}{}{%
+        {{hash=c1c35bd6a1ff39bc6b5967b323c52f71}{%
+           family={Lindvall},
+           familyi={L\bibinitperiod},
+           given={T.},
+           giveni={T\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {New York}%
+      }
+      \list{publisher}{1}{%
+        {Wiley}%
+      }
+      \strng{namehash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{fullhash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{fullhashraw}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{bibnamehash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{authorbibnamehash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{authornamehash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{authorfullhash}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \strng{authorfullhashraw}{c1c35bd6a1ff39bc6b5967b323c52f71}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Lectures on the Coupling Method}
+      \field{year}{1992}
+    \endentry
+    \entry{liu:1996a}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=d89a580043e9eb33da8f68d5adecf707}{%
+           family={Liu},
+           familyi={L\bibinitperiod},
+           given={J.\bibnamedelimi S.},
+           giveni={J\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+      }
+      \strng{namehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{fullhash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{fullhashraw}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{bibnamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorbibnamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authornamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorfullhash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorfullhashraw}{d89a580043e9eb33da8f68d5adecf707}
+      \field{extraname}{1}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradate}{1}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistics and Computing}
+      \field{title}{Metropolized independent sampling with comparisons to rejection sampling and importance sampling}
+      \field{volume}{6}
+      \field{year}{1996}
+      \field{pages}{113\bibrangedash 119}
+      \range{pages}{7}
+    \endentry
+    \entry{liu:1996b}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=d89a580043e9eb33da8f68d5adecf707}{%
+           family={Liu},
+           familyi={L\bibinitperiod},
+           given={J.\bibnamedelimi S.},
+           giveni={J\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+      }
+      \strng{namehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{fullhash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{fullhashraw}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{bibnamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorbibnamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authornamehash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorfullhash}{d89a580043e9eb33da8f68d5adecf707}
+      \strng{authorfullhashraw}{d89a580043e9eb33da8f68d5adecf707}
+      \field{extraname}{2}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradate}{2}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Biometrika}
+      \field{number}{3}
+      \field{title}{Peskun's theorem and a modified discrete-state {G}ibbs sampler}
+      \field{volume}{83}
+      \field{year}{1996}
+      \field{pages}{681\bibrangedash 682}
+      \range{pages}{2}
+    \endentry
+    \entry{madi:york:1995}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=232d037730e05af5c9047525add89783}{%
+           family={Madigan},
+           familyi={M\bibinitperiod},
+           given={D.},
+           giveni={D\bibinitperiod}}}%
+        {{hash=16752b805f854e8dd063805b873dd889}{%
+           family={York},
+           familyi={Y\bibinitperiod},
+           given={J.},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{fullhash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{fullhashraw}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{bibnamehash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{authorbibnamehash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{authornamehash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{authorfullhash}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \strng{authorfullhashraw}{9c6e6ef15595b18ebcfdf79abc4323cb}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{International Statistical Review}
+      \field{number}{2}
+      \field{title}{Bayesian graphical models for discrete data}
+      \field{volume}{63}
+      \field{year}{1995}
+      \field{pages}{215\bibrangedash 232}
+      \range{pages}{18}
+      \verb{doi}
+      \verb 10.2307/1403615
+      \endverb
+    \endentry
+    \entry{meng:twee:1996}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=b99909c9d71a88fd4518db36d725e13b}{%
+           family={Mengersen},
+           familyi={M\bibinitperiod},
+           given={K.\bibnamedelimi L.},
+           giveni={K\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+        {{hash=c1e5215c6cadb271f3cb5ee54b1d52a6}{%
+           family={Tweedie},
+           familyi={T\bibinitperiod},
+           given={R.\bibnamedelimi L.},
+           giveni={R\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+      }
+      \strng{namehash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{fullhash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{fullhashraw}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{bibnamehash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{authorbibnamehash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{authornamehash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{authorfullhash}{41d78e5c08936b9c592fe72fa4d25030}
+      \strng{authorfullhashraw}{41d78e5c08936b9c592fe72fa4d25030}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{number}{1}
+      \field{title}{Rates of convergence of the {H}astings and {M}etropolis algorithms}
+      \field{volume}{24}
+      \field{year}{1996}
+      \field{pages}{101\bibrangedash 121}
+      \range{pages}{21}
+    \endentry
+    \entry{neal:1999}{incollection}{}{}
+      \name{author}{1}{}{%
+        {{hash=5547cc512bd4012fc4ac86f72ce8960b}{%
+           family={Neal},
+           familyi={N\bibinitperiod},
+           given={R.\bibnamedelimi M.},
+           giveni={R\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+      }
+      \name{editor}{4}{}{%
+        {{hash=709bfb51de36d43f1856e2adccd92b9f}{%
+           family={Bernardo},
+           familyi={B\bibinitperiod},
+           given={J.\bibnamedelimi M.},
+           giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=697e8a0cf0c331486672bd86624bcdeb}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={J.\bibnamedelimi O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=4016275a6a7dc086e196dd10c2f7520d}{%
+           family={Dawid},
+           familyi={D\bibinitperiod},
+           given={A.\bibnamedelimi P.},
+           giveni={A\bibinitperiod\bibinitdelim P\bibinitperiod}}}%
+        {{hash=c74088640e2c929c4cadac5f999cd117}{%
+           family={Smith},
+           familyi={S\bibinitperiod},
+           given={A.\bibnamedelimi F.\bibnamedelimi M.},
+           giveni={A\bibinitperiod\bibinitdelim F\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Oxford University Press}%
+      }
+      \strng{namehash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{fullhash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{fullhashraw}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{bibnamehash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{authorbibnamehash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{authornamehash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{authorfullhash}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{authorfullhashraw}{5547cc512bd4012fc4ac86f72ce8960b}
+      \strng{editorbibnamehash}{e601c4ec0a011101472b8726c62e5bf3}
+      \strng{editornamehash}{9c2233430bef1043c75e5abbe061a875}
+      \strng{editorfullhash}{e601c4ec0a011101472b8726c62e5bf3}
+      \strng{editorfullhashraw}{e601c4ec0a011101472b8726c62e5bf3}
+      \field{sortinit}{N}
+      \field{sortinithash}{22369a73d5f88983a108b63f07f37084}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Bayesian Statistics 6}
+      \field{title}{Regression and classification using {G}aussian process priors}
+      \field{year}{1999}
+      \field{pages}{475\bibrangedash 501}
+      \range{pages}{27}
+    \endentry
+    \entry{nott:kohn:2005}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=4a0f068f2d4a4d130feae2446ed7f988}{%
+           family={Nott},
+           familyi={N\bibinitperiod},
+           given={D.\bibnamedelimi J.},
+           giveni={D\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=94f15c68f7990f2fbbcfeaf1f5fd5928}{%
+           family={Kohn},
+           familyi={K\bibinitperiod},
+           given={R.},
+           giveni={R\bibinitperiod}}}%
+      }
+      \strng{namehash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{fullhash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{fullhashraw}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{bibnamehash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{authorbibnamehash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{authornamehash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{authorfullhash}{d5b7aec8118718e0ba7d018d432a6bee}
+      \strng{authorfullhashraw}{d5b7aec8118718e0ba7d018d432a6bee}
+      \field{sortinit}{N}
+      \field{sortinithash}{22369a73d5f88983a108b63f07f37084}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Biometrika}
+      \field{number}{4}
+      \field{title}{Adaptive sampling for Bayesian variable selection}
+      \field{volume}{92}
+      \field{year}{2005}
+      \field{pages}{747\bibrangedash 763}
+      \range{pages}{17}
+    \endentry
+    \entry{pesk:1973}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=6f8fcc012bf7beea1ca121dcda144a38}{%
+           family={Peskun},
+           familyi={P\bibinitperiod},
+           given={P.\bibnamedelimi H.},
+           giveni={P\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+      }
+      \strng{namehash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{fullhash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{fullhashraw}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{bibnamehash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{authorbibnamehash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{authornamehash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{authorfullhash}{6f8fcc012bf7beea1ca121dcda144a38}
+      \strng{authorfullhashraw}{6f8fcc012bf7beea1ca121dcda144a38}
+      \field{sortinit}{P}
+      \field{sortinithash}{ff3bcf24f47321b42cb156c2cc8a8422}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Biometrika}
+      \field{title}{Optimum Monte Carlo sampling using Markov chains}
+      \field{volume}{60}
+      \field{year}{1973}
+      \field{pages}{607\bibrangedash 612}
+      \range{pages}{6}
+    \endentry
+    \entry{porw:raft:2022}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=3257763ca8fa44843e728b30bd62181c}{%
+           family={Porwal},
+           familyi={P\bibinitperiod},
+           given={Anupreet},
+           giveni={A\bibinitperiod}}}%
+        {{hash=205b9f60128ee13642fa79b6f1330d63}{%
+           family={Raftery},
+           familyi={R\bibinitperiod},
+           given={Adrian\bibnamedelima E.},
+           giveni={A\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+      }
+      \strng{namehash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{fullhash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{fullhashraw}{452949c31971ec66da35dbbe02f105d5}
+      \strng{bibnamehash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{authorbibnamehash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{authornamehash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{authorfullhash}{452949c31971ec66da35dbbe02f105d5}
+      \strng{authorfullhashraw}{452949c31971ec66da35dbbe02f105d5}
+      \field{sortinit}{P}
+      \field{sortinithash}{ff3bcf24f47321b42cb156c2cc8a8422}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the National Academy of Sciences}
+      \field{number}{16}
+      \field{title}{Comparing methods for statistical inference with model uncertainty}
+      \field{volume}{119}
+      \field{year}{2022}
+      \field{pages}{e2120737119}
+      \range{pages}{-1}
+      \verb{doi}
+      \verb 10.1073/pnas.2120737119
+      \endverb
+    \endentry
+    \entry{quaq:2003}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=02f46f7201a2d4344ed054a4ea5115bd}{%
+           family={Qaqish},
+           familyi={Q\bibinitperiod},
+           given={Bahjat\bibnamedelima F.},
+           giveni={B\bibinitperiod\bibinitdelim F\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {[Oxford University Press, Biometrika Trust]}%
+      }
+      \strng{namehash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{fullhash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{fullhashraw}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{bibnamehash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{authorbibnamehash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{authornamehash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{authorfullhash}{02f46f7201a2d4344ed054a4ea5115bd}
+      \strng{authorfullhashraw}{02f46f7201a2d4344ed054a4ea5115bd}
+      \field{sortinit}{Q}
+      \field{sortinithash}{ce69a400a872ddd02ee7fdb3b38c6abd}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{We introduce a family of multivariate binary distributions with certain conditional linear property. This family is particularly useful for efficient and easy simulation of correlated binary variables with a given marginal mean vector and correlation matrix.}
+      \field{issn}{00063444}
+      \field{journaltitle}{Biometrika}
+      \field{number}{2}
+      \field{title}{A Family of Multivariate Binary Distributions for Simulating Correlated Binary Variables with Specified Marginal Means and Correlations}
+      \field{urlday}{26}
+      \field{urlmonth}{8}
+      \field{urlyear}{2025}
+      \field{volume}{90}
+      \field{year}{2003}
+      \field{urldateera}{ce}
+      \field{pages}{455\bibrangedash 463}
+      \range{pages}{9}
+      \verb{urlraw}
+      \verb http://www.jstor.org/stable/30042053
+      \endverb
+      \verb{url}
+      \verb http://www.jstor.org/stable/30042053
+      \endverb
+    \endentry
+    \entry{rich:etal:2010}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=71425b355b472529d862b325802115e6}{%
+           family={Richardson},
+           familyi={R\bibinitperiod},
+           given={Sylvia},
+           giveni={S\bibinitperiod}}}%
+        {{hash=349e205237ce540bfd3070a954068243}{%
+           family={Bottolo},
+           familyi={B\bibinitperiod},
+           given={Leonardo},
+           giveni={L\bibinitperiod}}}%
+        {{hash=ebb205999cd9bd45ba28fd1c37b17c6e}{%
+           family={Rosenthal},
+           familyi={R\bibinitperiod},
+           given={Jeffrey\bibnamedelima S.},
+           giveni={J\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+      }
+      \strng{namehash}{010f5083d765a2efd97532d32b17955c}
+      \strng{fullhash}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \strng{fullhashraw}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \strng{bibnamehash}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \strng{authorbibnamehash}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \strng{authornamehash}{010f5083d765a2efd97532d32b17955c}
+      \strng{authorfullhash}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \strng{authorfullhashraw}{ef024afda68f9f1c0e836d4605d9c9e2}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Bayesian Statistics}
+      \field{title}{Bayesian models for sparse regression analysis of high-dimensional data}
+      \field{volume}{9}
+      \field{year}{2010}
+      \field{pages}{539\bibrangedash 568}
+      \range{pages}{30}
+    \endentry
+    \entry{robe:rose:2007}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=dc27a561af7f950a929814f516529c27}{%
+           family={Roberts},
+           familyi={R\bibinitperiod},
+           given={G.\bibnamedelimi O.},
+           giveni={G\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=96b5578ca090d45ec4e5ac4eeec104b3}{%
+           family={Rosenthal},
+           familyi={R\bibinitperiod},
+           given={J.\bibnamedelimi S.},
+           giveni={J\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+      }
+      \strng{namehash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{fullhash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{fullhashraw}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{bibnamehash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{authorbibnamehash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{authornamehash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{authorfullhash}{0293279852e8e9ca73d57833dd283d2b}
+      \strng{authorfullhashraw}{0293279852e8e9ca73d57833dd283d2b}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Journal of Applied Probability}
+      \field{number}{2}
+      \field{title}{Coupling and ergodicity of adaptive {M}arkov chain {M}onte {C}arlo algorithms}
+      \field{volume}{44}
+      \field{year}{2007}
+      \field{pages}{458\bibrangedash 475}
+      \range{pages}{18}
+    \endentry
+    \entry{scha:chop:2013}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=506caaf7926d580674ee53728b377624}{%
+           family={Schäfer},
+           familyi={S\bibinitperiod},
+           given={C.},
+           giveni={C\bibinitperiod}}}%
+        {{hash=bb65bfd0715f93ab452a6742cffd86a3}{%
+           family={Chopin},
+           familyi={C\bibinitperiod},
+           given={N.},
+           giveni={N\bibinitperiod}}}%
+      }
+      \strng{namehash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{fullhash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{fullhashraw}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{bibnamehash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{authorbibnamehash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{authornamehash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{authorfullhash}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \strng{authorfullhashraw}{7a4b667e6e2e3c2559dd45fde59360a6}
+      \field{sortinit}{S}
+      \field{sortinithash}{b164b07b29984b41daf1e85279fbc5ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statist. Comp.}
+      \field{title}{Sequential Monte Carlo on large binary sampling spaces}
+      \field{volume}{23}
+      \field{year}{2013}
+      \field{pages}{163\bibrangedash 184}
+      \range{pages}{22}
+    \endentry
+    \entry{soka:1997}{incollection}{}{}
+      \name{author}{1}{}{%
+        {{hash=dc98f350be517c65756272ccbb729fda}{%
+           family={Sokal},
+           familyi={S\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+      }
+      \name{editor}{3}{}{%
+        {{hash=53eafd791741267757bb4a561cd54067}{%
+           family={DeWitt-Morette},
+           familyi={D\bibinithyphendelim M\bibinitperiod},
+           given={C.},
+           giveni={C\bibinitperiod}}}%
+        {{hash=14bb32a3832b7c4586e698cd97afad34}{%
+           family={Cartier},
+           familyi={C\bibinitperiod},
+           given={P.},
+           giveni={P\bibinitperiod}}}%
+        {{hash=51ec908cb0030bc016ba3e7779035632}{%
+           family={Folacci},
+           familyi={F\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {New York}%
+      }
+      \list{publisher}{1}{%
+        {Plenum}%
+      }
+      \strng{namehash}{dc98f350be517c65756272ccbb729fda}
+      \strng{fullhash}{dc98f350be517c65756272ccbb729fda}
+      \strng{fullhashraw}{dc98f350be517c65756272ccbb729fda}
+      \strng{bibnamehash}{dc98f350be517c65756272ccbb729fda}
+      \strng{authorbibnamehash}{dc98f350be517c65756272ccbb729fda}
+      \strng{authornamehash}{dc98f350be517c65756272ccbb729fda}
+      \strng{authorfullhash}{dc98f350be517c65756272ccbb729fda}
+      \strng{authorfullhashraw}{dc98f350be517c65756272ccbb729fda}
+      \strng{editorbibnamehash}{fe2f7c9186a1575d430a9cc337ac02fd}
+      \strng{editornamehash}{45482f088f1ad82516f46d40cbce62a7}
+      \strng{editorfullhash}{fe2f7c9186a1575d430a9cc337ac02fd}
+      \strng{editorfullhashraw}{fe2f7c9186a1575d430a9cc337ac02fd}
+      \field{sortinit}{S}
+      \field{sortinithash}{b164b07b29984b41daf1e85279fbc5ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Functional Integration: Basics and Applications}
+      \field{title}{{M}onte {C}arlo methods in statistical mechanics: foundations and new algorithms}
+      \field{year}{1997}
+      \field{pages}{131\bibrangedash 192}
+      \range{pages}{62}
+    \endentry
+    \entry{stae:etal:2024}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=ff57d693e094e5300cb6b80b844b173c}{%
+           family={Staerk},
+           familyi={S\bibinitperiod},
+           given={C.},
+           giveni={C\bibinitperiod}}}%
+        {{hash=92389dc25a79699d19e6a0dc6c876433}{%
+           family={Kateri},
+           familyi={K\bibinitperiod},
+           given={M.},
+           giveni={M\bibinitperiod}}}%
+        {{hash=a598ed80c3787fe3705386bf2cee245d}{%
+           family={Ntzoufras},
+           familyi={N\bibinitperiod},
+           given={I.},
+           giveni={I\bibinitperiod}}}%
+      }
+      \strng{namehash}{df3c1e60472bedbaef411fc9bcafced8}
+      \strng{fullhash}{b9787ab885345441574b949d5ac89878}
+      \strng{fullhashraw}{b9787ab885345441574b949d5ac89878}
+      \strng{bibnamehash}{b9787ab885345441574b949d5ac89878}
+      \strng{authorbibnamehash}{b9787ab885345441574b949d5ac89878}
+      \strng{authornamehash}{df3c1e60472bedbaef411fc9bcafced8}
+      \strng{authorfullhash}{b9787ab885345441574b949d5ac89878}
+      \strng{authorfullhashraw}{b9787ab885345441574b949d5ac89878}
+      \field{sortinit}{S}
+      \field{sortinithash}{b164b07b29984b41daf1e85279fbc5ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Bayesian Analysis}
+      \field{title}{A Metropolized adaptive subspace algorithm for high-dimensional Bayesian variable selection}
+      \field{volume}{19}
+      \field{year}{2024}
+      \field{pages}{261\bibrangedash 291}
+      \range{pages}{31}
+      \verb{doi}
+      \verb 10.1214/22-BA1351
+      \endverb
+    \endentry
+    \entry{tier:1998}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=9069d879ba0eee365d138a60c25d6e59}{%
+           family={Tierney},
+           familyi={T\bibinitperiod},
+           given={L.},
+           giveni={L\bibinitperiod}}}%
+      }
+      \strng{namehash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{fullhash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{fullhashraw}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{bibnamehash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{authorbibnamehash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{authornamehash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{authorfullhash}{9069d879ba0eee365d138a60c25d6e59}
+      \strng{authorfullhashraw}{9069d879ba0eee365d138a60c25d6e59}
+      \field{sortinit}{T}
+      \field{sortinithash}{9af77f0292593c26bde9a56e688eaee9}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Applied Probability}
+      \field{number}{1}
+      \field{title}{A note on {M}etropolis--{H}astings kernels for general state spaces}
+      \field{volume}{8}
+      \field{year}{1998}
+      \field{pages}{1\bibrangedash 9}
+      \range{pages}{9}
+    \endentry
+    \entry{werm:1980}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=3b17a28db5ca039a9a9e05b13f89f12d}{%
+           family={Wermuth},
+           familyi={W\bibinitperiod},
+           given={N.},
+           giveni={N\bibinitperiod}}}%
+      }
+      \strng{namehash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{fullhash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{fullhashraw}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{bibnamehash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{authorbibnamehash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{authornamehash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{authorfullhash}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \strng{authorfullhashraw}{3b17a28db5ca039a9a9e05b13f89f12d}
+      \field{sortinit}{W}
+      \field{sortinithash}{4315d78024d0cea9b57a0c6f0e35ed0d}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{jasa}
+      \field{number}{371}
+      \field{title}{Linear recursive equations, covariance selection, and path analysis}
+      \field{volume}{75}
+      \field{year}{1980}
+      \field{pages}{963\bibrangedash 977}
+      \range{pages}{15}
+    \endentry
+    \entry{yang:wain:jord:2016}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=83d8c1a36f3dec2cbd7fdc704910f74c}{%
+           family={Yang},
+           familyi={Y\bibinitperiod},
+           given={Yun},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=7eb03239453694f59946ad6008e9f0ab}{%
+           family={Wainwright},
+           familyi={W\bibinitperiod},
+           given={Martin\bibnamedelima J.},
+           giveni={M\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=8a36116840c7ee55901618c95fd08a58}{%
+           family={Jordan},
+           familyi={J\bibinitperiod},
+           given={Michael\bibnamedelima I.},
+           giveni={M\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+      }
+      \strng{namehash}{c89cdd035a7d0dd14f5e04cf5b67b719}
+      \strng{fullhash}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \strng{fullhashraw}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \strng{bibnamehash}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \strng{authorbibnamehash}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \strng{authornamehash}{c89cdd035a7d0dd14f5e04cf5b67b719}
+      \strng{authorfullhash}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \strng{authorfullhashraw}{c5a53e6e93b1d7a0cbc9f19e9e549d81}
+      \field{sortinit}{Y}
+      \field{sortinithash}{fd67ad5a9ef0f7456bdd9aab10fe1495}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{note}{Publisher: Institute of Mathematical Statistics}
+      \field{number}{6}
+      \field{title}{On the computational complexity of high-dimensional Bayesian variable selection}
+      \field{volume}{44}
+      \field{year}{2016}
+      \field{dateera}{ce}
+      \field{pages}{2497\bibrangedash 2532}
+      \range{pages}{36}
+      \verb{doi}
+      \verb 10.1214/15-AOS1417
+      \endverb
+      \verb{urlraw}
+      \verb https://doi.org/10.1214/15-AOS1417
+      \endverb
+      \verb{url}
+      \verb https://doi.org/10.1214/15-AOS1417
+      \endverb
+      \keyw{Bayesian variable selection,high-dimensional inference,Markov chain,rapid mixing,spectral gap}
+    \endentry
+    \entry{zane:2020}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=aa4061cd3bd6560d9120ed52296280ca}{%
+           family={Zanella},
+           familyi={Z\bibinitperiod},
+           given={Giacomo},
+           giveni={G\bibinitperiod}}}%
+      }
+      \strng{namehash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{fullhash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{fullhashraw}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{bibnamehash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{authorbibnamehash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{authornamehash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{authorfullhash}{aa4061cd3bd6560d9120ed52296280ca}
+      \strng{authorfullhashraw}{aa4061cd3bd6560d9120ed52296280ca}
+      \field{sortinit}{Z}
+      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{jasa}
+      \field{number}{531}
+      \field{title}{Informed proposals for local MCMC in discrete spaces}
+      \field{volume}{115}
+      \field{year}{2020}
+      \field{pages}{852\bibrangedash 865}
+      \range{pages}{14}
+    \endentry
+    \entry{zane:robe:2019}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=aa4061cd3bd6560d9120ed52296280ca}{%
+           family={Zanella},
+           familyi={Z\bibinitperiod},
+           given={Giacomo},
+           giveni={G\bibinitperiod}}}%
+        {{hash=2a3eb35b3da51a4b9368077a5552166e}{%
+           family={Roberts},
+           familyi={R\bibinitperiod},
+           given={Gareth\bibnamedelima O.},
+           giveni={G\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+      }
+      \strng{namehash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{fullhash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{fullhashraw}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{bibnamehash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{authorbibnamehash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{authornamehash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{authorfullhash}{984b5db790d68b21623b0c17c0e3e6b4}
+      \strng{authorfullhashraw}{984b5db790d68b21623b0c17c0e3e6b4}
+      \field{sortinit}{Z}
+      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{jrssb}
+      \field{number}{2}
+      \field{title}{Scalable importance tempering and Bayesian variable selection}
+      \field{volume}{81}
+      \field{year}{2019}
+      \field{pages}{489\bibrangedash 517}
+      \range{pages}{29}
+    \endentry
+    \entry{zell:1986}{inproceedings}{}{}
+      \name{author}{1}{}{%
+        {{hash=05c789e6d15f4a2eca585e48edd27ddb}{%
+           family={Zellner},
+           familyi={Z\bibinitperiod},
+           given={Arnold},
+           giveni={A\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {North-Holland/Elsevier}%
+      }
+      \strng{namehash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{fullhash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{fullhashraw}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{bibnamehash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{authorbibnamehash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{authornamehash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{authorfullhash}{05c789e6d15f4a2eca585e48edd27ddb}
+      \strng{authorfullhashraw}{05c789e6d15f4a2eca585e48edd27ddb}
+      \field{sortinit}{Z}
+      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{{B}ayesian Inference and Decision Techniques: Essays in Honor of Bruno de Finetti}
+      \field{title}{On Assessing Prior Distributions and {B}ayesian Regression Analysis With $g$-prior Distributions}
+      \field{year}{1986}
+      \field{pages}{233\bibrangedash 243}
+      \range{pages}{11}
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+

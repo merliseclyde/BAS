@@ -1,0 +1,1354 @@
+% !Rnw weave = knitr
+% Paper 1 (Biometrika): coupled Bernoulli proposals and defensive mixtures
+% of ASI and CABS.  Split from ../amcmc/amcmc.Rnw on 2026-12-18 (see
+% ../SPLIT.md); edit this file from now on, not the extraction.
+%   Build from this directory with
+%   BAS_LIB=<library with the BAS build> Rscript -e 'knitr::knit("coupling.Rnw")'
+%   pdflatex coupling; ~/bin/biber-arm64/biber coupling; pdflatex coupling
+% R/, data/ and proposal/ are links to ../amcmc/ (shared code, results and
+% macros); the bibliography is ../amcmc/amcmc.bib.
+% data/exact-ywj-pair.csv is from tools/benchmarks/exact-kernel.R
+% --lib=<lib> --out=<dir> (BAS at d35d4da1).
+
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsfonts,amsthm,bm}
+\usepackage{booktabs,array}
+\usepackage[backend=biber,
+    style=authoryear,
+    date=year,
+    natbib=true,
+    maxbibnames=99,
+    maxcitenames=2,
+    url=false,
+    doi=true,
+    uniquename=false,
+    uniquelist=true,
+    eprint=false,
+    giveninits=true
+]{biblatex}
+\DeclareNameAlias{sortname}{family-given}
+\addbibresource{../amcmc/amcmc.bib}
+\usepackage{xcolor}
+\usepackage{framed}
+\setcounter{biburlnumpenalty}{100}\setcounter{biburlucpenalty}{100}\setcounter{biburllcpenalty}{100}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+\DeclareMathAlphabet\mathbfcal{OMS}{cmsy}{b}{n}
+\input{proposal/macros}
+% macros.tex defines \Cov as \textsf{E}; covariance here
+\def\Cov{\textsf{Cov}}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\IAT}{\mathrm{IAT}}
+\newcommand{\ESJD}{\mathrm{ESJD}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+% the proposal's conditional inclusion probability at a state
+\newcommand{\rhoj}[1][\g]{\rho_{j}(#1)}
+
+\definecolor{shadecolor}{rgb}{1,0.97,0.88}
+\newenvironment{authornote}{\begin{shaded}\noindent\textbf{Notes for the
+  authors (to be removed)}\par\smallskip}{\end{shaded}}
+\newenvironment{algbox}[1]{\begin{framed}\noindent\textbf{#1}\par}{\end{framed}}
+
+\title{Coupled Bernoulli Proposals and Defensive Mixtures for Bayesian
+  Variable Selection}
+\author{Merlise A. Clyde \and \todo{coauthors}}
+\date{\today}
+
+\begin{document}
+
+<<setup, include=FALSE>>=
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      cache.path = "cache/", fig.path = "figure/")
+# a library with the BAS build to use (as for tools/benchmarks): set
+# BAS_LIB, or use the installed BAS
+lib <- Sys.getenv("BAS_LIB", unset = NA)
+if (!is.na(lib)) library(BAS, lib.loc = lib) else library(BAS)
+source("R/exact-kernels.R")
+source("R/exact-study.R")
+fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
+num <- function(x, d = 2) ifelse(is.finite(x),
+  ifelse(abs(x) >= 1000, formatC(x, format = "e", digits = 1), fmt(x, d)), "$\\infty$")
+# linear and logistic conditionals (Section sec:families; used in the theory)
+cf <- read.csv("data/conditional-families.csv")
+cfe <- cf[cf$part == "exact", ]
+cfv <- function(m, col) setNames(cfe[cfe$method == m, col], cfe$case[cfe$method == m])
+cf_out01 <- cfv("linear0", "out01")
+cf_ess0 <- median(cfv("linear0", "ess"))
+gm <- function(x) exp(mean(log(x)))
+cf_mean <- function(m, col = "acc", part = "exact", M = Inf) {
+  x <- cf[cf$part == part & cf$M == M & cf$method == m, col]
+  if (col %in% c("kl", "chi2")) gm(x) else mean(x)
+}
+@
+
+
+\maketitle
+
+\begin{abstract}
+Adaptive Markov chain Monte Carlo samplers for Bayesian variable selection
+either flip each inclusion indicator independently, with probabilities
+adapted to the posterior inclusion probabilities, or propose whole models
+from a learned distribution that can represent dependence between the
+indicators.  We show that both are couplings.  The add--delete move of
+MC$^3$ and the Gibbs step of stochastic search variable selection are the
+antithetic and independent couplings of a Bernoulli variable with itself,
+and the informed proposal of Griffin, \L{}atuszy\'nski and Steel is the
+antithetic coupling applied to every indicator at once.  Coupling the
+conditional distributions of any proposal distribution $q$ in sequence
+gives a $q$-reversible kernel, accepted with the importance-weight ratio of
+the independence sampler, and extends the informed proposal to a dependent
+$q$ learned from recursive linear regressions.  A mixture of such kernels
+is never much worse than its best component: its integrated
+autocorrelation time is bounded by that of each component divided by its
+weight.  An exact computation on a simulated example shows that the
+bound matters.  Two predictors that enter the model together make an
+individually adapted proposal mix slowly, even with the exact inclusion
+probabilities; a dependent proposal with weight $0.1$ in the mixture
+reduces its integrated autocorrelation time from about $200$ to $17$.
+\todo{Final numbers after the p = 500 runs.}
+\end{abstract}
+
+\begin{authornote}
+Paper 1 of three (see \texttt{../SPLIT.md}).  The theory and one key
+example; the hybrid, the engineering of the adaptation, and the large
+empirical study are in Paper 2 (JCGS); the finite-population and
+importance-sampling estimators in Paper 3.  Target: \emph{Biometrika}
+(regular short paper; Miscellanea if it can be cut to about 10 pages).
+Sections copied from \texttt{amcmc.Rnw} still carry its longer drafting;
+cut them here.
+\end{authornote}
+
+
+\section{Introduction}
+\label{sec:intro}
+
+\todo{Rewrite for this paper (about 1.5 pages).  Keep from amcmc.Rnw: BVS
+and BMA set-up (eq.~\ref{eq:post1}); local moves (MC$^3$, SSVS, swaps)
+and their limits; GLS's informed proposal and ASI (eq.~\ref{eq:prop},
+\ref{eq:AD}); dependent proposals (eq.~\ref{eq:prop-bin}), Sch\"afer and
+Chopin, Nott and Kohn.  New: lead with the pair example
+(Section~\ref{sec:exact-pair}) as the motivation; the contributions are
+(i) the coupling view, (ii) the coupled dependent proposal, (iii)
+exactness, the independence-sampler rate and the block result, (iv)
+defensive mixtures, (v) the example, exact and at $p = 500$.}
+
+
+Bayesian approaches to variable selection (BVS) or uncertainty quantification using Bayesian Model Averaging (BMA) frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model often with increased computational efficiency and improved inference in high dimensional problems compared to a range of frequentist and Bayesian shrinkage methods \citep{porw:raft:2022}. In the canonical setting of Bayesian variable selection (BVS) and Bayesian
+model averaging (BMA) for Gaussian regression, models are encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$,  where the coefficient $\beta_j = 0$ if $\gamma_j = 0$ and $\beta_j \neq 0$ if $\gamma_j = 1$. For model $\g$, 
+\begin{equation}
+  \label{eq:regression}
+  \Y = \one_n\beta_0 + \Xg\bg + \eps, \qquad \eps\sim\N(\zero,\sigma^2\I_n),
+\end{equation}
+with design matrix $\Xg$  representing the variables included in the model and $\bg$ corresponding to the vector of the $\pg = \sum_j\gamma_j$ non-zero coefficients in the model. When marginal likelihood $p(\Y\mid\Mg)$ are available
+in closed form, or may be accurately approximated such as in generalized linear models
+\citep{zell:1986,lian:etal:2008,baya:etal:2012,li:clyd:2018}, the 
+posterior distribution over models in $\G$ is expressed as
+\begin{equation}
+  \label{eq:post1}
+  \pi(\g) \equiv p(\Mg\mid\Y) =
+  \frac{p(\Y\mid\Mg)\,p(\Mg)}{\sum_{\g'\in\G}p(\Y\mid\M_{\g'})\,p(\M_{\g'})},
+\end{equation}
+with BMA estimation of a quantity $\D$ by
+$\E[\D\mid\Y] = \sum_{\g\in\G}\E[\D\mid\Y,\Mg]\,\pi(\g)$
+\citep{hoet:madi:raft:voli:1999,clyd:geor:2004}.  For $p$ greater than 25-35, enumeration of $\G$ is infeasible, and Markov chain Monte Carlo (MCMC) methods are generally used to construct a sample from $\pi$ to estimate posterior inclusion probabilities
+(PIPs) $\pi_j = \Pr(\gamma_j = 1\mid\Y)$, model probabilities, and expectations of $\D$ or other functionals from the resulting sample of models in $\G$.
+
+The most widely used Markov Chain Monte Carlo methods for BVS use local proposals: at each iteration, add or delete one variable as in the random walk MC$^3$ algorithm of \citet{madi:york:1995} or Gibbs sampler on $\G$, SSVS, of  \citet{geor:mccu:1997}, or randomly swap an included variable for an
+excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011}.
+While \citet{yang:wain:jord:2016} provide conditions for rapid mixing of MCMC with add-delete-swap moves, convergence may be slow when $p$ is
+extremely large or many of the predictors are collinear, as at most two variables are changing at each iteration.  
+
+A key feature of many of the latest generation of Monte Carlo
+algorithms is the ability to adapt proposal distributions based on
+past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}. \citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
+rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard MCMC methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency compared to local MCMC with only add-delete-swap steps..  
+
+
+\citet{grif:latu:stee:2021} (GLS) consider proposals that flip each
+indicator independently,
+\begin{equation}
+  \label{eq:prop}
+  q_{\mathbf{A},\mathbf{D}}(\g,\g') = \prod_{j=1}^p q_{A_j,D_j}(\gamma_j,\gamma_j'),
+\end{equation}
+where $q_{A_j,D_j}(0,1) = A_j$ (add) and $q_{A_j,D_j}(1,0) = D_j$
+(delete).  For a target under which the indicators are independent,
+$\pi(\g) = \prod_j\pi_j^{\gamma_j}(1-\pi_j)^{1-\gamma_j}$, every proposal
+with
+\begin{equation}
+  \label{eq:AD}
+  \frac{A_j}{D_j} = \frac{\pi_j}{1-\pi_j}
+\end{equation}
+is accepted with probability one.  Two such proposals are the independence
+proposal, which draws each indicator afresh from a Bernoulli($\pi_j$),
+whatever its current value ($A_j = 1-D_j = \pi_j$), and the informed
+proposal,
+$A_j = \min\{1,\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, which
+maximizes the expected squared jumping distance and is optimal in the
+Peskun ordering \citep{pesk:1973} for additive functions (their
+Proposition~1).  As the $\pi_j$ are unknown, GLS adapt the proposal in
+two ways.  Their Algorithm~1, exploratory individual adaptation (EIA),
+adapts each $A_j$ and $D_j$ separately ($2p$ parameters) toward a range
+of acceptance rates.  Their Algorithm~2, adaptively scaled individual
+adaptation (ASI), which they recommend and which converges faster when
+$p$ is large,
+uses Rao--Blackwellized estimates of $\pi_j$ and a scale $\zeta$,
+$A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$,
+$D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, tuned to an acceptance
+rate; the gains over add--delete--swap reach three to four orders of
+magnitude for $p = 5000$.  Independent flips do not represent the
+dependence between indicators, and are exact only for targets with
+independent indicators (Lemma~\ref{lem:product}).
+
+\paragraph{Dependent proposals.}  Any distribution on $\G$ is a product of
+conditional Bernoulli distributions,
+\begin{equation}
+  \label{eq:prop-bin}
+  \pi(\g) = \prod_{j=1}^p \rho_{j\mid<j}^{\gamma_j}\,(1-\rho_{j\mid<j})^{1-\gamma_j},
+  \qquad \rho_{j\mid<j} \equiv \Pr(\gamma_j = 1\mid\g_{<j}),
+\end{equation}
+with $\g_{<j} = (\gamma_1,\dots,\gamma_{j-1})$: a binary tree with root
+$\gamma_1$ and branch probabilities $\rho_{j\mid<j}$.  Sampling from such
+a distribution costs the same order as sampling independent Bernoulli
+variables, but the
+tree has $2^p-1$ branch probabilities, and they must be modelled.
+\citet{scha:chop:2013} fit them by a sequence of logistic regressions
+inside a sequential Monte Carlo sampler.  They considered and set aside the
+linear regressions of \citet{quaq:2003}, because a fitted linear
+conditional need not be a probability; the logistic regressions, in turn,
+must be refitted by iterative reweighting and separate when most
+indicators are rarely one, so that they need a penalty.  In the
+comparisons of \citet{grif:latu:stee:2021} (arXiv version, Sections~4.3
+and~4.4), at equal computing time, the sampler of \citet{scha:chop:2013}
+was no more accurate than ASI or add--delete--swap on the problems of
+moderate size it was built for ($p$ from $79$ to $104$), and on the
+problems with $p$ of $22\,576$ and $79\,748$ its runs disagreed widely.
+That comparison is of whole algorithms (annealed sequential Monte Carlo
+against adaptive MCMC), not of the two families of conditionals; we
+compare the families directly in the companion paper \todo{cite Paper 2}.  We approximate the conditionals instead by
+recursive \emph{linear} regressions \citep{werm:1980}, from the mean and a
+Cholesky decomposition of the covariance of the indicators
+(Section~\ref{sec:recursive}): all the regressions come from one
+$p\times p$ matrix, which is updated by rank-one updates as models are
+drawn, and shrinkage toward the independent proposal makes it well
+conditioned.  This generalizes the local proposal of
+\citet{nott:kohn:2005}, who used the least-squares regression of
+$\gamma_j$ on $\g_{-j}$ as a fast approximation to its full conditional,
+to a global one; the family of distributions with linear conditionals is
+that of \citet{quaq:2003}.  The resulting proposal is used in an
+independence Metropolis--Hastings sampler (AMCMC below).  Other adaptive
+independence and mixture proposals are those of \citet{ji:schm:2013} and
+\citet{lamn:grif:stee:2013}.
+
+\paragraph{The question.}  When can a dependent proposal do better than
+individual adaptation?  GLS's optimality is for targets with independent
+indicators, and
+their Proposition~2 gives conditions under which the indicators of all but
+the most important variables are nearly independent when $p$ is large.
+The dependence that remains is among the variables that matter:
+collinear substitutes, suppressor pairs, factor levels and interactions
+under heredity, and the dependence that the model prior itself induces
+(the beta-binomial prior makes the indicators exchangeable, not
+independent).
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item A \emph{coupled proposal} (Section~\ref{sec:coupling}): for any
+  proposal distribution $q$ of the form (\ref{eq:prop-bin}) and any
+  symmetric coupling of Bernoulli distributions, a kernel that is
+  $q$-reversible, so that the Metropolis--Hastings ratio is that of the
+  independence sampler.  GLS's line-segment proposals, the independence
+  sampler with a dependent-Bernoulli proposal, and new antithetic
+  dependent proposals are members.  It is the reversible form of an
+  ``informed'' proposal with conditional inclusion probabilities.
+\item Theory (Section~\ref{sec:theory}): exactness for dependent-Bernoulli
+  targets; spectral gap and asymptotic variance bounds; a family of
+  targets with $B$ dependent blocks for which any individually adapted
+  proposal has spectral gap at most $4/B^2$ and the dependent proposal at
+  least $(1-\delta)^B$; why the expected squared jumping distance is a
+  misleading criterion for non-additive functionals (model probabilities);
+  ergodicity of the adaptive versions.
+\item Algorithms (Section~\ref{sec:cabs-brief}; details in the companion paper \todo{cite Paper 2}): a single-stage adaptive
+  sampler that starts as ASI (an independent-Bernoulli proposal) and moves
+  to a dependent
+  proposal as the covariance of the indicators is learned, with the
+  conditionals updated by rank-1 updates of a Cholesky factor at
+  $O(n_v^2)$ per iteration for $n_v$ uncertain variables; the role of
+  shrinkage in avoiding a self-reinforcing learned dependence; a hybrid
+  proposal, dependent on the uncertain variables and individually adapted
+  on the rest, for large $p$.
+\item Exact comparisons on small problems, where every kernel is computed
+  in full (Section~\ref{sec:exact}), and an empirical study at equal
+  computing time, with an efficiency measure that does not need the
+  trajectory of the chain (the companion paper \todo{cite Paper 2}).
+\end{enumerate}
+The samplers are implemented in C in the R package \code{BAS}
+\citep{bas:2024}.  Every estimate here is a Monte Carlo average along the
+chain.  The proposal $q$ can also be used to draw models independently,
+for importance sampling, or without replacement, with finite-population
+estimators \citep{clyd:ghos:litt:2011,clyd:ghos:2012}; that is the subject
+of a companion paper.
+
+%=====================================================================
+
+\section{Dependent-Bernoulli proposals}
+\label{sec:setting}
+
+\subsection{Conditional inclusion probabilities}
+
+For a distribution $q$ on $\G$ written as in (\ref{eq:prop-bin}), we write
+\[
+  \rhoj \equiv \Pr_q(\gamma_j = 1\mid\g_{<j}),
+  \qquad
+  q(\g) = \prod_{j=1}^p q_j(\gamma_j\mid\g_{<j}),\quad
+  q_j(1\mid\g_{<j}) = \rhoj,
+\]
+for its conditional inclusion probability at a state $\g$, which depends
+on $\g$ only through $\g_{<j}$.  Every distribution on $\G$ is a product of
+Bernoulli factors in this sense; we call $q$ \emph{independent-Bernoulli}
+when every $\rhoj$ is a constant, so that the indicators are independent
+under $q$ (ASI's proposal distribution), and \emph{dependent-Bernoulli}
+otherwise, when the factor of $\gamma_j$ depends on the indicators before
+it.  The factorization depends on the order of the
+variables, and we take the variables to be labelled in that order;
+choosing the order is relabelling them (the companion paper \todo{cite Paper 2}).
+
+
+\subsection{Efficiency}
+\label{sec:efficiency}
+
+For $f:\G\to\bbR$ and a $\pi$-reversible kernel $P$, the
+\emph{integrated autocorrelation time} of $f$ is
+\[
+  \IAT_P(f) = 1 + 2\sum_{k\ge1}\mathrm{Corr}_\pi\bigl\{f(\g^{(0)}),f(\g^{(k)})\bigr\},
+\]
+the correlations those of the stationary chain, so that the asymptotic
+variance of $T^{-1}\sum_t f(\g^{(t)})$ is
+$\sigma^2_P(f)/T$, $\sigma^2_P(f) = \var_\pi(f)\,\IAT_P(f)$, and $T$ draws
+of the chain are worth $T/\IAT_P(f)$ independent draws (the effective
+sample size) \citep{soka:1997,geye:1992}; in econometrics it is the
+\emph{inefficiency factor} \citep{kim:shep:chib:1998}.  Smaller is
+better: independent draws have $\IAT = 1$, a positively correlated chain
+$\IAT>1$, and an \emph{antithetic} chain, whose successive values of $f$
+are negatively correlated, $\IAT<1$, so that it estimates $\E_\pi f$
+more precisely than independent draws.  On the small problems of
+Section~\ref{sec:exact} we compute it exactly from the kernel: with the
+fundamental matrix $\mathbf{Z} = (\I-P+\Pi)^{-1}$
+\citep{keme:snel:1960}, $\Pi$ the matrix whose rows all equal $\pi$, $\bar f = f-\E_\pi f$ and
+$\langle g,h\rangle_\pi = \sum_{\g}\pi(\g)g(\g)h(\g)$,
+$\IAT_P(f) = \{2\langle\bar f,\mathbf{Z}\bar f\rangle_\pi -
+\var_\pi(f)\}/\var_\pi(f)$, infinite for a reducible or periodic kernel.
+From a run it is estimated from the sequence of states, for example by
+Geyer's initial monotone sequence or by batch means
+\citep{geye:1992,fleg:jone:2010}; \code{BAS} does not keep that sequence
+(the companion paper \todo{cite Paper 2}).  The spectral gap is
+$1-\lambda_2(P)$, and the expected squared jumping distance is
+$\ESJD(P) = \E_\pi\sum_j(\gamma_j-\gamma_j')^2$ for $\g\sim\pi$,
+$\g'\sim P(\g,\cdot)$.  Additive functions are
+$f(\g) = a_0 + \sum_j a_j f_j(\gamma_j)$ (PIPs, model size); model
+probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
+
+%=====================================================================
+
+\subsection{A dependent-Bernoulli family: recursive regressions}
+\label{sec:recursive}
+
+As $\rho_{j\mid<j} = \E[\gamma_j\mid\g_{<j}]$, we approximate the
+conditional expectations by those of a Gaussian vector with the same mean
+$\bfpi = \E[\g]$ and covariance $\bfSigma = \Cov[\g]$.  With the modified
+Cholesky decomposition $\bfSigma = \bfL\bfD\bfL^T$, $\bfL$ lower
+triangular with unit diagonal and $\bfD$ diagonal, the Gaussian model is
+the sequence of recursive regressions \citep{werm:1980}
+\begin{align*}
+  \gamma_1 & = \pi_1 + \epsilon_1, \\
+  \gamma_2 & = \pi_2 + \beta_{21}(\gamma_1-\pi_1) + \epsilon_2, \\
+  & \;\;\vdots \\
+  \gamma_p & = \pi_p + \beta_{p1}(\gamma_1-\pi_1) + \dots +
+             \beta_{p\,p-1}(\gamma_{p-1}-\pi_{p-1}) + \epsilon_p,
+\end{align*}
+or
+\begin{equation}
+  \label{eq:recursive-regression}
+  \g = \bfpi + \bfB(\g-\bfpi) + \eps, \qquad \bfB = \I_p - \bfL^{-1},
+  \quad \eps\sim\N(\zero_p,\bfD),
+\end{equation}
+with $\bfB$ strictly lower triangular.  No inverse is needed: the residuals
+$\mathbf{e} = \bfL^{-1}(\g-\bfpi)$ are found by forward substitution, and
+the fitted value of the $j$th regression is
+\begin{equation}
+  \label{eq:fitted}
+  m_j(\g) = \bigl(\bfB(\g-\bfpi)\bigr)_j = \sum_{i<j} L_{ji}\,e_i,
+  \qquad e_j = \gamma_j - \pi_j - m_j(\g),
+\end{equation}
+so that all $p$ fitted values of a state cost one forward substitution,
+$O(p^2)$, and those of a proposal are computed as it is drawn.  The fitted
+values are not constrained to $[0,1]$; as \citet{nott:kohn:2005} we bound
+them away from zero and one.
+
+\begin{definition}[Dependent-Bernoulli proposal]
+For means $\bfpi\in(0,1)^p$, a covariance $\bfSigma$ and
+$\delta\in[0,1/2)$, $q_{\bfpi,\bfSigma,\delta}$ is the distribution
+(\ref{eq:prop-bin}) with
+\[
+  \rhoj = \bigl[\pi_j + m_j(\g)\bigr]_\delta,
+\]
+$m_j$ the fitted value (\ref{eq:fitted}) and $[x]_\delta$ the projection
+of $x$ onto $[\delta, 1-\delta]$.  When $\bfSigma$ is singular the fitted
+values are still unique (they are projections), with $\bfL$ and $\bfD$
+from a semidefinite factorization.
+\end{definition}
+
+An independent-Bernoulli distribution is the case $\bfB = \zero$, and a
+distribution
+whose conditional expectations are linear in $\g_{<j}$ and lie in
+$[\delta,1-\delta]$ is reproduced exactly by $q_{\bfpi,\bfSigma,\delta}$
+with its own mean and covariance; \citet{quaq:2003} gives conditions on
+$\bfB$ for the fitted values to lie in $(0,1)$.  The proposal has
+$p(p+1)/2$ parameters in $\bfB$ and $\bfpi$, against $2^p-1$ for the full
+tree.  In practice $\bfpi$ and $\bfSigma$ are replaced by estimates from
+the models drawn so far, $\hat\bfpi^{(t)}$ and a shrunken version of their
+sample covariance $\bfS^{(t)}$ (Section~\ref{sec:cabs-brief}).
+
+
+\section{Coupled proposals}
+\label{sec:coupling}
+
+This section builds the proposal of CABS in four steps.  We first recall
+what a coupling of two Bernoulli variables is
+(Section~\ref{sec:coupling-bern}).  We then show that the two classical
+single-variable moves for $\G$, the Gibbs sampler of SSVS and the
+add--delete move of MC$^3$, are two couplings of a variable with itself,
+and why the second is better (Section~\ref{sec:coupling-single}).  GLS's
+proposal is the second coupling applied to every variable at once
+(Section~\ref{sec:coupling-gls}), although GLS derive it from detailed
+balance and do not describe it as a coupling.  Seen as a coupling, it
+extends to a dependent $q$ (Section~\ref{sec:coupling-dep}).
+
+\subsection{Couplings of two Bernoulli variables}
+\label{sec:coupling-bern}
+
+A \emph{coupling} of two distributions is a joint distribution with
+those margins \citep{lind:1992}.  For two Bernoulli variables
+$X\sim\mathrm{Bern}(a)$ and $Y\sim\mathrm{Bern}(b)$ a coupling is a
+$2\times2$ table of probabilities $J(x,y)$, $x,y\in\{0,1\}$, whose row
+sums are $(1-a, a)$ and whose column sums are $(1-b, b)$.  The margins
+fix three of the four cells once one is chosen, so a coupling is
+determined by $J(1,1) = \Pr(X = 1, Y = 1)$, which can be anything in
+\begin{equation}
+\label{eq:frechet}
+  \max(0,\,a+b-1)\;\le\;J(1,1)\;\le\;\min(a,b),
+\end{equation}
+the Fr\'echet--Hoeffding bounds \citep{hoef:1940,frec:1951}.  The
+couplings of two Bernoulli variables are thus a line segment, and three
+points on it are useful.  The easiest way to see them is to make $X$ and
+$Y$ from uniform random variables, $X = 1\{U < a\}$ and $Y = 1\{V < b\}$
+with $U, V\sim\mathrm{Unif}(0,1)$, and to ask how $V$ is related to $U$:
+\begin{itemize}
+\item \emph{Comonotone} ($C$), $V = U$: the same uniform for both.  Then
+  $X = Y = 1$ whenever $U<\min(a,b)$, so $J(1,1) = \min(a,b)$, the upper
+  bound.  $X$ and $Y$ agree as often as their margins allow; they
+  disagree, with probability $|a-b|$, only because $a\neq b$.  If $a = b$
+  then $Y = X$.  (In the coupling literature this is the \emph{maximal
+  coupling}, maximal in the probability that $X = Y$; it is the
+  coupling used to bound the time a Markov chain takes to converge
+  \citep{lind:1992}.)
+\item \emph{Independent} ($I$), $V$ independent of $U$: $J(1,1) = ab$.
+\item \emph{Antithetic} or counter-monotone ($A$), $V = 1-U$: $X = Y = 1$
+  only when $1-b < U < a$, so $J(1,1) = (a+b-1)^+$, the lower bound.  $X$
+  and $Y$ disagree as often as their margins allow.  This is the
+  construction of antithetic variates \citep{hamm:mort:1956}, which in
+  MCMC has been used to run two Gibbs chains with negatively correlated
+  output \citep{frig:gase:rue:2000}.
+\end{itemize}
+Written out, with $J(1,1) = a - J(1,0)$ and $J(0,0) = 1-a-J(0,1)$, the
+three rules are
+\begin{equation}
+\label{eq:rules}
+\begin{aligned}
+C:&\quad J(1,0) = (a-b)^+, & J(0,1) &= (b-a)^+;\\
+I:&\quad J(1,0) = a(1-b), & J(0,1) &= (1-a)b;\\
+A:&\quad J(1,0) = \min(a, 1-b), & J(0,1) &= \min(1-a, b).
+\end{aligned}
+\end{equation}
+For example, with $a = b = 0.2$: under $C$, $X = Y$ always; under $I$,
+$\Pr(X\ne Y) = 0.32$; under $A$, $\Pr(X\ne Y) = 0.4$, the largest
+possible, since with $\Pr(X=1) = \Pr(Y=1) = 0.2$ at most one of them can
+be $1$ when they disagree.
+
+\begin{definition}[Coupling rule]
+A coupling rule assigns to $(a,b)\in[0,1]^2$ a coupling
+$J(\cdot,\cdot;a,b)$ of $\mathrm{Bern}(a)$ and $\mathrm{Bern}(b)$, and is
+\emph{symmetric} if $J(x,y;a,b) = J(y,x;b,a)$: swapping the roles of $X$
+and $Y$ gives the same table.  $C$, $I$ and $A$ of (\ref{eq:rules}) are
+symmetric, and so is any mixture of symmetric rules; $J_\zeta =
+(1-\zeta)C + \zeta A$, $\zeta\in[0,1]$, runs along the segment from the
+comonotone to the antithetic rule.  $C$ minimizes and $A$ maximizes the
+probability of disagreement, $J(1,0)+J(0,1)$, among all couplings.
+\end{definition}
+
+\subsection{Single-variable moves: SSVS, \texorpdfstring{MC$^3$}{MC3} and Liu's sampler}
+\label{sec:coupling-single}
+
+A coupling of a distribution with \emph{itself} ($a = b$) defines a
+Markov move that leaves that distribution invariant: given the current
+value $x$, draw the new value $y$ from the row of the table,
+$J(x,\cdot)/\Pr(X = x)$.  Since $(X,Y)$ has the joint distribution $J$,
+$Y$ has the same distribution as $X$, and if $J$ is symmetric the move is
+reversible.  Take one indicator $\gamma_j$ and its full conditional
+probability $\pi_j = \pi(\gamma_j = 1\mid\g_{-j})$ under the posterior,
+and let $a = b = \pi_j$.  The three rules give:
+\begin{itemize}
+\item $C$: no move.
+\item $I$: $\gamma_j'$ is drawn afresh from $\mathrm{Bern}(\pi_j)$,
+  whatever $\gamma_j$ was.  This is the Gibbs sampler, the update of
+  SSVS \citep{geor:mccu:1997}.  It moves $0\to1$ with probability
+  $\pi_j$ and $1\to0$ with probability $1-\pi_j$.
+\item $A$: from (\ref{eq:rules}), $\gamma_j$ moves $0\to1$ with
+  probability $\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
+  $\min\{1,(1-\pi_j)/\pi_j\}$.  These are the transition probabilities of
+  a Metropolis step that always proposes to flip $\gamma_j$ and accepts
+  with probability $\min\{1,\pi(\g')/\pi(\g)\}$: the add--delete move of
+  MC$^3$ \citep{madi:york:1995}, for the variable it chooses.  It is
+  also the \emph{Metropolized Gibbs sampler} of \citet{liu:1996b}, who
+  showed that, for a variable with few values, replacing the Gibbs draw
+  by a Metropolis step that never proposes the current value is more
+  efficient.
+\end{itemize}
+Why $A$ beats $I$ is easiest to see for a single binary variable.  A
+two-state chain with $\Pr(0\to1) = \alpha$ and $\Pr(1\to0) = \beta$ has
+second eigenvalue $\lambda = 1-\alpha-\beta$, and the IAT of $\gamma_j$
+is $(1+\lambda)/(1-\lambda)$.  For the Gibbs step $\alpha + \beta = 1$,
+so $\lambda = 0$ and $\IAT = 1$: the draws are independent.  For the
+antithetic step with $\pi_j\le1/2$, $\alpha = \pi_j/(1-\pi_j)$ and
+$\beta = 1$, so $\lambda = -\pi_j/(1-\pi_j) \le 0$ and $\IAT = 1-2\pi_j$
+(in general $|1-2\pi_j|$): successive values are negatively correlated,
+and the chain estimates $\pi_j$ \emph{more} precisely than independent
+draws.  With $\pi_j = 0.2$, $\IAT = 0.6$; with $\pi_j = 1/2$ the chain
+alternates deterministically and $\IAT = 0$.  This is an instance of
+Peskun's ordering \citep{pesk:1973}: of two reversible kernels with the
+same invariant distribution, the one with larger off-diagonal
+transition probabilities has smaller asymptotic variance for every
+function, and the antithetic rule has the largest off-diagonal entries
+possible.  Among all reversible kernels for a variable with few values,
+the antithetic one is optimal in this sense
+\citep{frig:hwan:youn:1992,liu:1996b}.
+
+\subsection{ASI's proposal as a coupling}
+\label{sec:coupling-gls}
+
+GLS's proposal (\ref{eq:prop}) changes every indicator at once,
+independently, moving $0\to1$ with probability $A_j$ and $1\to0$ with
+probability $D_j$.  Its informed version, $A_j = \min\{1,
+\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, is the antithetic
+step of Section~\ref{sec:coupling-single} applied to every variable
+simultaneously, with $\pi_j$ now the marginal inclusion probability
+rather than the full conditional; and ASI's $A_j = \zeta\min\{1,
+\hat\pi_j/(1-\hat\pi_j)\}$, $D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$
+is the rule $J_\zeta$: with probability $\zeta$ the antithetic step, and
+otherwise the comonotone one (no move).  GLS choose $A_j$ and $D_j$ so that
+the proposal satisfies detailed balance with respect to the
+independent-Bernoulli distribution with these means (as in
+(\ref{eq:AD})), $q(\g) = \prod_j\pi_j^{\gamma_j}
+(1-\pi_j)^{1-\gamma_j}$, which is what gives their acceptance probability
+the form $\min\{1, w(\g')/w(\g)\}$ with $w = \pi/q$.  That is the
+property we generalize: a proposal that is reversible with respect to an
+approximation $q$ of $\pi$ is accepted according to the importance
+weights $\pi/q$ alone.  The same device appears for continuous targets
+in the preconditioned Crank--Nicolson proposal, which is reversible with
+respect to a Gaussian prior so that its acceptance probability involves
+only the likelihood \citep{neal:1999,cott:robe:stua:whit:2013}; the
+general conditions are given by \citet{tier:1998}.
+
+\subsection{Coupling a dependent proposal}
+\label{sec:coupling-dep}
+
+For a dependent-Bernoulli $q$ the obvious analogue fails.  The
+conditional probability $\rhoj$ of $\gamma_j$ depends on the earlier
+indicators $\g_{<j}$, and these change in the proposal, so there is no
+single probability $a = b$ to couple $\gamma_j$ with itself (see the
+remark at the end of this section).  A coupling handles this naturally,
+because it allows $a\ne b$: couple $\gamma_j\sim\mathrm{Bern}(a)$ at the
+current state, $a = \rhoj$, with $\gamma'_j\sim\mathrm{Bern}(b)$ at the
+proposed state, $b = \rhoj[\g']$, which is known once $\g'_{<j}$ has been
+drawn.  In terms of uniforms: write each state through the conditionals
+of $q$, $\gamma_j = 1\{U_j < \rhoj\}$, $j = 1,\ldots,p$ in order (drawing
+$U_1,\ldots,U_p$ independently gives $\g\sim q$); given the current
+$\g$, draw $U_j$ uniformly on the interval that produces $\gamma_j$
+($[0,\rhoj)$ if $\gamma_j = 1$, $[\rhoj,1)$ if not); reflect it,
+$U'_j = 1-U_j$, for the antithetic rule (keep it, $U'_j = U_j$, for the
+comonotone one); and read off $\gamma'_j = 1\{U'_j < \rhoj[\g']\}$,
+again in order.  The map $U\mapsto 1-U$ preserves the uniform
+distribution, just as the Crank--Nicolson step preserves the Gaussian
+one, so the proposal preserves $q$.
+
+\begin{definition}[Coupled proposal]
+For $q$ of the form (\ref{eq:prop-bin}) and a coupling rule $J$, draw
+$\g'$ from $\g$ one variable at a time, in the order: with $a = \rhoj$
+and $b = \rhoj[\g']$ (which depends on the $\g'_{<j}$ already drawn), draw
+$\gamma'_j$ from $J(\gamma_j,\cdot\,;a,b)/q_j(\gamma_j\mid\g_{<j})$.  The
+kernel is
+\[
+  K_q^J(\g,\g') = \prod_{j=1}^p
+  \frac{J\bigl(\gamma_j,\gamma'_j;\,\rhoj,\,\rhoj[\g']\bigr)}
+       {q_j(\gamma_j\mid\g_{<j})}.
+\]
+\end{definition}
+
+The factor $J(\gamma_j,\cdot\,;a,b)/q_j(\gamma_j\mid\g_{<j})$ is the
+row of the coupling table at the current value, as in
+Section~\ref{sec:coupling-single}; the difference is that the column
+margin $b$ is that of the proposed state.  Under the antithetic rule
+$\gamma_j$ is flipped with the largest probability that the two
+conditionals allow, and under the comonotone rule it changes only when
+the conditional has changed enough to require it.
+
+\begin{proposition}[Reversibility]
+\label{prop:rev}
+If $J$ is symmetric, $K_q^J$ is $q$-reversible:
+$q(\g)K_q^J(\g,\g') = \prod_j J(\gamma_j,\gamma'_j;\rhoj,\rhoj[\g'])
+= q(\g')K_q^J(\g',\g)$.  Hence the Metropolis--Hastings kernel with
+proposal $K_q^J$ and target $\pi$ accepts with probability
+$\min\{1, w(\g')/w(\g)\}$, $w = \pi/q$, for every $J$.
+\end{proposition}
+
+\begin{proof}
+The first equality is the definition, as
+$q(\g) = \prod_j q_j(\gamma_j\mid\g_{<j})$; the product is unchanged
+when $(\g,\g')$ is replaced by $(\g',\g)$ by symmetry of $J$.  Then
+$\pi(\g')K(\g',\g)/\{\pi(\g)K(\g,\g')\} = w(\g')q(\g')K(\g',\g)/\{w(\g)q(\g)K(\g,\g')\} = w(\g')/w(\g)$.
+\end{proof}
+
+In words: drawing $\g\sim q$ and then $\g'$ from the coupled proposal
+gives a pair whose joint probability is the product of the coupling
+tables, and a symmetric rule makes that product the same for
+$(\g,\g')$ and $(\g',\g)$.  The pair is therefore exchangeable, $\g'$ is
+also distributed as $q$, and the Metropolis--Hastings ratio reduces to
+the ratio of importance weights, exactly as for the independence
+sampler.
+
+\begin{proposition}[Special cases]
+\label{prop:special}
+\begin{enumerate}
+\item[(i)] $J = I$: $K_q^I(\g,\g') = q(\g')$, the independence sampler.
+\item[(ii)] $q$ independent-Bernoulli with $\rhoj\equiv\pi_j$ and
+  $J = J_\zeta$: each
+  variable flips independently, $0\to1$ with probability
+  $\zeta\min\{1,\pi_j/(1-\pi_j)\}$ and $1\to0$ with probability
+  $\zeta\min\{1,(1-\pi_j)/\pi_j\}$: GLS's line segment (their eq.~6), the
+  informed proposal at $\zeta = 1$ (Liu's Metropolized Gibbs step for
+  every variable at once), and ASI when $\pi_j$ is replaced by its
+  estimate.
+\item[(ii$'$)] $q$ independent-Bernoulli and a rule $J_{\zeta_j}$ for
+  each variable: any proposal that flips the indicators independently,
+  $0\to1$ with probability $A_j$ and $1\to0$ with probability $D_j$, is
+  the case $\rhoj\equiv A_j/(A_j+D_j)$, $\zeta_j = \max(A_j,D_j)$; in
+  particular EIA's.
+\item[(iii)] $J = C$: no move.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) Under $I$ the factor is $q_j(\gamma'_j\mid\g'_{<j})$.  (ii) With
+$a=b=\pi_j$, $A$ gives $J(1,0)/a = \min(1,(1-\pi_j)/\pi_j)$ and
+$J(0,1)/(1-a) = \min(1, \pi_j/(1-\pi_j))$; $C$ gives no flip.  (ii$'$)
+With $a=b$, $J_\zeta$ flips $1\to0$ with probability
+$\zeta\min(a,1-a)/a$ and $0\to1$ with probability
+$\zeta\min(a,1-a)/(1-a)$; with $a = A_j/(A_j+D_j)$ and
+$\zeta = \max(A_j,D_j)\le1$ these are $D_j$ and $A_j$.  Proposition~\ref{prop:rev}
+holds with a different symmetric rule for each variable, as its proof is
+factor by factor.
+\end{proof}
+
+So ASI and the independence sampler are two corners of one family, and
+the corner neither uses, a dependent $q$ with the antithetic rule, is new.
+In the idealized case $q = \pi$ every member of the family is accepted
+with probability one, and the choice of rule decides how far the chain
+moves: the independent rule gives independent draws, and the antithetic
+rule, as for a single variable in Section~\ref{sec:coupling-single},
+gives negatively correlated ones for additive functions such as the
+PIPs (Proposition~\ref{prop:exact}).
+Algorithm~1, which we call CABS (the coupled adaptive Bernoulli sampler),
+contains ASI's proposal (GLS's Algorithm~2) as its independent-Bernoulli
+case, and EIA's (their Algorithm~1) when $\zeta$ may differ by variable;
+its adaptation extends ASI's.
+We call $K_q^{J_\zeta}$ with a dependent $q$ the \emph{coupled dependent
+proposal}.  Its cost is about twice that of a draw from $q$: the
+conditionals $\rhoj$ of the current state are stored, and those of the
+proposal are computed as it is drawn.
+
+\begin{remark}[Informed proposals with conditional probabilities]
+The natural ``informed'' version of a dependent proposal replaces $\pi_j$
+in GLS's $A_j$ and $D_j$ by the conditional probability $\rhoj$ of the
+current state \citep[compare the locally balanced proposals
+of][]{zane:2020}.  That is the coupling with $b = a = \rhoj$, which is not
+$q$-reversible when $\rhoj[\g']\ne\rhoj$, so that its acceptance is not
+one even when $q = \pi$.  The coupled proposal evaluates the conditional
+probability at both states, and the antithetic rule with $a\ne b$ flips
+$\gamma_j$ exactly when that is needed to match the margins.
+\end{remark}
+
+%=====================================================================
+\section{Theory}
+\label{sec:theory}
+
+\subsection{Exact proposals}
+
+\begin{proposition}[Exactness]
+\label{prop:exact}
+If $q = \pi$, every coupled proposal is accepted with probability one.
+With $J = I$ the draws are independent: spectral gap $1$, $\IAT(f) = 1$ for
+every $f$, and $\ESJD = 2\sum_j\pi_j(1-\pi_j)$.  For $\pi$ with
+independent indicators and $J = A$, the kernel is GLS's informed proposal, Peskun-optimal
+for additive functions, with $\IAT(f_j) = |1-2\pi_j|$ and
+$\ESJD = 2\sum_j\min(\pi_j,1-\pi_j)$.
+\end{proposition}
+
+The first part is the content of ``if the target is a dependent-Bernoulli
+distribution, the adaptive independence sampler is exact'': when $\pi$ is
+in the family $\{q_{\bfpi,\bfSigma,\delta}\}$ (for its order), the proposal
+with the population mean and covariance of $\pi$ is $q = \pi$.  It does not
+by itself make the dependent proposal better than ASI: for a target with
+independent indicators
+the informed proposal is \emph{antithetic} for additive functions and
+beats independent sampling on PIPs.  The comparison has to be made for
+dependent targets, and the antithetic coupling of a dependent $q$ gives
+both.
+
+\begin{lemma}[Independent flips are exact only for independent indicators]
+\label{lem:product}
+If a proposal flips each indicator independently, with flip probabilities
+in $(0,1)$, and the Metropolis--Hastings acceptance is identically one,
+then the indicators are independent under $\pi$.
+\end{lemma}
+
+\begin{proof}
+Detailed balance for the single flip of $j$ gives
+$\pi(\g^{j+})/\pi(\g^{j-}) = A_j/D_j$ for all $\g_{-j}$, so the odds of
+$\gamma_j$ do not depend on $\g_{-j}$.
+\end{proof}
+
+\subsection{The independence sampler}
+\label{sec:indep}
+
+For the independence sampler with $w^* = \max_{\g}\pi(\g)/q(\g)$:
+the spectrum of the kernel is non-negative, the spectral gap is
+$1/w^*$, $\|P^t(\g,\cdot)-\pi\|_{TV} \le (1-1/w^*)^t$, and the chain is
+uniformly ergodic if and only if $w^*<\infty$
+\citep{liu:1996a,meng:twee:1996}.  Hence $\IAT(f) \le 2w^*-1$ for every
+$f$.  With the projection $[\cdot]_\delta$, $q(\g)\ge\delta^{n_v}$ for the
+$n_v$ variables sampled, so $w^*<\infty$.  \todo{A bound on $w^*$ in terms
+of the distance from $\pi$ to the dependent-Bernoulli family, e.g. when
+the conditional odds of $\pi$ are within a factor of those of $q$.}
+
+\subsection{Mixtures of kernels: a defensive component}
+\label{sec:mixtures}
+
+Each sampler in this paper is a Metropolis--Hastings kernel with target
+$\pi$, and so is reversible with respect to $\pi$.  Any mixture of such
+kernels, $P = \sum_k w_kP_k$ with weights $w_k\ge0$ summing to one (at each
+iteration, choose kernel $k$ with probability $w_k$, independently of
+the state), is again $\pi$-reversible.  The question is how good the
+mixture is when one of its components is poor.  The answer is that a
+mixture is never much worse than its best component.
+
+Recall the quantities involved.  For $f$ with $\E_\pi f = 0$ and
+$\mathrm{Var}_\pi f = \sigma_f^2$, the asymptotic variance of the ergodic average
+$n^{-1}\sum_{t\le n}f(\g_t)$ is $\sigma_f^2\,\IAT(f)/n$, with
+\[
+  \sigma_f^2\,\IAT(f) = 2\,\langle f,(I-P)^{-1}f\rangle_\pi - \sigma_f^2,
+\]
+where $\langle f,g\rangle_\pi = \sum_{\g}\pi(\g)f(\g)g(\g)$ and the
+inverse is taken on the functions with mean zero.  The quadratic form
+$\mathcal{E}_P(f) = \langle f,(I-P)f\rangle_\pi =
+\tfrac12\sum_{\g,\g'}\pi(\g)P(\g,\g')\{f(\g)-f(\g')\}^2$ is the
+\emph{Dirichlet form} of $P$: the expected squared change of $f$ in one
+step.  The spectral gap is the smallest value of
+$\mathcal{E}_P(f)/\sigma_f^2$ over non-constant $f$.
+
+\begin{proposition}[Defensive mixtures]
+\label{prop:mixture}
+Let $P_1$ and $P_2$ be $\pi$-reversible and $P = (1-w)P_1 + wP_2$,
+$0<w<1$.  Then
+\begin{enumerate}
+\item[(i)] $\mathrm{gap}(P)\ge(1-w)\,\mathrm{gap}(P_1) + w\,\mathrm{gap}(P_2)$;
+\item[(ii)] for every $f$,
+  \[
+    \IAT_P(f) \le \min\Bigl\{\frac{\IAT_{P_1}(f)+1}{1-w},\;
+                           \frac{\IAT_{P_2}(f)+1}{w}\Bigr\} - 1 .
+  \]
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+The Dirichlet form is linear in the kernel,
+$\mathcal{E}_P = (1-w)\mathcal{E}_{P_1} + w\,\mathcal{E}_{P_2}$, and (i)
+follows by taking the infimum of each term separately.  For (ii),
+$\mathcal{E}_{P_1}\ge0$ gives $I - P\ge w(I-P_2)$ as operators on the
+functions with mean zero.  Matrix inversion reverses this order for
+positive definite operators, so $(I-P)^{-1}\le w^{-1}(I-P_2)^{-1}$.
+Substitute this into the formula for $\sigma_f^2\,\IAT(f)$ and divide by
+$\sigma_f^2$; the same argument with $P_1$ gives the other term.
+\end{proof}
+
+Part (ii) is the Markov chain counterpart of defensive importance
+sampling \citep{hest:1995}: mixing a small weight of a safe proposal into
+a good one bounds the worst case at little cost.  Two readings matter
+here.
+\begin{itemize}
+\item \emph{CABS defends ASI.}  If ASI's independent flips mix badly, a
+  weight $w$ on the coupled dependent proposal guarantees
+  $\IAT\le(\IAT_{\rm CABS}+1)/w - 1$.  With $w = 0.1$ and
+  $\IAT_{\rm CABS}\approx1.4$, the bound is about $23$, whatever ASI does.
+\item \emph{ASI defends CABS.}  The local moves of \code{bas.lm} (ASI's
+  proposal with probability \code{local}) are a weight $w$ on ASI in the
+  CABS kernel.  Their cost is at most a factor $1/(1-w)$ in $\IAT+1$
+  (1.43 at the default $w = 0.3$) when CABS's learned $q$ is good, and
+  they bound the damage when it is not, for example when continual
+  adaptation has reinforced a biased $q$.
+\end{itemize}
+The bound is on the asymptotic variance per iteration; the cost of an
+iteration of the two kernels differs (about two to one), and the
+adaptive samplers' kernels change with time.
+Section~\ref{sec:exact-pair} gives the exact values on an example where
+ASI mixes badly.
+\todo{Cite the comparison of asymptotic variances by Dirichlet forms
+(e.g.\ Caracciolo, Pelissetto and Sokal, 1990; Andrieu and Vihola, 2016)
+after checking where it first appears.}
+
+\subsection{Dependent blocks}
+
+The following family isolates the dependence that individual adaptation
+cannot represent: $B$ pairs of indicators, each pair in or out together
+(as for suppressor pairs, or the two columns of a factor with
+heredity), the pairs independent.
+
+\begin{proposition}[All-or-nothing pairs]
+\label{prop:blocks}
+Let $p = 2B$, $B\ge 3$, and $\pi$ uniform on
+$\{\g: \gamma_{2b-1} = \gamma_{2b},\ b = 1,\dots,B\}$, so that every
+$\pi_j = 1/2$.
+\begin{enumerate}
+\item[(i)] ASI with the exact PIPs and any $\zeta\in(0,1)$, restricted to
+  the support, is the chain on $z\in\{0,1\}^B$ that, with probability
+  $s^B$, $s = 1-2u$, $u = \zeta(1-\zeta)$, flips each $z_b$ independently
+  with probability $\zeta^2/s$, and otherwise stays.  Its eigenvalues are
+  $1 - s^B + s^{B-|S|}(1-2\zeta)^{|S|}$, $S\subseteq\{1,\dots,B\}$, and its
+  spectral gap is at most
+  \[
+    4u^2(1-2u)^{B-2} \;\le\; \frac{4}{B^2}.
+  \]
+  At $\zeta = 1$ it proposes only the complement and is reducible.
+\item[(ii)] The population dependent-Bernoulli proposal, in any order,
+  has conditional probability $1/2$ for the first indicator of each pair
+  to appear and $[\gamma]_\delta$, with $\gamma$ the value of its partner,
+  for the second ($\bfSigma$ is singular, but the fitted values of the
+  regressions are unique); the independence sampler has spectral gap
+  $1/w^* = (1-\delta)^B$.
+\item[(iii)] With $\delta = 0$ and the coupled proposal $J_\zeta$, the
+  pairs flip independently with probability $\zeta$, acceptance is one,
+  and the eigenvalues are $(1-2\zeta)^{|S|}$: $\zeta = 1/2$ gives
+  independent draws; $\zeta>1/2$ is antithetic for $|S|$ odd (e.g.\ PIPs)
+  and positively correlated for $|S|$ even (e.g.\ the agreement of two
+  pairs); $\zeta = 1$ is periodic.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) From a state in the support, a proposal is in the support if and only
+if every pair flips both or neither of its indicators, with probabilities
+$\zeta^2$ and $(1-\zeta)^2$ (the PIPs are $1/2$, so $A_j = D_j = \zeta$);
+any other proposal has $\pi = 0$ and is rejected, and moves within the
+support are accepted as $\pi$ is uniform there.  The kernel on $z$ is
+$P = (1-s^B)\I + \bigotimes_b\{(1-\zeta)^2 \I_b + \zeta^2F_b\}$ with $F_b$
+the flip of $z_b$; the characters $\chi_S(z) = (-1)^{\sum_{b\in S}z_b}$
+are eigenvectors, with the eigenvalues stated, since $F_b\chi_S =
+-\chi_S$ for $b\in S$.  For $|S| = 2$ the gap is
+$s^{B-2}\{s^2-(1-2\zeta)^2\} = 4u^2(1-2u)^{B-2}$, using
+$(1-2\zeta)^2 = 1-4u$; maximizing over $u\in[0,1/4]$ gives $u = 1/B$ and
+the value $4B^{-2}(1-2/B)^{B-2}\le 4/B^2$.  (ii) Under $\pi$ the means are
+$1/2$, the pairs are uncorrelated and the two indicators of a pair are
+equal, so the regression of an indicator on those before it is its
+partner if the partner comes before it, and its mean otherwise;
+$q = 2^{-B}(1-\delta)^B$ on the support, $w^* = (1-\delta)^{-B}$, and the
+gap is $1/w^*$ \citep{liu:1996a}.  (iii) With $\delta = 0$, $\rho_{2b}$ is
+$0$ or $1$; the first indicator of a pair flips with probability $\zeta$
+under $J_\zeta$ ($a=b=1/2$); if it flips, the second has
+$a\ne b\in\{0,1\}$ and must flip, and otherwise it stays.  The kernel is
+$\bigotimes_b\{(1-\zeta)\I_b+\zeta F_b\}$.
+\end{proof}
+
+With $\delta = c/B$ the gap in (ii) is about $e^{-c}$, so the ratio of the
+gaps grows as $B^2$.  The same argument applies to any proposal that flips
+the indicators independently (GLS's EIA, with pair-specific $A_j$, $D_j$), with $u$ replaced by the
+pairs' probabilities of a single flip.  \todo{Blocks of size $m$: the
+bound becomes $O(B^{-2})\cdot c^{m}$?  Exchangeable blocks (``exactly one
+of $m$'') favour individual adaptation: from a model with one of the $m$,
+the informed proposal deletes it and adds each of the others with
+probability $1/(m-1)$, and is accepted with probability about $e^{-1}$.}
+
+\subsection{Jumping distance is not efficiency}
+
+Proposition~\ref{prop:blocks}(iii) shows the limitation of the ESJD as a
+criterion: it is maximal at $\zeta = 1$, where the chain is periodic and
+model probabilities are not estimated at all.  Antithetic moves reduce the
+variance of additive functions (characters of odd order) and increase
+that of even-order ones.  BMA quantities are not additive: model
+probabilities involve characters of every order.  We therefore report
+$\IAT$ for both PIPs and model probabilities, the spectral gap, and the
+total variation distance of the estimated model probabilities, not the
+ESJD alone (Section~\ref{sec:exact}).  \todo{A general statement: for
+$J_\zeta$ with $q=\pi$, is $\zeta=1/2$-type independence minimax over
+characters?  Is $A$ Peskun-optimal among coupling rules for additive
+functions when $q = \pi$ is dependent?}
+
+\begin{remark}[A random $\zeta$]
+If $\zeta$ is drawn afresh at each iteration, independently of the state,
+the kernel is the mixture $\int P_\zeta\,d\nu(\zeta)$: each $K^{J_\zeta}_q$
+is $q$-reversible with the same acceptance, so the mixture is a
+Metropolis--Hastings kernel with proposal $\int K^{J_\zeta}_q d\nu$.  In the
+setting of Proposition~\ref{prop:blocks}(iii) the eigenvalues become
+$\int(1-2\zeta)^{|S|}d\nu$; for $\nu$ uniform on $(0,1)$ they are $0$ for
+$|S|$ odd and $1/(|S|+1)$ for $|S|$ even, so that every character has
+$\IAT = (1+\lambda)/(1-\lambda)\le 2$: no tuning, no periodicity, and
+independent sampling for the PIPs.  Table~\ref{tab:exact} gives the
+exact values on all the targets.
+\end{remark}
+
+\subsection{Adaptation}
+
+\begin{proposition}[Ergodicity of the adaptive samplers]
+\label{prop:ergodic}
+Suppose that at each iteration the kernel is the mixture, with weight
+$\epsilon>0$ on the independence proposal, of coupled proposals
+$K^{J}_{q_t}$ with $q_t = q_{\hat\bfpi^{(t)},\hat\bfSigma^{(t)},\delta}$,
+$\delta>0$, and that the adaptation of
+$(\hat\bfpi^{(t)},\hat\bfSigma^{(t)},\zeta_t)$ diminishes,
+$\sup_{\g}\|P_{t+1}(\g,\cdot)-P_t(\g,\cdot)\|_{TV}\to0$ in probability.
+Then the chain is ergodic and satisfies a weak law of large numbers for
+bounded $f$.
+\end{proposition}
+
+\begin{proof}[Sketch]
+$q_t(\g)\ge\delta^{n_v}$, so $w_t^*\le\delta^{-n_v}$ and
+$P_t(\g,\g')\ge\epsilon\,q_t(\g')\min\{1,w_t(\g')/w_t(\g)\}\ge
+\epsilon\,\pi(\g')/w_t^*\ge\epsilon\delta^{n_v}\pi(\g')$: a minorization
+uniform in the adaptation parameters (simultaneous uniform ergodicity).
+Theorems 1 and 5 of \citet{robe:rose:2007} give ergodicity and the
+weak law.  \todo{Strong law, as GLS's Theorem 1; with Rao--Blackwellized
+PIPs updated at rate $1/t$ diminishing adaptation holds as in their
+Lemma 2.}
+\end{proof}
+
+\begin{remark}[What has to diminish]
+The moments change by $O(1/t)$ per iteration and $\zeta_t$ by $O(t^{-a})$,
+so $q_t$ and the kernel change by $O(t^{-a})$ as long as the \emph{order} of
+the variables is fixed.  A change of order changes $q$ by an amount that
+does not vanish, 
+%(the linear-regression family is not closed under permutations), 
+%
+so reordering must stop after a finite time, or happen at
+time $t$ with a probability $p_t\to0$.  The prototype reorders at
+$t = 2^m$; \code{BAS} stops reordering after the first tenth of the run.  The
+shrinkage does not affect the minorization, which comes from $\delta$ and
+$\epsilon$.
+\todo{With \code{batch.growth} $b>0$ the factor is recomputed only when
+$bt$ draws have been added, and it then changes by $O(b)$ times the
+difference between the moments of the new draws and the old: the
+adaptation diminishes because the moments converge, not by a factor
+$1/t$.}
+\end{remark}
+
+\paragraph{What the adaptive proposal converges to.}  The dependent
+proposal is not, in the limit, the posterior: it is a projection of the
+posterior onto the family with linear conditionals, and the projection
+keeps the first two moments.
+
+\begin{proposition}[Moment matching]
+\label{prop:moments}
+Let $\bfpi$ and $\bfSigma$ be the mean and covariance of the indicators
+under $\pi$, in a fixed order, and suppose that the fitted values satisfy
+$\pi_j + m_j(\g)\in[\delta,1-\delta]$ for every $j$ and every $\g$ (no
+projection is active).  Then $q_{\bfpi,\bfSigma,\delta}$ has mean $\bfpi$
+and covariance $\bfSigma$: it has the posterior inclusion probabilities
+$\pi_j$ and the joint inclusion probabilities
+$\Pr_\pi(\gamma_i=\gamma_j=1)$ of $\pi$.  It equals $\pi$ if and only if,
+for every $j$, $\E_\pi[\gamma_j\mid\g_{<j}]$ is linear in $\g_{<j}$.
+\end{proposition}
+
+\begin{proof}
+By induction on $j$.  Suppose that under $q$ the indicators $\g_{<j}$ have
+mean $\bfpi_{<j}$ and covariance $\bfSigma_{<j,<j}$.  The conditional mean
+of $\gamma_j$ is $\pi_j + \boldsymbol{\beta}_j^T(\g_{<j}-\bfpi_{<j})$ with
+$\bfSigma_{<j,<j}\boldsymbol{\beta}_j = \bfSigma_{<j,j}$ (a solution exists when
+$\bfSigma_{<j,<j}$ is singular, and the fitted values do not depend on
+which), so $\E_q\gamma_j = \pi_j$ and
+$\Cov_q(\g_{<j},\gamma_j) = \Cov_q\bigl(\g_{<j},\E_q[\gamma_j\mid\g_{<j}]\bigr)
+= \bfSigma_{<j,<j}\boldsymbol{\beta}_j = \bfSigma_{<j,j}$; the variance of a binary
+$\gamma_j$ with mean $\pi_j$ is $\pi_j(1-\pi_j) = \Sigma_{jj}$.  If the
+conditional expectations of $\pi$ are linear, they are the best linear
+predictors, and $q$ has the conditionals, hence the distribution, of
+$\pi$; conversely, the conditionals of $q$ are linear.
+\end{proof}
+
+\begin{corollary}[The limit of the adaptive proposal]
+\label{cor:limit}
+If the order is fixed after a finite time and $\hat\bfpi^{(t)}\to\bfpi$
+and $\bfS^{(t)}\to\bfSigma$ almost surely, then
+$q_t\to q^*_\delta = q_{\bfpi,\bfSigma,\delta}$, pointwise on $\G$, almost
+surely, for every fixed ridge $k$ (as $k/t\to0$).  $q^*_\delta$ has the
+first two moments of $\pi$ when no projection is active, and equals $\pi$
+when, in addition, the conditional expectations of $\pi$ are linear.
+\end{corollary}
+
+\begin{proof}
+The fitted values are continuous functions of
+$(\hat\bfpi^{(t)}, \bfS^{(t)} + (k/t)\I)$ on the set where the second is
+positive definite, and the projection $[\cdot]_\delta$ is continuous.
+\end{proof}
+
+The convergence of the moments is a strong law of large numbers for the
+adaptive chain (\todo{as in Proposition~\ref{prop:ergodic}}).  For the
+logistic family the limit is instead the Kullback--Leibler projection
+$\arg\min_q \mathrm{KL}(\pi\,\|\,q)$: its score equations match
+$\E_\pi[\gamma_j\g_{<j}]$ to $\E_\pi[\rho_j(\g)\g_{<j}]$, an average over
+the earlier indicators under $\pi$, not under $q$, so that the moments of
+$q$ and $\pi$ differ in general.
+
+\begin{remark}[Letting $\delta\to0$ does not give $\pi$]
+Without the projection, $q^*_0$ is still the linear projection of $\pi$,
+and the condition of Proposition~\ref{prop:moments} is not automatic: the
+best linear predictor can leave $[0,1]$.  On the tier-1 problems, with the
+exact moments, it does so at models with a posterior mass of up to
+\Sexpr{fmt(max(cf_out01), 2)} (the companion paper \todo{cite Paper 2}).  A small
+$\delta$ also removes the minorization of
+Proposition~\ref{prop:ergodic}: wherever the linear conditional is near
+$0$ but that of $\pi$ is not, $w = \pi/q$ is of order $1/\delta$, and the
+importance-sampling efficiency $1/(1+\chi^2(\pi\|q))$ of $q^*$ falls below
+$10^{\Sexpr{ceiling(log10(cf_ess0))}}$ (median over the problems) at $\delta = 10^{-8}$.
+What a small $\delta$ does buy is acceptance for the variables that are
+almost always in or out of the model, which a constant $\delta$ flips with
+probability $\delta$ in every proposal; a bound relative to the mean of
+each variable keeps that and the minorization
+(the companion paper \todo{cite Paper 2}).
+\end{remark}
+
+%=====================================================================
+
+%=====================================================================
+\section{The adaptive sampler in brief}
+\label{sec:cabs-brief}
+
+\todo{One page.  CABS: start from ASI's independent-Bernoulli proposal;
+learn $\hat\bfpi^{(t)}$ and a shrunken covariance by rank-one updates of
+the Cholesky factor (shrinkage toward independence, a prior worth $64n_v$
+observations); the coupled dependent proposal $K^{J_\zeta}_{q_t}$ with
+$\zeta$ adapted to an acceptance rate; ASI's proposal with probability
+\code{local} (default $0.3$) as the defensive component of
+Proposition~\ref{prop:mixture}; two chains with different starts.
+Ergodicity: Proposition~\ref{prop:ergodic}.  The engineering (the order of
+the variables, the hybrid for large $p$, the cost per iteration, the
+adaptation schedule) is in the companion paper.  Implemented in C in the R
+package \code{BAS} (\code{bas.lm(method = "AMCMC")}).}
+
+
+\section{Exact comparisons on small problems}
+\label{sec:exact}
+
+<<exact, cache=TRUE>>=
+tgs <- study_targets()
+res <- exact_study(tgs)
+dep <- sapply(tgs, max_log_or)
+@
+
+For $p = 8$ we compute the posterior by enumeration and each kernel as a
+$256\times256$ matrix: acceptance, ESJD, spectral gap, and the integrated
+autocorrelation times of the PIPs and of the indicators of the ten most
+probable models, from the fundamental matrix
+(Section~\ref{sec:efficiency}).  No Monte Carlo is involved,
+so the comparison is free of the estimation of the ESS.  Both samplers are
+given their ideal tuning (an oracle comparison): ASI uses the exact PIPs;
+AMCMC uses the dependent-Bernoulli proposal with the exact first and
+second moments of $\pi$ ($\delta = 0.025$, variables ordered by
+$|\mathrm{logit}\,\pi_j|$).  For ASI and the coupled proposal we report
+$\zeta$ tuned to a mean acceptance probability of $0.234$ (GLS's rule) and
+the $\zeta$ that minimizes the mean $\IAT$ of the PIPs.
+
+The targets (largest absolute pairwise log odds ratio of the indicators in
+parentheses): an orthogonal design with three signals, under a
+Bernoulli($1/2$) model prior (\Sexpr{fmt(abs(dep[["independent"]]), 1)})
+and under the beta-binomial($1,1$) prior of \code{bas.lm}
+(\Sexpr{fmt(abs(dep[["independent-BB"]]), 1)}); two suppressor pairs,
+$y$ depending on $x_1-x_2$ and $x_3-x_4$ with correlation $0.95$ within
+pairs (\Sexpr{fmt(abs(dep[["suppressor"]]), 1)}); two pairs of collinear
+substitutes (\Sexpr{fmt(abs(dep[["substitutes"]]), 1)}); eight variables
+of \code{UScrime}, including the collinear \code{Po1} and \code{Po2}
+(\Sexpr{fmt(abs(dep[["UScrime8"]]), 1)}); and the four all-or-nothing
+pairs of Proposition~\ref{prop:blocks}, softened to
+$\pi(\gamma_{2b-1}\ne\gamma_{2b}) = 0.01$
+(\Sexpr{fmt(abs(dep[["blocks"]]), 1)}).
+
+<<exact-table, results="asis">>=
+r <- res
+r$sampler <- ifelse(r$sampler == "AMCMC", "AMCMC (indep.)",
+             ifelse(r$sampler == "AMCMC-zeta", "coupled",
+             ifelse(r$sampler == "AMCMC-random", "coupled", "ASI")))
+r$rule <- ifelse(r$zeta_rule == "tuned", "$\\tau = 0.234$",
+          ifelse(r$zeta_rule == "best", "best",
+          ifelse(r$zeta_rule == "uniform", "$U(0,1)$", "--")))
+r$zeta <- ifelse(is.na(r$zeta), "--", fmt(r$zeta))
+tab <- data.frame(target = ifelse(duplicated(r$target), "", r$target),
+                  sampler = r$sampler, rule = r$rule, zeta = r$zeta,
+                  acc = fmt(r$acc), esjd = fmt(r$esjd),
+                  gap = num(r$gap, 3), ifp = num(r$IF_pip), ifpm = num(r$IF_pip_max),
+                  ifm = num(r$IF_model), ifmm = num(r$IF_model_max))
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{Exact comparison ($p = 8$): mean acceptance probability, ESJD,",
+    "spectral gap, and the mean and maximum integrated autocorrelation times",
+    "of the PIPs and of the indicators of the ten most probable models.",
+    "$\\IAT<1$ is antithetic; ASI with $\\zeta = 1$ on the block target",
+    "is reducible.  Rule $U(0,1)$: $\\zeta$ drawn afresh at each iteration.}\\label{tab:exact}\n")
+cat("\\begin{tabular}{@{}llllrrrrrrr@{}}\\toprule\n")
+cat("target & sampler & $\\zeta$ rule & $\\zeta$ & acc. & ESJD & gap &",
+    "\\multicolumn{2}{c}{$\\IAT$ PIPs} & \\multicolumn{2}{c}{$\\IAT$ models}\\\\\n")
+cat("&&&&&&& mean & max & mean & max\\\\\\midrule\n")
+for (i in seq_len(nrow(tab))) {
+  if (i > 1 && tab$target[i] != "") cat("\\addlinespace\n")
+  cat(paste(gsub("_", "\\\\_", tab[i, ]), collapse = " & "), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+<<exact-numbers>>=
+g <- function(t, s, rule, col) res[res$target == t & res$sampler == s & res$zeta_rule == rule, col]
+@
+
+<<exact-findings>>=
+dep_t <- c("suppressor", "substitutes", "UScrime8", "blocks")
+asi_best <- sapply(dep_t, function(t) g(t, "ASI", "best", "IF_pip"))
+asi_gap <- sapply(dep_t, function(t) max(g(t, "ASI", "best", "gap"), g(t, "ASI", "tuned", "gap")))
+ind_gap <- sapply(dep_t, function(t) g(t, "AMCMC", "indep", "gap"))
+cpl <- sapply(names(tgs), function(t) g(t, "AMCMC-zeta", "best", "IF_pip"))
+best_pip <- sapply(names(tgs), function(t) {
+  x <- res[res$target == t, ]; x$sampler[which.min(x$IF_pip)] })
+ar <- attr(res, "acc_range")
+cpl_acc <- range(unlist(ar[grep("AMCMC-zeta", names(ar))]))
+rnd <- sapply(names(tgs), function(t) unlist(res[res$target == t & res$sampler == "AMCMC-random",
+                                                 c("IF_pip", "IF_model")]))
+mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model"),
+                                         coupled = g(t, "AMCMC-zeta", "best", "IF_model")))
+@
+
+\paragraph{Findings (oracle tuning, per iteration).}
+\begin{enumerate}
+\item Near independence (Bernoulli prior) the theory of GLS holds: ASI
+  with $\zeta = 1$ is antithetic for the PIPs
+  ($\IAT = \Sexpr{fmt(g("independent","ASI","best","IF_pip"))}$), the
+  independence sampler is close to independent draws
+  (\Sexpr{fmt(g("independent","AMCMC","indep","IF_pip"))}), and the
+  coupled proposal is antithetic as well
+  (\Sexpr{fmt(g("independent","AMCMC-zeta","best","IF_pip"))}).
+\item The beta-binomial prior alone creates enough dependence to make ASI
+  worse ($\IAT$ of the PIPs
+  \Sexpr{fmt(g("independent-BB","ASI","best","IF_pip"))} at the best
+  $\zeta$, \Sexpr{fmt(g("independent-BB","ASI","tuned","IF_pip"))} at
+  $\tau = 0.234$), while the dependent proposals are not affected
+  (\Sexpr{fmt(g("independent-BB","AMCMC","indep","IF_pip"))} and
+  \Sexpr{fmt(g("independent-BB","AMCMC-zeta","best","IF_pip"))}).
+\item Under dependence (suppressor pairs, substitutes, \code{UScrime},
+  blocks), ASI's spectral gap is at most \Sexpr{fmt(max(asi_gap), 3)}
+  against \Sexpr{fmt(min(ind_gap))} to \Sexpr{fmt(max(ind_gap))} for the
+  independence sampler.  ASI's mean $\IAT$ for the PIPs at the best
+  $\zeta$ is \Sexpr{num(asi_best[["suppressor"]])} (suppressor pairs),
+  \Sexpr{num(asi_best[["substitutes"]])} (substitutes) and
+  \Sexpr{num(asi_best[["UScrime8"]])} (\code{UScrime}), against
+  \Sexpr{fmt(g("suppressor","AMCMC","indep","IF_pip"))},
+  \Sexpr{fmt(g("substitutes","AMCMC","indep","IF_pip"))} and
+  \Sexpr{fmt(g("UScrime8","AMCMC","indep","IF_pip"))} for the independence
+  sampler; on the block target it is antithetic for the PIPs (item 5).
+\item The coupled proposal has the smallest mean $\IAT$ of the PIPs on
+  \Sexpr{sum(best_pip == "AMCMC-zeta")} of the \Sexpr{length(tgs)} targets
+  (from \Sexpr{fmt(min(cpl))} to \Sexpr{fmt(max(cpl))}): it is antithetic
+  everywhere, as the informed proposal is under independence.
+\item For model probabilities the independence sampler is the more
+  robust (mean $\IAT$ \Sexpr{fmt(min(mod["indep", ]))} to
+  \Sexpr{fmt(max(mod["indep", ]))}, against
+  \Sexpr{fmt(min(mod["coupled", ]))} to
+  \Sexpr{fmt(max(mod["coupled", ]))} for the coupled proposal at the $\zeta$
+  best for PIPs).  On the block target the best $\zeta$ for PIPs is close
+  to the complement move, for both ASI (PIPs
+  \Sexpr{fmt(g("blocks","ASI","best","IF_pip"))}, models
+  \Sexpr{fmt(g("blocks","ASI","best","IF_model"), 0)}) and the coupled
+  proposal (\Sexpr{fmt(g("blocks","AMCMC-zeta","best","IF_pip"))} and
+  \Sexpr{fmt(g("blocks","AMCMC-zeta","best","IF_model"))}), as
+  Proposition~\ref{prop:blocks}(iii) predicts: $\zeta$ should be chosen
+  for the quantity of interest, and $\zeta\approx 1/2$-type moves (or
+  the independence proposal) for BMA.
+\item Acceptance-rate tuning is a poor rule for ASI under dependence (on
+  \code{UScrime}, mean $\IAT$ \Sexpr{num(g("UScrime8","ASI","tuned","IF_pip"))}
+  at $\tau = 0.234$ against \Sexpr{fmt(g("UScrime8","ASI","best","IF_pip"))}
+  at the best $\zeta$), and does not apply to the coupled proposal, whose
+  acceptance is \Sexpr{fmt(cpl_acc[1])} to \Sexpr{fmt(cpl_acc[2])} over
+  all $\zeta$ and targets, so that the rule $\tau = 0.234$ always gives
+  $\zeta = 1$ (or the largest $\zeta$ allowed).
+\item With $\zeta$ drawn from $U(0,1)$ at each iteration (no tuning), the
+  coupled proposal is never bad: mean $\IAT$ of the PIPs
+  \Sexpr{fmt(min(rnd["IF_pip", ]))} to \Sexpr{fmt(max(rnd["IF_pip", ]))}
+  and of the models \Sexpr{fmt(min(rnd["IF_model", ]))} to
+  \Sexpr{fmt(max(rnd["IF_model", ]))}, against
+  \Sexpr{fmt(g("blocks","AMCMC-zeta","best","IF_model"))} for the models
+  at the best fixed $\zeta$ on the block target.
+\end{enumerate}
+\todo{Add: estimated rather than exact moments (stage-1 error); $p = 10$
+to $12$; the order of the variables; $\delta$; EIA.  Cost per iteration
+is not reflected here.}
+
+\subsection{A pair that is in or out together}
+\label{sec:exact-pair}
+
+<<exact-pair>>=
+ep <- read.csv("data/exact-ywj-pair.csv")
+ek <- function(k, col) ep[ep$kernel == k, col]
+int <- function(x) formatC(round(x), format = "d", big.mark = ",")
+rf <- function(x) ifelse(x < 10, fmt(x, 2), ifelse(x < 100, fmt(x, 1), int(x)))
+@
+
+This example comes from GLS's simulation design
+\citep{yang:wain:jord:2016}, with $n = 1000$, $p = 500$, correlation
+$0.6^{|j-k|}$ between predictors, SNR $1$, and GLS's prior.  On this
+data set the full CABS sampler was $15$ to $30$ times more accurate than
+ASI for the PIPs at the same number of iterations.  ASI is not trapped:
+every one of its runs is close to the truth.  The reason is a pair of
+predictors.  The variables $x_2$ and $x_3$ are adjacent, so correlated
+$0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
+units of the SNR).  Each one alone explains little of $y$; together they
+explain a contrast.  The posterior has both in the model with
+probability $0.949$ and both out with probability $0.044$; the models
+with only one of them have less than $1\%$ of the mass.  To move between
+the two states a sampler must change both indicators in one step.
+
+The posterior of the first $12$ predictors, by enumeration of all $4096$
+models, reproduces that of $p = 500$ (the same PIPs to three decimals),
+so all the samplers can be compared exactly on this miniature, as in
+Table~\ref{tab:exact}.  Each sampler gets the exact posterior as input:
+ASI's proposal uses the exact PIPs, and CABS's dependent proposal uses
+the exact mean and covariance of the indicators ($\delta = 0.025$, the
+natural order of the variables).  Table~\ref{tab:exact-pair} gives the
+results.
+
+<<exact-pair-table, results="asis">>=
+rows <- c("ADS", "ind independence", "ind J_zeta=0.50", "ind J_zeta=1.00",
+          "dep independence", "dep J_zeta=0.50", "dep J_zeta=1.00",
+          grep("^mix", ep$kernel, value = TRUE))
+lab <- c("ADS", "ASI, independence sampler", "ASI, $\\zeta = 0.5$", "ASI, $\\zeta = 1$",
+         "CABS, independence sampler", "CABS, $\\zeta = 0.5$", "CABS, $\\zeta = 1$",
+         "0.9 ASI ($\\zeta=0.5$) + 0.1 CABS ($\\zeta=1$)",
+         "0.7 ASI ($\\zeta=0.5$) + 0.3 CABS ($\\zeta=1$)",
+         "0.5 ASI ($\\zeta=0.5$) + 0.5 CABS ($\\zeta=1$)",
+         "0.7 ASI ($\\zeta=0.5$) + 0.3 ADS")
+e <- ep[match(rows, ep$kernel), ]
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{Exact comparison on the first 12 predictors of the YWJ data set",
+    "($n = 1000$, SNR 1), oracle tuning: probability of a move, relaxation",
+    "time $1/(1-|\\lambda|)$ for the second largest absolute eigenvalue,",
+    "$\\IAT$ of the indicators of $x_2$ and $x_3$, the sum over",
+    "variables of the asymptotic variances of the PIPs, and the expected number",
+    "of iterations from ``both in'' to ``both out''.}\\label{tab:exact-pair}\n")
+cat("\\begin{tabular}{@{}lrrrrrr@{}}\\toprule\n")
+cat("kernel & move & relax. & $\\IAT(x_2)$ & $\\IAT(x_3)$ & $\\sum$ var. & both out\\\\\\midrule\n")
+for (i in seq_len(nrow(e))) {
+  if (i %in% c(2, 5, 8)) cat("\\addlinespace\n")
+  cat(lab[i], "&", fmt(e$move[i]), "&", rf(e$relax[i]), "&", rf(e$IAT_x2[i]), "&",
+      rf(e$IAT_x3[i]), "&", rf(e$sum_avar[i]), "&", rf(e$hit00[i]), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item ASI mixes slowly even with the exact PIPs.  The $\IAT$ of $x_2$ is
+  \Sexpr{num(ek("ind J_zeta=0.50", "IAT_x2"))} at the best $\zeta$, and it
+  takes \Sexpr{int(ek("ind J_zeta=1.00", "hit00"))} to
+  \Sexpr{int(ek("ind J_zeta=0.25", "hit00"))} iterations to move from
+  ``both in'' to ``both out''.  An independent-Bernoulli $q$ gives the
+  ``both out'' models about $1/20$ of their probability, and its
+  largest importance weight is $w^* \approx
+  \Sexpr{int(ek("ind independence", "relax"))}$, which is the relaxation
+  time of the independence sampler (Section~\ref{sec:indep}).
+  ADS is slower still (\Sexpr{num(ek("ADS", "IAT_x2"))} and
+  \Sexpr{int(ek("ADS", "hit00"))}).
+\item The dependent $q$ learns that the two indicators go together.  Its
+  largest weight is $1.7$, and the $\IAT$ of $x_2$ is
+  \Sexpr{fmt(ek("dep J_zeta=1.00", "IAT_x2"))} with the antithetic rule
+  and \Sexpr{fmt(ek("dep independence", "IAT_x2"))} for the independence
+  sampler.  It moves between the two states in about
+  \Sexpr{int(ek("dep J_zeta=1.00", "hit00"))} iterations.
+\item A small weight on CABS is enough to defend ASI
+  (Proposition~\ref{prop:mixture}).  With weight $0.1$ the $\IAT$ of $x_2$
+  falls from \Sexpr{num(ek("ind J_zeta=0.50", "IAT_x2"))} to
+  \Sexpr{num(ep$IAT_x2[grep("^mix 0.1 CABS", ep$kernel)])}, within the
+  bound of $(1.35+1)/0.1 - 1 = 22.5$; with weight $0.3$ it is
+  \Sexpr{fmt(ep$IAT_x2[grep("^mix 0.3 CABS", ep$kernel)])}.  The same
+  weight on ADS barely helps
+  (\Sexpr{num(ep$IAT_x2[grep("ADS \\+", ep$kernel)])}).
+\end{enumerate}
+
+The miniature predicts the behaviour of the samplers at $p = 500$.  In
+50 replicate runs at $2^{14}$ to $2^{20}$ iterations, ASI's errors in the PIPs
+of $x_2$ imply an $\IAT$ of $340$ to $570$, close to the exact $206$ to
+$450$ of the miniature (depending on $\zeta$).  Most of ASI's error
+($62$--$72\%$ of its MSE, the median over runs) is in $x_2$ and $x_3$,
+and their PIPs are biased upward in short runs ($+0.018$ at $2^{14}$
+iterations, $+0.003$ at $2^{20}$): the ``both out'' state is visited
+too rarely.  The reference
+runs also show the problem.  Add--delete--swap chains of $4\times10^7$
+iterations have an $\IAT$ of about $9400$ for $x_2$ at $p = 500$, against
+$459$ for the miniature, because a move picks $x_2$ only once in $p$
+tries.  So each chain has only about $4000$ effective draws for this PIP,
+and many long chains are needed for a reliable reference.  ASI's
+reference chains have an $\IAT$ of about $425$.
+\todo{Weight the reference chains by their between-chain variance,
+variable by variable, rather than equally.}
+
+
+%=====================================================================
+\section{The example at \texorpdfstring{$p = 500$}{p = 500}}
+\label{sec:p500}
+
+\todo{From the overnight runs of 2026-12-18 (\texttt{\~{}/bas-bench/night/defmix}):
+the hybrid CABS with ASI's moves at weight \code{local} $= 0, 0.1, \dots,
+0.9$ (\code{local} $= 0.9$ is ASI with $10\%$ CABS) against ASI, 50
+replicates at $2^{16}$ and $2^{18}$ iterations on the pair case, and 10
+replicates on the other seven $\rho = 0.6$ cases (the cost of the
+defensive component where ASI does well).  Table: MSE of the PIPs
+relative to ASI, at equal iterations and equal CPU time; the share of
+ASI's MSE in $x_2$ and $x_3$; the bias of their PIPs.  Reference: 64
+long chains (32 add--delete--swap, 32 ASI); note the $\IAT$ of the
+add--delete--swap reference chains, about $9400$ for $x_2$.}
+
+%=====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\todo{Half a page: the coupling view unifies local, informed and
+independence proposals; dependent proposals help where the indicators
+are dependent (pairs, blocks, the beta-binomial prior), and individual
+adaptation where they are nearly independent; a mixture costs little and
+protects against both failures.  Open: Peskun ordering of coupling rules
+for dependent $q$; a bound on $w^*$ in terms of the distance from $\pi$ to
+the dependent-Bernoulli family; the choice of the weight.}
+
+\printbibliography
+
+\end{document}
