@@ -1510,44 +1510,6 @@
       \field{pages}{607\bibrangedash 612}
       \range{pages}{6}
     \endentry
-    \entry{porw:raft:2022}{article}{}{}
-      \name{author}{2}{}{%
-        {{hash=3257763ca8fa44843e728b30bd62181c}{%
-           family={Porwal},
-           familyi={P\bibinitperiod},
-           given={Anupreet},
-           giveni={A\bibinitperiod}}}%
-        {{hash=205b9f60128ee13642fa79b6f1330d63}{%
-           family={Raftery},
-           familyi={R\bibinitperiod},
-           given={Adrian\bibnamedelima E.},
-           giveni={A\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
-      }
-      \strng{namehash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{fullhash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{fullhashraw}{452949c31971ec66da35dbbe02f105d5}
-      \strng{bibnamehash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{authorbibnamehash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{authornamehash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{authorfullhash}{452949c31971ec66da35dbbe02f105d5}
-      \strng{authorfullhashraw}{452949c31971ec66da35dbbe02f105d5}
-      \field{sortinit}{P}
-      \field{sortinithash}{ff3bcf24f47321b42cb156c2cc8a8422}
-      \field{extradatescope}{labelyear}
-      \field{labeldatesource}{}
-      \field{labelnamesource}{author}
-      \field{labeltitlesource}{title}
-      \field{journaltitle}{Proceedings of the National Academy of Sciences}
-      \field{number}{16}
-      \field{title}{Comparing methods for statistical inference with model uncertainty}
-      \field{volume}{119}
-      \field{year}{2022}
-      \field{pages}{e2120737119}
-      \range{pages}{-1}
-      \verb{doi}
-      \verb 10.1073/pnas.2120737119
-      \endverb
-    \endentry
     \entry{quaq:2003}{article}{}{}
       \name{author}{1}{}{%
         {{hash=02f46f7201a2d4344ed054a4ea5115bd}{%
@@ -1974,37 +1936,6 @@
       \field{year}{2019}
       \field{pages}{489\bibrangedash 517}
       \range{pages}{29}
-    \endentry
-    \entry{zell:1986}{inproceedings}{}{}
-      \name{author}{1}{}{%
-        {{hash=05c789e6d15f4a2eca585e48edd27ddb}{%
-           family={Zellner},
-           familyi={Z\bibinitperiod},
-           given={Arnold},
-           giveni={A\bibinitperiod}}}%
-      }
-      \list{publisher}{1}{%
-        {North-Holland/Elsevier}%
-      }
-      \strng{namehash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{fullhash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{fullhashraw}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{bibnamehash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{authorbibnamehash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{authornamehash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{authorfullhash}{05c789e6d15f4a2eca585e48edd27ddb}
-      \strng{authorfullhashraw}{05c789e6d15f4a2eca585e48edd27ddb}
-      \field{sortinit}{Z}
-      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
-      \field{extradatescope}{labelyear}
-      \field{labeldatesource}{}
-      \field{labelnamesource}{author}
-      \field{labeltitlesource}{title}
-      \field{booktitle}{{B}ayesian Inference and Decision Techniques: Essays in Honor of Bruno de Finetti}
-      \field{title}{On Assessing Prior Distributions and {B}ayesian Regression Analysis With $g$-prior Distributions}
-      \field{year}{1986}
-      \field{pages}{233\bibrangedash 243}
-      \range{pages}{11}
     \endentry
   \enddatalist
 \endrefsection

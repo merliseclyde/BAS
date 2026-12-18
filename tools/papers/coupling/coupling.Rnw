@@ -3,7 +3,8 @@
 % of ASI and CABS.  Split from ../amcmc/amcmc.Rnw on 2026-12-18 (see
 % ../SPLIT.md); edit this file from now on, not the extraction.
 %   Build from this directory with
-%   BAS_LIB=<library with the BAS build> Rscript -e 'knitr::knit("coupling.Rnw")'
+%   BAS_LIB=<library with the BAS build> 
+%   Rscript -e 'knitr::knit("coupling.Rnw")'
 %   pdflatex coupling; ~/bin/biber-arm64/biber coupling; pdflatex coupling
 % R/, data/ and proposal/ are links to ../amcmc/ (shared code, results and
 % macros); the bibliography is ../amcmc/amcmc.bib.
@@ -64,7 +65,7 @@
 
 \title{Coupled Bernoulli Proposals and Defensive Mixtures for Bayesian
   Variable Selection}
-\author{Merlise A. Clyde \and \todo{coauthors}}
+\author{Merlise A. Clyde}
 \date{\today}
 
 \begin{document}
@@ -121,60 +122,32 @@ reduces its integrated autocorrelation time from about $200$ to $17$.
 \todo{Final numbers after the p = 500 runs.}
 \end{abstract}
 
-\begin{authornote}
-Paper 1 of three (see \texttt{../SPLIT.md}).  The theory and one key
-example; the hybrid, the engineering of the adaptation, and the large
-empirical study are in Paper 2 (JCGS); the finite-population and
-importance-sampling estimators in Paper 3.  Target: \emph{Biometrika}
-(regular short paper; Miscellanea if it can be cut to about 10 pages).
-Sections copied from \texttt{amcmc.Rnw} still carry its longer drafting;
-cut them here.
-\end{authornote}
-
 
 \section{Introduction}
 \label{sec:intro}
 
-\todo{Rewrite for this paper (about 1.5 pages).  Keep from amcmc.Rnw: BVS
-and BMA set-up (eq.~\ref{eq:post1}); local moves (MC$^3$, SSVS, swaps)
-and their limits; GLS's informed proposal and ASI (eq.~\ref{eq:prop},
-\ref{eq:AD}); dependent proposals (eq.~\ref{eq:prop-bin}), Sch\"afer and
-Chopin, Nott and Kohn.  New: lead with the pair example
-(Section~\ref{sec:exact-pair}) as the motivation; the contributions are
-(i) the coupling view, (ii) the coupled dependent proposal, (iii)
-exactness, the independence-sampler rate and the block result, (iv)
-defensive mixtures, (v) the example, exact and at $p = 500$.}
-
-
-Bayesian approaches to variable selection (BVS) or uncertainty quantification using Bayesian Model Averaging (BMA) frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model often with increased computational efficiency and improved inference in high dimensional problems compared to a range of frequentist and Bayesian shrinkage methods \citep{porw:raft:2022}. In the canonical setting of Bayesian variable selection (BVS) and Bayesian
-model averaging (BMA) for Gaussian regression, models are encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$,  where the coefficient $\beta_j = 0$ if $\gamma_j = 0$ and $\beta_j \neq 0$ if $\gamma_j = 1$. For model $\g$, 
-\begin{equation}
-  \label{eq:regression}
-  \Y = \one_n\beta_0 + \Xg\bg + \eps, \qquad \eps\sim\N(\zero,\sigma^2\I_n),
-\end{equation}
-with design matrix $\Xg$  representing the variables included in the model and $\bg$ corresponding to the vector of the $\pg = \sum_j\gamma_j$ non-zero coefficients in the model. When marginal likelihood $p(\Y\mid\Mg)$ are available
-in closed form, or may be accurately approximated such as in generalized linear models
-\citep{zell:1986,lian:etal:2008,baya:etal:2012,li:clyd:2018}, the 
-posterior distribution over models in $\G$ is expressed as
+Bayesian approaches to variable selection (BVS) or uncertainty quantification using Bayesian Model Averaging (BMA) frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model.  Each of the $2^p$ models is encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$,  where the coefficient  $\beta_j = 0$ if $\gamma_j = 0$ and $\beta_j \neq 0$ if $\gamma_j = 1$. The 
+posterior distribution for  $\g$ is expressed as
 \begin{equation}
   \label{eq:post1}
-  \pi(\g) \equiv p(\Mg\mid\Y) =
-  \frac{p(\Y\mid\Mg)\,p(\Mg)}{\sum_{\g'\in\G}p(\Y\mid\M_{\g'})\,p(\M_{\g'})},
+  \pi(\g) \equiv p(\g\mid\Y) =
+  \frac{p(\Y\mid\g)\,p(\g)}{\sum_{\g'\in\G}p(\Y\mid {\g'})\,p({\g'})},
 \end{equation}
-with BMA estimation of a quantity $\D$ by
-$\E[\D\mid\Y] = \sum_{\g\in\G}\E[\D\mid\Y,\Mg]\,\pi(\g)$
-\citep{hoet:madi:raft:voli:1999,clyd:geor:2004}.  For $p$ greater than 25-35, enumeration of $\G$ is infeasible, and Markov chain Monte Carlo (MCMC) methods are generally used to construct a sample from $\pi$ to estimate posterior inclusion probabilities
-(PIPs) $\pi_j = \Pr(\gamma_j = 1\mid\Y)$, model probabilities, and expectations of $\D$ or other functionals from the resulting sample of models in $\G$.
+where $p(\Y \mid \g)$ is proportional to the marginal likelihood of $\g$ obtained by integrating the sampling model for the data, $\Y$, over the prior distribution for model specific parameters \citep{hoet:madi:raft:voli:1999, clyd:geor:2004}; these are available
+for a wide class of Gaussian regression models \citep{lian:etal:2008,baya:etal:2012} or may be accurately approximated in generalized linear models
+\citep{li:clyd:2018}.  
+For $p$ greater than 25-35, enumeration of $\G$ is infeasible, and Markov chain Monte Carlo (MCMC) methods are generally used to construct a sample from $\pi$ to estimate posterior inclusion probabilities
+(PIPs) $\pi_j = \Pr(\gamma_j = 1\mid\Y)$, model probabilities, and expectations of other functionals from the resulting sample of models in $\G$.
 
-The most widely used Markov Chain Monte Carlo methods for BVS use local proposals: at each iteration, add or delete one variable as in the random walk MC$^3$ algorithm of \citet{madi:york:1995} or Gibbs sampler on $\G$, SSVS, of  \citet{geor:mccu:1997}, or randomly swap an included variable for an
-excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011}.
-While \citet{yang:wain:jord:2016} provide conditions for rapid mixing of MCMC with add-delete-swap moves, convergence may be slow when $p$ is
-extremely large or many of the predictors are collinear, as at most two variables are changing at each iteration.  
+The most widely used Markov Chain Monte Carlo methods for BVS use local proposals: at each iteration, add or delete one variable, flipping $\gamma_j$ as in the random walk MC$^3$ algorithm of \citet{madi:york:1995} or Gibbs sampler on $\G$, SSVS, of  \citet{geor:mccu:1997} that proposes a new $\gamma_j$ from its full conditional. Such proposals have difficulties exploring multi-modal posteriors for large $p$; 
+randomly swapping an included variable for an
+excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011} improves exploration with correlated predictors. \citet{yang:wain:jord:2016} provide conditions for rapid mixing of MCMC with add-delete-swap moves, however, convergence may be slow in practice when $p$ is extremely large or many of the predictors are collinear, as at most two variables are changing at each iteration.   
 
 A key feature of many of the latest generation of Monte Carlo
 algorithms is the ability to adapt proposal distributions based on
-past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}. \citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
-rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard MCMC methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency compared to local MCMC with only add-delete-swap steps..  
+past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}.
+\citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
+rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard MCMC methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency compared to local MCMC methods with only add-delete-swap steps.  
 
 
 \citet{grif:latu:stee:2021} (GLS) consider proposals that flip each
@@ -184,84 +157,63 @@ indicator independently,
   q_{\mathbf{A},\mathbf{D}}(\g,\g') = \prod_{j=1}^p q_{A_j,D_j}(\gamma_j,\gamma_j'),
 \end{equation}
 where $q_{A_j,D_j}(0,1) = A_j$ (add) and $q_{A_j,D_j}(1,0) = D_j$
-(delete).  For a target under which the indicators are independent,
-$\pi(\g) = \prod_j\pi_j^{\gamma_j}(1-\pi_j)^{1-\gamma_j}$, every proposal
+(delete).  For an idealized target under which the indicators are independent,
+\begin{equation} \label{eq:ind-Bernoulli}
+\pi^{I}(\g) = \prod_j\pi_j^{\gamma_j}(1-\pi_j)^{1-\gamma_j}
+\end{equation}
+every proposal
 with
 \begin{equation}
   \label{eq:AD}
   \frac{A_j}{D_j} = \frac{\pi_j}{1-\pi_j}
 \end{equation}
-is accepted with probability one.  Two such proposals are the independence
-proposal, which draws each indicator afresh from a Bernoulli($\pi_j$),
-whatever its current value ($A_j = 1-D_j = \pi_j$), and the informed
-proposal,
-$A_j = \min\{1,\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, which
+is accepted with probability one. For such an independent target $\pi^I(\g)$, 
+GLS prove that the ``informed
+proposal'' with
+$A_j = \min\{1,\pi_j/(1-\pi_j)\}$ and $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, 
 maximizes the expected squared jumping distance and is optimal in the
-Peskun ordering \citep{pesk:1973} for additive functions (their
-Proposition~1).  As the $\pi_j$ are unknown, GLS adapt the proposal in
-two ways.  Their Algorithm~1, exploratory individual adaptation (EIA),
-adapts each $A_j$ and $D_j$ separately ($2p$ parameters) toward a range
-of acceptance rates.  Their Algorithm~2, adaptively scaled individual
-adaptation (ASI), which they recommend and which converges faster when
-$p$ is large,
-uses Rao--Blackwellized estimates of $\pi_j$ and a scale $\zeta$,
-$A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$,
-$D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, tuned to an acceptance
-rate; the gains over add--delete--swap reach three to four orders of
-magnitude for $p = 5000$.  Independent flips do not represent the
-dependence between indicators, and are exact only for targets with
-independent indicators (Lemma~\ref{lem:product}).
+Peskun ordering \citep{pesk:1973} for additive functions \citep[Proposition~1]{grif:latu:stee:2021}.  As the $\pi_j$ are unknown, GLS introduce a scale parameter $\zeta$ in
+$A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$ and
+$D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, that is tuned to an acceptance
+rate.  Their ASI algorithm provides demonstrable gains in efficiency of three to four orders of
+magnitude over the add--delete--swap algorithm  for $p = 5000$ for a target distributions on $\G$ with dependence.
 
-\paragraph{Dependent proposals.}  Any distribution on $\G$ is a product of
-conditional Bernoulli distributions,
+In practice, the posterior distribution will not have a product form as in Equation (\ref{eq:ind-Bernoulli}), however, any distribution $\pi$ on $\G$ may be represented as a product of
+{\it conditional Bernoulli distributions},
 \begin{equation}
   \label{eq:prop-bin}
-  \pi(\g) = \prod_{j=1}^p \rho_{j\mid<j}^{\gamma_j}\,(1-\rho_{j\mid<j})^{1-\gamma_j},
-  \qquad \rho_{j\mid<j} \equiv \Pr(\gamma_j = 1\mid\g_{<j}),
+  \pi(\g) = \prod_{j=1}^p \pi_{j\mid<j}^{\gamma_j}\,(1-\pi_{j\mid<j})^{1-\gamma_j},
+  \qquad \pi_{j\mid<j} \equiv \Pr_\pi(\gamma_j = 1\mid\g_{<j}),
 \end{equation}
 with $\g_{<j} = (\gamma_1,\dots,\gamma_{j-1})$: a binary tree with root
-$\gamma_1$ and branch probabilities $\rho_{j\mid<j}$.  Sampling from such
+$\gamma_1$ and branch probabilities $\pi_{j\mid<j}$, and motivates exploring proposal distributions $q(\g,\g')$ of the same form. Sampling from such
 a distribution costs the same order as sampling independent Bernoulli
-variables, but the
-tree has $2^p-1$ branch probabilities, and they must be modelled.
-\citet{scha:chop:2013} fit them by a sequence of logistic regressions
-inside a sequential Monte Carlo sampler.  They considered and set aside the
-linear regressions of \citet{quaq:2003}, because a fitted linear
-conditional need not be a probability; the logistic regressions, in turn,
-must be refitted by iterative reweighting and separate when most
-indicators are rarely one, so that they need a penalty.  In the
-comparisons of \citet{grif:latu:stee:2021} (arXiv version, Sections~4.3
-and~4.4), at equal computing time, the sampler of \citet{scha:chop:2013}
-was no more accurate than ASI or add--delete--swap on the problems of
-moderate size it was built for ($p$ from $79$ to $104$), and on the
-problems with $p$ of $22\,576$ and $79\,748$ its runs disagreed widely.
-That comparison is of whole algorithms (annealed sequential Monte Carlo
-against adaptive MCMC), not of the two families of conditionals; we
-compare the families directly in the companion paper \todo{cite Paper 2}.  We approximate the conditionals instead by
-recursive \emph{linear} regressions \citep{werm:1980}, from the mean and a
-Cholesky decomposition of the covariance of the indicators
-(Section~\ref{sec:recursive}): all the regressions come from one
-$p\times p$ matrix, which is updated by rank-one updates as models are
-drawn, and shrinkage toward the independent proposal makes it well
-conditioned.  This generalizes the local proposal of
-\citet{nott:kohn:2005}, who used the least-squares regression of
-$\gamma_j$ on $\g_{-j}$ as a fast approximation to its full conditional,
-to a global one; the family of distributions with linear conditionals is
-that of \citet{quaq:2003}.  The resulting proposal is used in an
-independence Metropolis--Hastings sampler (AMCMC below).  Other adaptive
-independence and mixture proposals are those of \citet{ji:schm:2013} and
-\citet{lamn:grif:stee:2013}.
+variables, however, the
+tree has $2^p-1$ unknown branch probabilities.
+\citet{scha:chop:2013} fit them by a sequence of logistic regressions with $p(p+1)/2$ parameters inside a sequential Monte Carlo sampler and discuss alternative approaches for learning an dependent Bernoulli proposal.
 
-\paragraph{The question.}  When can a dependent proposal do better than
-individual adaptation?  GLS's optimality is for targets with independent
-indicators, and
-their Proposition~2 gives conditions under which the indicators of all but
-the most important variables are nearly independent when $p$ is large.
+When can a dependent Bernoulli proposal do better than
+individual adaptation?  While GLS's optimality is for targets with independent
+indicators, their Proposition~2 gives conditions under which the indicators of
+all but the most important variables are nearly independent when $p$ is large, 
+as in \citet{yang:wain:jord:2016}. 
 The dependence that remains is among the variables that matter:
 collinear substitutes, suppressor pairs, factor levels and interactions
-under heredity, and the dependence that the model prior itself induces
-(the beta-binomial prior makes the indicators exchangeable, not
-independent).
+under heredity constraints, and the dependence that the model prior itself induces
+(the beta-binomial prior on $\g$ makes the indicators exchangeable, not
+independent). 
+
+To motivate the role of dependent proposals of the form \ref{eq:prop-bin}, we describe results from the simulation study  from \citet{yang:wain:jord:2016} used by GLS where two of variables with non-zero coefficients are either in or out together, resulting in poor mixing for the informed proposal. We then review couplings of two Bernoulli variables in
+(Section~\ref{sec:coupling-bern}), and show that the two classical
+single-variable moves for $\G$, the Gibbs sampler of SSVS and the
+add--delete move of MC$^3$, are two couplings of a variable with itself (Section~\ref{sec:coupling-single}).  GLS's
+proposal is the second coupling applied to every variable at once
+(Section~\ref{sec:coupling-gls}) and show how it may be 
+extended to a dependent $q$ (Section~\ref{sec:coupling-dep}). The mixtures of such kernels are never worse than its best component, leading to a defensive mixture for adaptive MCMC. We return to the simulated examples to show that the mixture of individually adapted proposals with the dependent mixture reduces the integrated autocorellation time.
+
+
+
+ 
 
 \paragraph{Contributions.}
 \begin{enumerate}
@@ -280,27 +232,14 @@ independent).
   least $(1-\delta)^B$; why the expected squared jumping distance is a
   misleading criterion for non-additive functionals (model probabilities);
   ergodicity of the adaptive versions.
-\item Algorithms (Section~\ref{sec:cabs-brief}; details in the companion paper \todo{cite Paper 2}): a single-stage adaptive
-  sampler that starts as ASI (an independent-Bernoulli proposal) and moves
-  to a dependent
-  proposal as the covariance of the indicators is learned, with the
-  conditionals updated by rank-1 updates of a Cholesky factor at
-  $O(n_v^2)$ per iteration for $n_v$ uncertain variables; the role of
-  shrinkage in avoiding a self-reinforcing learned dependence; a hybrid
-  proposal, dependent on the uncertain variables and individually adapted
-  on the rest, for large $p$.
+
 \item Exact comparisons on small problems, where every kernel is computed
   in full (Section~\ref{sec:exact}), and an empirical study at equal
   computing time, with an efficiency measure that does not need the
   trajectory of the chain (the companion paper \todo{cite Paper 2}).
 \end{enumerate}
 The samplers are implemented in C in the R package \code{BAS}
-\citep{bas:2024}.  Every estimate here is a Monte Carlo average along the
-chain.  The proposal $q$ can also be used to draw models independently,
-for importance sampling, or without replacement, with finite-population
-estimators \citep{clyd:ghos:litt:2011,clyd:ghos:2012}; that is the subject
-of a companion paper.
-
+\citep{bas:2024}. 
 %=====================================================================
 
 \section{Dependent-Bernoulli proposals}
@@ -365,6 +304,31 @@ probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
 \subsection{A dependent-Bernoulli family: recursive regressions}
 \label{sec:recursive}
 
+They considered and set aside the
+linear regressions of \citet{quaq:2003}, because a fitted linear
+conditional need not be a probability; the logistic regressions, in turn,
+must be refitted by iterative reweighting and separate when most
+indicators are rarely one, so that they need a penalty.  In the
+comparisons of \citet{grif:latu:stee:2021} (arXiv version, Sections~4.3
+and~4.4), at equal computing time, the sampler of \citet{scha:chop:2013}
+was no more accurate than ASI or add--delete--swap on the problems of
+moderate size it was built for ($p$ from $79$ to $104$), and on the
+problems with $p$ of $22\,576$ and $79\,748$ its runs disagreed widely.
+That comparison is of whole algorithms (annealed sequential Monte Carlo
+against adaptive MCMC), not of the two families of conditionals; we
+compare the families directly in the companion paper \todo{cite Paper 2}.  We approximate the conditionals instead by
+recursive \emph{linear} regressions \citep{werm:1980}, from the mean and a
+Cholesky decomposition of the covariance of the indicators
+(Section~\ref{sec:recursive}): all the regressions come from one
+$p\times p$ matrix, which is updated by rank-one updates as models are
+drawn, and shrinkage toward the independent proposal makes it well
+conditioned.  This generalizes the local proposal of
+\citet{nott:kohn:2005}, who used the least-squares regression of
+$\gamma_j$ on $\g_{-j}$ as a fast approximation to its full conditional,
+to a global one; the family of distributions with linear conditionals is
+that of \citet{quaq:2003}.  The resulting proposal is used in an
+independence Metropolis--Hastings sampler (AMCMC below).  
+
 As $\rho_{j\mid<j} = \E[\gamma_j\mid\g_{<j}]$, we approximate the
 conditional expectations by those of a Gaussian vector with the same mean
 $\bfpi = \E[\g]$ and covariance $\bfSigma = \Cov[\g]$.  With the modified
@@ -425,16 +389,7 @@ sample covariance $\bfS^{(t)}$ (Section~\ref{sec:cabs-brief}).
 \section{Coupled proposals}
 \label{sec:coupling}
 
-This section builds the proposal of CABS in four steps.  We first recall
-what a coupling of two Bernoulli variables is
-(Section~\ref{sec:coupling-bern}).  We then show that the two classical
-single-variable moves for $\G$, the Gibbs sampler of SSVS and the
-add--delete move of MC$^3$, are two couplings of a variable with itself,
-and why the second is better (Section~\ref{sec:coupling-single}).  GLS's
-proposal is the second coupling applied to every variable at once
-(Section~\ref{sec:coupling-gls}), although GLS derive it from detailed
-balance and do not describe it as a coupling.  Seen as a coupling, it
-extends to a dependent $q$ (Section~\ref{sec:coupling-dep}).
+This section builds the proposal of CABS in four steps.  
 
 \subsection{Couplings of two Bernoulli variables}
 \label{sec:coupling-bern}
@@ -547,6 +502,25 @@ the antithetic one is optimal in this sense
 
 \subsection{ASI's proposal as a coupling}
 \label{sec:coupling-gls}
+
+Two such proposals are the independence
+proposal, which draws each indicator afresh from a Bernoulli($\pi_j$),
+whatever its current value ($A_j = 1-D_j = \pi_j$), and the informed
+proposal,
+$A_j = \min\{1,\pi_j/(1-\pi_j)\}$, $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, which
+maximizes the expected squared jumping distance and is optimal in the
+Peskun ordering \citep{pesk:1973} for additive functions (their
+Proposition~1).  As the $\pi_j$ are unknown, GLS adapt the proposal in
+two ways.  Their Algorithm~1, exploratory individual adaptation (EIA),
+adapts each $A_j$ and $D_j$ separately ($2p$ parameters) toward a range
+of acceptance rates.  Their Algorithm~2, adaptively scaled individual
+adaptation (ASI), which they recommend and which converges faster when
+$p$ is large,
+uses Rao--Blackwellized estimates of $\pi_j$ and a scale $\zeta$,
+$A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$,
+$D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, tuned to an acceptance
+rate; the gains over add--delete--swap reach three to four orders of
+magnitude for $p = 5000$. 
 
 GLS's proposal (\ref{eq:prop}) changes every indicator at once,
 independently, moving $0\to1$ with probability $A_j$ and $1\to0$ with
