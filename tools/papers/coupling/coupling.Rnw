@@ -120,7 +120,16 @@ reduces its integrated autocorrelation time from about $200$ to $17$.
 \todo{Final numbers after the p = 500 runs.}
 \end{abstract}
 
-
+% intro outline
+% Idea antithetic random variables reduce variance in MC over pairs of independent;
+% may be repesented as a coupling
+% when used on the transition prob represents Gibbs draws and  random walk
+% example in ASI's informed proposal
+%  when q = pi, independent is perfect sampling, but antithetic optimal 
+%  pi is not product form
+%  consider q's of conditional Bernoullis  - if q = pi we have perfect sampling,
+%  antithetic coupling optimal 
+%  mixtures
 \section{Introduction}
 \label{sec:intro}
 

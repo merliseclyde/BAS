@@ -6,6 +6,10 @@
 # which uses no y), for the coefficient priors
 #   gls        ridge_fixed(100, scaled.X = FALSE)         (Griffin et al.)
 #   hg-scaled  ridge_hyper_g(3, scaled.X = TRUE)
+#   ridge100s  ridge_fixed(100, scaled.X = TRUE)          (Liang et al., PARNI)
+#   jzs        "JZS" (the default of bas.lm)
+#   g-sqrtn    "g-prior" with g = sqrt(n)    (Porwal and Raftery, 2022)
+#   eb-local   "EB-local"                    (Porwal and Raftery, 2022)
 # crossed with the model priors
 #   bern       Bernoulli(0.05)
 #   bb5        beta.binomial(1, (p - 5)/5)  (5 expected variables)
@@ -26,7 +30,14 @@
 # sd of the fold RMSEs / sqrt(folds)), the RMS error of each chain's BMA
 # (rmse.BMA.chains: mean, and mc.sd: sd over the chains), the same for the
 # MPM of each chain, the posterior mean and MPM sizes (means over folds and
-# chains), and the CPU time.
+# chains), and the CPU time.  dep.mean and dep.max: the dependence among
+# the inclusion indicators in the posterior, the mean and largest absolute
+# correlation (weighted by the MCMC frequencies) between the indicators with
+# PIP in (0.05, 0.95), n.uncertain of them; dep.mi = -log det(R) / 2 / n.uncertain,
+# the Gaussian approximation of their total correlation per indicator (0
+# under independence).  Means over folds and chains.  cv-folds.csv holds
+# the RMSE of each fold (BMA averaged over the chains), for paired
+# comparisons between priors.
 args <- commandArgs(TRUE)
 opt <- function(name, default) {
   a <- grep(paste0("^--", name, "="), args, value = TRUE)
@@ -46,6 +57,7 @@ dir.create(file.path(out, "folds"), recursive = TRUE, showWarnings = FALSE)
 summarize <- function() {
   f <- list.files(file.path(out, "folds"), "[.]rds$", full.names = TRUE)
   R <- lapply(f, readRDS)
+  FR <- NULL
   key <- unique(do.call(rbind, lapply(R, function(r)
     data.frame(case = r$case, prior = r$prior, stringsAsFactors = FALSE))))
   S <- do.call(rbind, lapply(seq_len(nrow(key)), function(i) {
@@ -64,6 +76,10 @@ summarize <- function() {
     chain.rmse <- function(w) sapply(ch, function(c)
       sqrt(mean(unlist(lapply(folds, function(f) { r <- get(f, c); r$y - r[[w]] }))^2)))
     cb <- chain.rmse("BMA"); cm <- chain.rmse("MPM")
+    m.of <- function(nm) mean(unlist(lapply(rr, function(r)
+      if (is.null(r[[nm]])) NA else r[[nm]])), na.rm = TRUE)
+    FR <<- rbind(FR, data.frame(case = key$case[i], prior = key$prior[i],
+                                fold = folds, rmse = fold.rmse))
     data.frame(case = key$case[i], prior = key$prior[i], folds = length(folds),
                chains = length(ch),
                rmse.BMA = sqrt(mean(e^2)), se.BMA = sd(fold.rmse) / sqrt(length(folds)),
@@ -72,16 +88,32 @@ summarize <- function() {
                size = mean(sapply(rr, `[[`, "size")),
                size.MPM = mean(sapply(rr, `[[`, "size.MPM")),
                models = mean(sapply(rr, `[[`, "models")),
+               n.uncertain = m.of("n.uncertain"), dep.mean = m.of("dep.mean"),
+               dep.max = m.of("dep.max"), dep.mi = m.of("dep.mi"),
                cpu = sum(sapply(rr, `[[`, "cpu")))
   }))
   S <- S[order(S$case, S$prior), ]
   write.csv(S, file.path(out, "cv-summary.csv"), row.names = FALSE)
+  write.csv(FR, file.path(out, "cv-folds.csv"), row.names = FALSE)
   S[] <- lapply(S, function(x) if (is.numeric(x)) signif(x, 3) else x)
   print(S, row.names = FALSE)
 }
 if ("--summary" %in% args) { summarize(); quit(save = "no") }
 
 suppressMessages(library(BAS, lib.loc = lib))
+
+# the dependence among the uncertain inclusion indicators (see above)
+indicator_dependence <- function(fit) {
+  pip <- fit$probne0.MCMC[-1]
+  u <- which(pip > 0.05 & pip < 0.95)
+  if (length(u) < 2) return(list(n.uncertain = length(u), dep.mean = NA,
+                                 dep.max = NA, dep.mi = NA))
+  Z <- t(vapply(fit$which, function(w) as.numeric(u %in% w), numeric(length(u))))
+  R <- cov.wt(Z, wt = fit$freq / sum(fit$freq), cor = TRUE)$cor
+  off <- abs(R[upper.tri(R)])
+  list(n.uncertain = length(u), dep.mean = mean(off), dep.max = max(off),
+       dep.mi = -0.5 * as.numeric(determinant(R)$modulus) / length(u))
+}
 local({
   e <- new.env(); sys.source("tools/benchmarks/cases.R", envir = e)
   cs <- e$tier2_cases()
@@ -111,17 +143,23 @@ res <- parallel::mclapply(seq_len(nrow(jobs)), function(i) {
   } else {
     p <- ncol(model.matrix(case$formula, train)) - 1
     prior <- switch(j$beta, "gls" = ridge_fixed(100, scaled.X = FALSE),
-                    "hg-scaled" = ridge_hyper_g(3, scaled.X = TRUE))
+                    "hg-scaled" = ridge_hyper_g(3, scaled.X = TRUE),
+                    "ridge100s" = ridge_fixed(100, scaled.X = TRUE),
+                    "jzs" = "JZS", "g-sqrtn" = "g-prior", "eb-local" = "EB-local",
+                    stop("unknown beta prior: ", j$beta))
+    alpha <- if (j$beta == "g-sqrtn") sqrt(nrow(train)) else NULL
     mp <- switch(j$gamma, "bern" = Bernoulli(0.05), "bb5" = beta.binomial(1, (p - 5) / 5),
                  "bb" = beta.binomial(1, 1))
     set.seed(1000 * j$chain + j$fold)
-    fit <- bas.lm(case$formula, data = train, prior = prior, modelprior = mp, method = "MCMC",
-                  MCMC.iterations = iterations, burnin.iterations = iterations / 10,
-                  coefficients = FALSE)
+    fit <- do.call(bas.lm, c(list(case$formula, data = train, prior = prior, modelprior = mp,
+                  method = "MCMC", MCMC.iterations = iterations,
+                  burnin.iterations = iterations / 10, coefficients = FALSE),
+                  if (!is.null(alpha)) list(alpha = alpha)))
     r <- list(BMA = predict(fit, newdata = test, estimator = "BMA")$fit,
               MPM = predict(fit, newdata = test, estimator = "MPM")$fit,
               size = sum(fit$probne0[-1]), size.MPM = sum(fit$probne0[-1] > 0.5),
               models = fit$n.models)
+    r <- c(r, indicator_dependence(fit))
   }
   tm <- proc.time() - t0
   r <- c(r, list(case = j$case, prior = prior.name, fold = j$fold, chain = j$chain,

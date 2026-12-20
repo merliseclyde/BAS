@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  20 DEC 2026 00:42
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  20 DEC 2026 10:10
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -707,8 +707,8 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 LaTeX Font Info:    External font `lmex10' loaded for size
 (Font)              <5> on input line 132.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <10.95> on input line 156.
-LaTeX Font Info:    Trying to load font information for T1+lmss on input line 167.
+(Font)              <10.95> on input line 165.
+LaTeX Font Info:    Trying to load font information for T1+lmss on input line 176.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmss.fd
 File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -718,7 +718,7 @@ File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 {/Users/clyde/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}]
 
 [2]
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 295.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 304.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -728,7 +728,7 @@ File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [4]
 
 [5]
-LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 468.
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 477.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
 File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -736,7 +736,7 @@ File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [6{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
 
 [7]
-Underfull \hbox (badness 1194) in paragraph at lines 647--652
+Underfull \hbox (badness 1194) in paragraph at lines 656--661
 [][]\T1/lmr/bx/n/10.95 Proposition 1 \T1/lmr/m/n/10.95 (Re-versibil-ity)\T1/lmr/bx/n/10.95 . []\T1/lmr/m/it/10.95 If $\OML/lmm/m/it/10.95 J$ \T1/lmr/m/it/10.95 is sym-met-ric, $\OML/lmm/m/it/10.95 K[]$ \T1/lmr/m/it/10.95 is $\OML/lmm/m/it/10.95 q$\T1/lmr/m/it/10.95 -reversible: $\OML/lmm/m/it/10.95 q\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OT1/lmr/m/n/10.95 )\OML/lmm/m/it/10.95 K[]\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OML/lmm/m/it/10.95 ; \OML/lmm/b/it/10.95 ^^M[]\OT1/lmr/m/n/10.95 ) =
  []
 
@@ -752,14 +752,14 @@ Underfull \hbox (badness 1194) in paragraph at lines 647--652
 
 [12]
 LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
-(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1014.
+(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1023.
 
 
 [13]
 
 [14]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 1180.
+(Font)              <9> on input line 1189.
 
 
 [15]
@@ -772,17 +772,17 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 
 [19]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <14.4> on input line 1524.
+(Font)              <14.4> on input line 1533.
 
 pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1555 ...$\zeta$ drawn afresh at each iteration.}
+l.1564 ...$\zeta$ drawn afresh at each iteration.}
                                                   \label{tab:exact}
 pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1555 ...$\zeta$ drawn afresh at each iteration.}
+l.1564 ...$\zeta$ drawn afresh at each iteration.}
                                                   \label{tab:exact}
 
 [20
@@ -793,22 +793,22 @@ l.1555 ...$\zeta$ drawn afresh at each iteration.}
 pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1671 ...\zeta = 0$) never moves and is omitted.}
+l.1680 ...\zeta = 0$) never moves and is omitted.}
                                                   \label{tab:exact-pair-full}
 pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1671 ...\zeta = 0$) never moves and is omitted.}
+l.1680 ...\zeta = 0$) never moves and is omitted.}
                                                   \label{tab:exact-pair-full}
 pdfTeX warning (ext4): destination with the same identifier (name{table.3}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1699 ... replicates (50 for $n = 1000$, SNR 1).}
+l.1708 ... replicates (50 for $n = 1000$, SNR 1).}
                                                   \label{tab:cases}
 pdfTeX warning (ext4): destination with the same identifier (name{table.3}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1699 ... replicates (50 for $n = 1000$, SNR 1).}
+l.1708 ... replicates (50 for $n = 1000$, SNR 1).}
                                                   \label{tab:cases}
 
 [22]
