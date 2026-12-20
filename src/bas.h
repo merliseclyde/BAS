@@ -535,6 +535,11 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n, int p, int nob
                      int *posS, double *A, double *b, double *beta, double *w,
                      double *cond, model_cache *cache);
 
+double asi_logprior(int *model, int pm, int p, SEXP modelprior,
+                    int noInclusionIs1, SEXP Rparents);
+double asi_prior_inclusion(struct Var *vars, int n, int p, SEXP modelprior,
+                           int noInclusionIs1, int *S);
+
 int *GetModel_m(SEXP Rmodel_m, int *model, int p);
 
 void CreateTree(NODEPTR branch, struct Var *vars, int *bestmodel,

@@ -5,12 +5,18 @@
 #   Rscript tools/benchmarks/run.R [--tier=1] [--lib=PATH] [--out=DIR] [--reps=10]
 #                                  [--cores=2] [--cases=a,b] [--methods=a,b]
 #                                  [--ref.iterations=2000000] [--heredity]
+#                                  [--prior=jzs-bb11|jzs-bb1-19|ridge100-bern05]
 #
 # --heredity: the cases of heredity_cases() (ozone54h, protein84h,
 # Boston103h; tier 2 budgets and references) with force.heredity = TRUE in
-# every call to bas.lm(), the references included.  ASI ignores
-# force.heredity (with a warning) and AMCMC-IS refuses it, so leave them out
-# of --methods.
+# every call to bas.lm(), the references included.  AMCMC-IS refuses
+# force.heredity, so leave it out of --methods.
+#
+# --prior: jzs-bb11 (BAS's defaults, JZS and beta-binomial(1, 1)), jzs-bb1-19
+# (JZS and beta-binomial(1, 19), prior mean inclusion 0.05) or
+# ridge100-bern05 (the prior of Liang, Livingstone and Griffin's real data
+# examples: beta ~ N(0, 100 sigma^2 I) on the standardized predictors, and
+# Bernoulli(0.05)).
 #
 # AMCMC variants AMCMC[-r][-n<c>p][-l<d>|-a<d>] (any c, one digit d): -r,
 # amcmc.control$delta.relative = 0.5; -n<c>p, lambda = p + 1 + c p (the
@@ -26,7 +32,11 @@
 # MCMC+BAS has a burnin of M/4 and M training iterations (2M for
 # MCMC+BAS-dep-2M); ASI runs 2M iterations after a burnin of M/2, with the
 # settings of Griffin et al. (25 chains; ASI-init starts them at the null
-# model; ASI-RB with asi.control = list(RB = TRUE)).  AMCMC-4x is AMCMC with
+# model; ASI-RB with asi.control = list(RB = TRUE)); PARNI and PARNI-RB
+# (parni.control = list(RB = TRUE)) the same, with the settings of Liang,
+# Livingstone and Griffin (25 chains, Kiefer-Wolfowitz adaptation of omega;
+# an iteration costs one marginal likelihood per variable of its
+# neighbourhood, so compare them at equal CPU time).  AMCMC-4x is AMCMC with
 # four times the budget (equal time); AMCMC-RB has amcmc.control =
 # list(RB.all = TRUE); AMCMC-noreorder has list(reorder = 0) (the column order
 # of X); AMCMC-init0.1 has initprobs 0.1 (the mean of the first proposal
@@ -80,6 +90,9 @@ ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
 ref_methods <- strsplit(opt("ref.methods", "MCMC,AMCMC-RB"), ",")[[1]]
 heredity <- "--heredity" %in% args
 if (heredity) tier <- 2L
+# --prior: the priors of every call to bas.lm(), the references included
+# (default: BAS's, JZS with beta-binomial(1, 1)); use a separate --out for each
+prior_set <- opt("prior", "jzs-bb11")
 
 if (!is.na(lib)) {
   suppressMessages(library(BAS, lib.loc = lib))
@@ -87,8 +100,15 @@ if (!is.na(lib)) {
   suppressMessages(library(BAS))
 }
 source(file.path("tools", "benchmarks", "cases.R"))
-if (heredity) {
-  bas.lm <- function(...) BAS::bas.lm(..., force.heredity = TRUE)
+prior_args <- switch(prior_set,
+  "jzs-bb11" = list(),
+  "jzs-bb1-19" = list(prior = "JZS", modelprior = beta.binomial(1, 19)),
+  "ridge100-bern05" = list(prior = "ridge-fixed", alpha = 100,
+                           modelprior = Bernoulli(0.05)),
+  stop("unknown --prior: ", prior_set))
+extra_args <- c(prior_args, if (heredity) list(force.heredity = TRUE))
+if (length(extra_args) > 0) {
+  bas.lm <- function(...) do.call(BAS::bas.lm, c(list(...), extra_args))
 }
 dir.create(file.path(out, "tasks"), recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(out, "truth"), recursive = TRUE, showWarnings = FALSE)
@@ -200,7 +220,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init", "PARNI", "PARNI-RB")
 
 # AMCMC[-r][-n<c>p][-l<d>|-a<d>]: the default AMCMC with amcmc.control$delta.relative =
 # 0.5 (-r), lambda = p + 1 + c p (-n<c>p), a prior worth c p observations,
@@ -290,7 +310,12 @@ run_sampler <- function(case, method, M, p) {
                         burnin.iterations = max(1, M %/% 2),
                         asi.control = list(start = "initial")),
     "ASI-RB" = bas.lm(f, data = d, method = "ASI", MCMC.iterations = 2 * M,
-                      burnin.iterations = max(1, M %/% 2), asi.control = list(RB = TRUE))
+                      burnin.iterations = max(1, M %/% 2), asi.control = list(RB = TRUE)),
+    "PARNI" = bas.lm(f, data = d, method = "PARNI", MCMC.iterations = 2 * M,
+                     burnin.iterations = max(1, M %/% 2)),
+    "PARNI-RB" = bas.lm(f, data = d, method = "PARNI", MCMC.iterations = 2 * M,
+                        burnin.iterations = max(1, M %/% 2),
+                        parni.control = list(RB = TRUE))
   )
 }
 
@@ -310,9 +335,9 @@ estimators_for <- function(f, method, M) {
     "AMCMC-init0.1" = , "AMCMC-init10p" = ,
     "AMCMC-1ch" = , "AMCMC-2ch" = , "AMCMC-4ch" = , "AMCMC-2ch-same" = , "AMCMC-ads" = , "AMCMC-asi" = ,
     "AMCMC-ads-local" = , "AMCMC-4x-ads" = list(freq = freq, renorm = renorm),
-    "ASI" = , "ASI-init" = list(freq = freq, renorm = renorm),
+    "ASI" = , "ASI-init" = , "PARNI" = list(freq = freq, renorm = renorm),
     # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest
-    "AMCMC-RB" = , "ASI-RB" = list(freq = freq, renorm = renorm,
+    "AMCMC-RB" = , "ASI-RB" = , "PARNI-RB" = list(freq = freq, renorm = renorm,
                                    RB = modifyList(freq, list(pip = f$probne0.RB))),
     "MCMC+BAS" = , "MCMC+BAS-dep" = , "MCMC+BAS-dep-2M" = list(
       renorm = renorm,

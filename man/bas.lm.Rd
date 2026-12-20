@@ -38,6 +38,7 @@ bas.lm(
   bfps.model = NULL,
   tree.prob = c("independent", "dependent"),
   asi.control = list(),
+  parni.control = list(),
   amcmc.control = list(),
   FPS = NULL,
   force.heredity = FALSE,
@@ -260,6 +261,25 @@ moves flip columns independently), the chains' initial models drawn from
 the prior inclusion probability are reduced to their largest submodels
 that satisfy heredity, and the Rao-Blackwellized conditional of a column whose flip
 alone breaks heredity is 0 or 1.
+\item "PARNI" the pointwise adaptive random neighbourhood informed sampler
+of Liang, Livingstone and Griffin (2022), following their R code (without
+tempering): each of several chains, which start as ASI's, draws a
+neighbourhood of variables, each with probability
+\eqn{\min\{1, \hat\pi_j/(1-\hat\pi_j)\}} if excluded and
+\eqn{\min\{1, (1-\hat\pi_j)/\hat\pi_j\}} if included, visits them in a
+random order, and flips each with a locally balanced (informed)
+probability from the posterior of the model with it flipped, with a
+weight \eqn{\omega} adapted to the jumping distance; the proposal is
+accepted with the ratio of the normalizing constants of these choices
+on the forward and reverse paths.  An iteration costs one marginal
+likelihood for each variable of the neighbourhood (\code{n.evals}
+counts them).  The estimates \eqn{\hat\pi_j} average the
+Rao-Blackwellized conditionals of the chains' models in the burnin and are
+then fixed (see \code{parni.control}); the estimates of the inclusion
+probabilities are the frequencies after the burnin.  \code{burnin.iterations}
+and \code{MCMC.iterations} are totals over the chains.  With
+\code{force.heredity = TRUE} a flip to a model that breaks heredity has
+probability 0, and the chains start as ASI's.
 }}
 
 \item{update}{number of iterations between potential updates of the sampling
@@ -492,6 +512,23 @@ starts at a large model can be trapped there: the proposal drops most of
 its variables at once, and the correction for the reverse move rejects
 it; "initial" avoids this.  Ignored with the other methods.}
 
+\item{parni.control}{a list of settings for \code{method = "PARNI"}, with
+the defaults of the examples of Liang, Livingstone and Griffin (2022):
+\code{nchains} (default 25); \code{kappa}, the estimates of the
+inclusion probabilities are kept in [kappa, 1 - kappa] (default 0.001);
+\code{omega.init} (default 0.5); \code{omega.adapt}, "kw" (default),
+Kiefer-Wolfowitz on the expected jumping distance (half of the chains,
+chosen at random each iteration, use a larger and half a smaller
+\eqn{\omega}; at least two chains), "rm", Robbins-Monro to an acceptance
+rate, or "fixed"; \code{omega.par}, the exponents of the steps (default
+\code{c(-1, -0.5)} for "kw", and for "rm" the exponent and the target
+acceptance rate, \code{c(-0.7, 0.65)}); \code{balance}, the balancing
+function, "hastings" (default, \eqn{\min(1, r)}) or "barker"
+(\eqn{r/(1+r)}); \code{RB}, TRUE to also average the Rao-Blackwellized
+conditionals after the burnin (\code{probne0.RB}; default FALSE); and
+\code{start}, "prior" (default) or "initial", as for ASI.  Ignored with
+the other methods.}
+
 \item{amcmc.control}{a list of settings for \code{method = "AMCMC"}:
 \code{zeta}, in [0, 1], the weight of the antithetic coupling of the
 proposal with the current model (default 1; smaller values make smaller
@@ -649,8 +686,9 @@ linear terms.  (With a factor \code{g}, R codes \code{g:x} with every level of
 needs, aliased with the linear term.)  Terms in
 \code{include.always} are included with the terms they require (with a warning
 if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
-\code{"MCMC"}, \code{"MCMC+BAS"}, \code{"AMCMC"} and \code{"ASI"}, but not
-\code{"deterministic"}, where it is ignored with a warning.
+\code{"MCMC"}, \code{"MCMC+BAS"}, \code{"AMCMC"}, \code{"ASI"} and
+\code{"PARNI"}, but not \code{"deterministic"}, where it is ignored with a
+warning.
 The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
 \code{poly()}).  For \code{"AMCMC"} the models that break the constraints
 have prior probability 0: its coupled proposal orders the columns so that a
@@ -753,6 +791,11 @@ inclusion probabilities, the averages over the iterations counted of the
 conditional probabilities of each variable given the others}
 \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 proposals that changed the model, and the final scale of the proposal}
+\item{accept, omega, n.evals, esjd}{with \code{method = "PARNI"}, the mean
+acceptance probability of the proposals that changed the model, the final
+\eqn{\omega}, the number of marginal likelihoods computed, and the mean
+after the burnin of the acceptance probability times the number of
+variables changed}
 \item{amcmc.chain.diff}{with \code{method = "AMCMC"}, how far apart the
 chains are at the end of the burnin, when their proposals are pooled: the
 largest (\code{max}) and the root mean square (\code{rms}) over the
@@ -1046,6 +1089,11 @@ Griffin, J. E., Latuszynski, K. G. and Steel, M. F. J. (2021) In search of
 lost mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
 variable selection with very large p.  Biometrika, 108 (1), 53-69.
 \doi{10.1093/biomet/asaa055}
+
+Liang, X., Livingstone, S. and Griffin, J. (2022) Adaptive random
+neighbourhood informed Markov chain Monte Carlo for high-dimensional
+Bayesian variable selection.  Statistics and Computing, 32 (5), 84.
+\doi{10.1007/s11222-022-10137-8}
 
 Clyde, M. and George, E. I. (2004) Model Uncertainty. Statist. Sci., 19,
 81-94. \cr \doi{10.1214/088342304000000035}

@@ -363,6 +363,25 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' the prior inclusion probability are reduced to their largest submodels
 #' that satisfy heredity, and the Rao-Blackwellized conditional of a column whose flip
 #' alone breaks heredity is 0 or 1.
+#' \item "PARNI" the pointwise adaptive random neighbourhood informed sampler
+#' of Liang, Livingstone and Griffin (2022), following their R code (without
+#' tempering): each of several chains, which start as ASI's, draws a
+#' neighbourhood of variables, each with probability
+#' \eqn{\min\{1, \hat\pi_j/(1-\hat\pi_j)\}} if excluded and
+#' \eqn{\min\{1, (1-\hat\pi_j)/\hat\pi_j\}} if included, visits them in a
+#' random order, and flips each with a locally balanced (informed)
+#' probability from the posterior of the model with it flipped, with a
+#' weight \eqn{\omega} adapted to the jumping distance; the proposal is
+#' accepted with the ratio of the normalizing constants of these choices
+#' on the forward and reverse paths.  An iteration costs one marginal
+#' likelihood for each variable of the neighbourhood (\code{n.evals}
+#' counts them).  The estimates \eqn{\hat\pi_j} average the
+#' Rao-Blackwellized conditionals of the chains' models in the burnin and are
+#' then fixed (see \code{parni.control}); the estimates of the inclusion
+#' probabilities are the frequencies after the burnin.  \code{burnin.iterations}
+#' and \code{MCMC.iterations} are totals over the chains.  With
+#' \code{force.heredity = TRUE} a flip to a model that breaks heredity has
+#' probability 0, and the chains start as ASI's.
 #' }
 #' @param update number of iterations between potential updates of the sampling
 #' probabilities for method "BAS" or "MCMC+BAS". If NULL do not update, otherwise the
@@ -576,6 +595,22 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' starts at a large model can be trapped there: the proposal drops most of
 #' its variables at once, and the correction for the reverse move rejects
 #' it; "initial" avoids this.  Ignored with the other methods.
+#' @param parni.control a list of settings for \code{method = "PARNI"}, with
+#' the defaults of the examples of Liang, Livingstone and Griffin (2022):
+#' \code{nchains} (default 25); \code{kappa}, the estimates of the
+#' inclusion probabilities are kept in [kappa, 1 - kappa] (default 0.001);
+#' \code{omega.init} (default 0.5); \code{omega.adapt}, "kw" (default),
+#' Kiefer-Wolfowitz on the expected jumping distance (half of the chains,
+#' chosen at random each iteration, use a larger and half a smaller
+#' \eqn{\omega}; at least two chains), "rm", Robbins-Monro to an acceptance
+#' rate, or "fixed"; \code{omega.par}, the exponents of the steps (default
+#' \code{c(-1, -0.5)} for "kw", and for "rm" the exponent and the target
+#' acceptance rate, \code{c(-0.7, 0.65)}); \code{balance}, the balancing
+#' function, "hastings" (default, \eqn{\min(1, r)}) or "barker"
+#' (\eqn{r/(1+r)}); \code{RB}, TRUE to also average the Rao-Blackwellized
+#' conditionals after the burnin (\code{probne0.RB}; default FALSE); and
+#' \code{start}, "prior" (default) or "initial", as for ASI.  Ignored with
+#' the other methods.
 #' @param amcmc.control a list of settings for \code{method = "AMCMC"}:
 #' \code{zeta}, in [0, 1], the weight of the antithetic coupling of the
 #' proposal with the current model (default 1; smaller values make smaller
@@ -735,8 +770,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' needs, aliased with the linear term.)  Terms in
 #' \code{include.always} are included with the terms they require (with a warning
 #' if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
-#' \code{"MCMC"}, \code{"MCMC+BAS"}, \code{"AMCMC"} and \code{"ASI"}, but not
-#' \code{"deterministic"}, where it is ignored with a warning.
+#' \code{"MCMC"}, \code{"MCMC+BAS"}, \code{"AMCMC"}, \code{"ASI"} and
+#' \code{"PARNI"}, but not \code{"deterministic"}, where it is ignored with a
+#' warning.
 #' The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
 #' \code{poly()}).  For \code{"AMCMC"} the models that break the constraints
 #' have prior probability 0: its coupled proposal orders the columns so that a
@@ -825,6 +861,11 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' conditional probabilities of each variable given the others}
 #' \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 #' proposals that changed the model, and the final scale of the proposal}
+#' \item{accept, omega, n.evals, esjd}{with \code{method = "PARNI"}, the mean
+#' acceptance probability of the proposals that changed the model, the final
+#' \eqn{\omega}, the number of marginal likelihoods computed, and the mean
+#' after the burnin of the acceptance probability times the number of
+#' variables changed}
 #' \item{amcmc.chain.diff}{with \code{method = "AMCMC"}, how far apart the
 #' chains are at the end of the burnin, when their proposals are pooled: the
 #' largest (\code{max}) and the root mean square (\code{rms}) over the
@@ -910,6 +951,11 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' lost mixing time: adaptive Markov chain Monte Carlo schemes for Bayesian
 #' variable selection with very large p.  Biometrika, 108 (1), 53-69.
 #' \doi{10.1093/biomet/asaa055}
+#'
+#' Liang, X., Livingstone, S. and Griffin, J. (2022) Adaptive random
+#' neighbourhood informed Markov chain Monte Carlo for high-dimensional
+#' Bayesian variable selection.  Statistics and Computing, 32 (5), 84.
+#' \doi{10.1007/s11222-022-10137-8}
 #'
 #' Clyde, M. and George, E. I. (2004) Model Uncertainty. Statist. Sci., 19,
 #' 81-94. \cr \doi{10.1214/088342304000000035}
@@ -1094,6 +1140,7 @@ bas.lm <- function(formula,
                    bfps.model = NULL,
                    tree.prob = c("independent", "dependent"),
                    asi.control = list(),
+                   parni.control = list(),
                    amcmc.control = list(),
                    FPS = NULL,
                    force.heredity = FALSE,
@@ -1178,7 +1225,7 @@ bas.lm <- function(formula,
     )
   }
 
-  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC", "ASI"))) {
+  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI"))) {
     stop(paste("No available sampling method:", method))
   }
 
@@ -1200,7 +1247,7 @@ bas.lm <- function(formula,
   # hyperparameters) given the model, handle the single-model case here
   # instead of switching methods.
   single.model <- !is.null(n.models) && n.models == 1
-  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC", "ASI")) {
+  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI")) {
     method <- "BAS"
     call$method <- "BAS"   # so that methods for the object use the BAS output
     importance.sampling <- FALSE  # only used with method = "AMCMC"
@@ -1228,6 +1275,7 @@ bas.lm <- function(formula,
   keep.first.stage <- pp$keep.first.stage
   tree.prob <- match.arg(tree.prob)
   asi <- .asi.control(asi.control)
+  parni <- .parni.control(parni.control)
   amc <- .amcmc.control(amcmc.control, isTRUE(importance.sampling))
   if (method == "AMCMC" && !is.null(amc$active) && isTRUE(importance.sampling)) {
     stop("amcmc.control$active is not implemented with importance.sampling = TRUE")
@@ -1236,8 +1284,10 @@ bas.lm <- function(formula,
   # probabilities use g at its posterior mode in each model (a plug-in):
   # fine for training the proposal of AMCMC, not as estimates
   if (prior %in% c("ridge-half-cauchy", "ridge-hyper-g") &&
-      ((method == "ASI" && asi$RB) || (method == "AMCMC" && amc$RB.all))) {
-    stop("the Rao-Blackwellized estimates (asi.control$RB, amcmc.control$RB.all) ",
+      ((method == "ASI" && asi$RB) || (method == "PARNI" && parni$RB) ||
+       (method == "AMCMC" && amc$RB.all))) {
+    stop("the Rao-Blackwellized estimates (asi.control$RB, parni.control$RB, ",
+         "amcmc.control$RB.all) ",
          "are not available with prior = \"", prior, "\"")
   }
   if (length(amcmc.control) > 0 && method != "AMCMC") {
@@ -1246,6 +1296,10 @@ bas.lm <- function(formula,
   }
   if (length(asi.control) > 0 && method != "ASI") {
     warning("asi.control is only used with method = \"ASI\"; it is ignored",
+            call. = FALSE)
+  }
+  if (length(parni.control) > 0 && method != "PARNI") {
+    warning("parni.control is only used with method = \"PARNI\"; it is ignored",
             call. = FALSE)
   }
   if (tree.prob == "dependent" && method != "MCMC+BAS") {
@@ -1408,7 +1462,7 @@ bas.lm <- function(formula,
 
   if (is.null(n.models)) {
     n.models <- min(2^p, 2^16)
-    if (method == "MCMC" || method == "ASI")   n.models = min(n.models, n.models.init) 
+    if (method %in% c("MCMC", "ASI", "PARNI")) n.models <- min(n.models, n.models.init)
     # AMCMC: a floor on the conditionals that does not grow with p
   if (method == "AMCMC" && missing(delta)) delta <- min(0.025, 1 / max(1, p - 1))
   if (method == "AMCMC" & !importance.sampling)  n.models = min(n.models, n.models.init) 
@@ -1466,7 +1520,7 @@ bas.lm <- function(formula,
   # large p: the samplers MCMC, ASI and AMCMC keep X'X lazily (its columns as
   # they are needed) when the dense p x p matrices would take more than
   # getOption("BAS.xtx.mb", 512) MB; ZS-full needs the full model's R^2
-  if (prior == "ZS-full" && n > p && method %in% c("MCMC", "ASI", "AMCMC") &&
+  if (prior == "ZS-full" && n > p && method %in% c("MCMC", "ASI", "PARNI", "AMCMC") &&
       16 * as.numeric(p)^2 > getOption("BAS.xtx.mb", 512) * 2^20) {
     stop("prior = \"ZS-full\" is not available with p this large; ",
          "use \"ZS-null\" or \"JZS\"", call. = FALSE)
@@ -1761,6 +1815,36 @@ bas.lm <- function(formula,
       Rstart = as.integer(asi$start == "initial"),
       Rparents = parents
     ),
+    "PARNI" = .Call(
+      C_parni_lm,
+      Yvec,
+      X,
+      sqrt(weights),
+      prob,
+      RnModels = as.integer(n.models),
+      incint = as.integer(int),
+      alpha = as.numeric(alpha),
+      method = as.integer(method.num),
+      modelprior = modelprior,
+      Rbestmodel = as.integer(bestmodel),
+      as.integer(burnin.iterations),
+      as.integer(MCMC.iterations),
+      Rthin = as.integer(thin),
+      Rpivot = pivot,
+      Rtol = tol,
+      Rexpand = as.numeric(expand),
+      RnModelsMax = as.integer(n.models.max),
+      RcacheMB = as.numeric(MCMC.cache),
+      Rnchains = as.integer(parni$nchains),
+      Rkappa = as.numeric(parni$kappa),
+      Romega = as.numeric(parni$omega.init),
+      RomegaAdapt = as.integer(match(parni$omega.adapt, c("fixed", "kw", "rm")) - 1L),
+      RomegaPar = as.numeric(parni$omega.par),
+      Rbarker = as.integer(parni$balance == "barker"),
+      RRB = as.integer(parni$RB),
+      Rstart = as.integer(parni$start == "initial"),
+      Rparents = parents
+    ),
     "deterministic" = .Call(
       C_deterministic,
       Yvec,
@@ -1885,7 +1969,7 @@ bas.lm <- function(formula,
   }
   
   use.freq <- postprob.method == "MC.freq"
-  if (method %in% c("MCMC", "AMCMC", "ASI")) {
+  if (method %in% c("MCMC", "AMCMC", "ASI", "PARNI")) {
     # number of unique models kept above (n.Unique counts any models that
     # were dropped, so that df below had the wrong length; issue #110)
     result$n.models <- length(result$postprobs)
@@ -2045,6 +2129,56 @@ bas.lm <- function(formula,
   q0 <- rep_len(as.numeric(q0), K)
   q0[is.na(q0)] <- -1
   q0
+}
+
+# settings of the PARNI sampler (method = "PARNI"): the defaults of the
+# examples of Liang, Livingstone and Griffin (2022)
+.parni.control <- function(control) {
+  if (!is.list(control)) stop("parni.control must be a list")
+  defaults <- list(nchains = 25L, kappa = 0.001, omega.init = 0.5,
+                   omega.adapt = "kw", omega.par = NULL, balance = "hastings",
+                   RB = FALSE, start = "prior")
+  unknown <- setdiff(names(control), names(defaults))
+  if (length(unknown) > 0) {
+    stop("unknown components of parni.control: ", paste(unknown, collapse = ", "))
+  }
+  out <- utils::modifyList(defaults, control, keep.null = TRUE)
+  is1 <- function(x, set) is.character(x) && length(x) == 1 && x %in% set
+  if (!(is.numeric(out$nchains) && length(out$nchains) == 1 && out$nchains >= 1)) {
+    stop("parni.control$nchains must be a positive integer")
+  }
+  if (!(is.numeric(out$kappa) && length(out$kappa) == 1 && out$kappa >= 0 &&
+        out$kappa < 0.5)) {
+    stop("parni.control$kappa must be in [0, 0.5)")
+  }
+  if (!(is.numeric(out$omega.init) && length(out$omega.init) == 1 &&
+        out$omega.init > 0 && out$omega.init < 1)) {
+    stop("parni.control$omega.init must be in (0, 1)")
+  }
+  if (!is1(out$omega.adapt, c("kw", "rm", "fixed"))) {
+    stop("parni.control$omega.adapt must be \"kw\", \"rm\" or \"fixed\"")
+  }
+  if (is.null(out$omega.par)) {
+    out$omega.par <- switch(out$omega.adapt, kw = c(-1, -0.5), rm = c(-0.7, 0.65),
+                            fixed = c(0, 0))
+  }
+  if (!(is.numeric(out$omega.par) && length(out$omega.par) == 2)) {
+    stop("parni.control$omega.par must be a numeric vector of length 2")
+  }
+  if (out$omega.adapt == "kw" && out$nchains < 2) {
+    stop("parni.control$omega.adapt = \"kw\" needs at least two chains")
+  }
+  if (!is1(out$balance, c("hastings", "barker"))) {
+    stop("parni.control$balance must be \"hastings\" or \"barker\"")
+  }
+  if (!is1(out$start, c("prior", "initial"))) {
+    stop("parni.control$start must be \"prior\" or \"initial\"")
+  }
+  if (!(is.logical(out$RB) && length(out$RB) == 1 && !is.na(out$RB))) {
+    stop("parni.control$RB must be TRUE or FALSE")
+  }
+  out$nchains <- as.integer(out$nchains)
+  out
 }
 
 # settings of the ASI sampler (method = "ASI")

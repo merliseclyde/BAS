@@ -338,41 +338,6 @@ variables, and we take the variables to be labelled in that order;
 choosing the order is relabelling them (the companion paper \todo{cite Paper 2}).
 
 
-\subsection{Efficiency}
-\label{sec:efficiency}
-
-For $f:\G\to\bbR$ and a $\pi$-reversible kernel $P$, the
-\emph{integrated autocorrelation time} of $f$ is
-\[
-  \IAT_P(f) = 1 + 2\sum_{k\ge1}\mathrm{Corr}_\pi\bigl\{f(\g^{(0)}),f(\g^{(k)})\bigr\},
-\]
-the correlations those of the stationary chain, so that the asymptotic
-variance of $T^{-1}\sum_t f(\g^{(t)})$ is
-$\sigma^2_P(f)/T$, $\sigma^2_P(f) = \var_\pi(f)\,\IAT_P(f)$, and $T$ draws
-of the chain are worth $T/\IAT_P(f)$ independent draws (the effective
-sample size) \citep{soka:1997,geye:1992}; in econometrics it is the
-\emph{inefficiency factor} \citep{kim:shep:chib:1998}.  Smaller is
-better: independent draws have $\IAT = 1$, a positively correlated chain
-$\IAT>1$, and an \emph{antithetic} chain, whose successive values of $f$
-are negatively correlated, $\IAT<1$, so that it estimates $\E_\pi f$
-more precisely than independent draws.  On the small problems of
-Section~\ref{sec:exact} we compute it exactly from the kernel: with the
-fundamental matrix $\mathbf{Z} = (\I-P+\Pi)^{-1}$
-\citep{keme:snel:1960}, $\Pi$ the matrix whose rows all equal $\pi$, $\bar f = f-\E_\pi f$ and
-$\langle g,h\rangle_\pi = \sum_{\g}\pi(\g)g(\g)h(\g)$,
-$\IAT_P(f) = \{2\langle\bar f,\mathbf{Z}\bar f\rangle_\pi -
-\var_\pi(f)\}/\var_\pi(f)$, infinite for a reducible or periodic kernel.
-From a run it is estimated from the sequence of states, for example by
-Geyer's initial monotone sequence or by batch means
-\citep{geye:1992,fleg:jone:2010}; \code{BAS} does not keep that sequence
-(the companion paper \todo{cite Paper 2}).  The spectral gap is
-$1-\lambda_2(P)$, and the expected squared jumping distance is
-$\ESJD(P) = \E_\pi\sum_j(\gamma_j-\gamma_j')^2$ for $\g\sim\pi$,
-$\g'\sim P(\g,\cdot)$.  Additive functions are
-$f(\g) = a_0 + \sum_j a_j f_j(\gamma_j)$ (PIPs, model size); model
-probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
-
-%=====================================================================
 
 \subsection{A recursive-Bernoulli family: recursive regressions}
 \label{sec:recursive}
@@ -1139,6 +1104,41 @@ rnd <- sapply(names(tgs), function(t) unlist(res[res$target == t & res$sampler =
 mod <- sapply(names(tgs), function(t) c(indep = g(t, "AMCMC", "indep", "IF_model"),
                                          coupled = g(t, "AMCMC-zeta", "best", "IF_model")))
 @
+\subsection{Efficiency}
+\label{sec:efficiency}
+
+For $f:\G\to\bbR$ and a $\pi$-reversible kernel $P$, the
+\emph{integrated autocorrelation time} of $f$ is
+\[
+  \IAT_P(f) = 1 + 2\sum_{k\ge1}\mathrm{Corr}_\pi\bigl\{f(\g^{(0)}),f(\g^{(k)})\bigr\},
+\]
+the correlations those of the stationary chain, so that the asymptotic
+variance of $T^{-1}\sum_t f(\g^{(t)})$ is
+$\sigma^2_P(f)/T$, $\sigma^2_P(f) = \var_\pi(f)\,\IAT_P(f)$, and $T$ draws
+of the chain are worth $T/\IAT_P(f)$ independent draws (the effective
+sample size) \citep{soka:1997,geye:1992}; in econometrics it is the
+\emph{inefficiency factor} \citep{kim:shep:chib:1998}.  Smaller is
+better: independent draws have $\IAT = 1$, a positively correlated chain
+$\IAT>1$, and an \emph{antithetic} chain, whose successive values of $f$
+are negatively correlated, $\IAT<1$, so that it estimates $\E_\pi f$
+more precisely than independent draws.  On the small problems of
+Section~\ref{sec:exact} we compute it exactly from the kernel: with the
+fundamental matrix $\mathbf{Z} = (\I-P+\Pi)^{-1}$
+\citep{keme:snel:1960}, $\Pi$ the matrix whose rows all equal $\pi$, $\bar f = f-\E_\pi f$ and
+$\langle g,h\rangle_\pi = \sum_{\g}\pi(\g)g(\g)h(\g)$,
+$\IAT_P(f) = \{2\langle\bar f,\mathbf{Z}\bar f\rangle_\pi -
+\var_\pi(f)\}/\var_\pi(f)$, infinite for a reducible or periodic kernel.
+From a run it is estimated from the sequence of states, for example by
+Geyer's initial monotone sequence or by batch means
+\citep{geye:1992,fleg:jone:2010}; \code{BAS} does not keep that sequence
+(the companion paper \todo{cite Paper 2}).  The spectral gap is
+$1-\lambda_2(P)$, and the expected squared jumping distance is
+$\ESJD(P) = \E_\pi\sum_j(\gamma_j-\gamma_j')^2$ for $\g\sim\pi$,
+$\g'\sim P(\g,\cdot)$.  Additive functions are
+$f(\g) = a_0 + \sum_j a_j f_j(\gamma_j)$ (PIPs, model size); model
+probabilities $1\{\g = \g_0\}$ and BMA predictions are not additive.
+
+%=====================================================================
 
 
 For small $p$ every kernel can be computed in full, so samplers can be

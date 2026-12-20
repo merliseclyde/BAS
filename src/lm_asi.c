@@ -189,11 +189,48 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
 }
 
 /* the log prior, -Inf for a model that breaks heredity (force.heredity:
-   ASI's proposals of such models are rejected) */
-static double asi_logprior(int *model, int pm, int p, SEXP modelprior,
+   ASI's and PARNI's proposals of such models are rejected) */
+double asi_logprior(int *model, int pm, int p, SEXP modelprior,
                            int noInclusionIs1, SEXP Rparents) {
   if (!heredity_ok(model, Rparents)) return R_NegInf;
   return compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
+}
+
+/* the mean prior probability of inclusion of the sampled variables, from
+   which the chains of ASI and PARNI draw their initial models (S: work
+   space of length p) */
+double asi_prior_inclusion(struct Var *vars, int n, int p, SEXP modelprior,
+                           int noInclusionIs1, int *S)
+{
+  const char *family = CHAR(STRING_ELT(getListElement(modelprior, "family"), 0));
+  int bernoulli = (strcmp(family, "Bernoulli") == 0), i;
+  double *hyper = REAL(getListElement(modelprior, "hyper.parameters"));
+  double wstar = 0.5;
+  if (bernoulli) {
+    wstar = 0.0;
+    for (i = 0; i < n; i++) wstar += hyper[vars[i].index];
+    wstar = (n > 0) ? wstar / n : 0.5;
+  } else if (strcmp(family, "Beta-Binomial") == 0) {
+    wstar = hyper[0] / (hyper[0] + hyper[1]);
+  } else if (strncmp(family, "Trunc-", 6) == 0 && n > 0) {
+    /* the truncated priors: the mean model size under the prior, with
+       P(size k) proportional to choose(n, k) exp(log prior(k)) (0.5 would
+       start the chains with half the variables: with p in the thousands,
+       models too large to fit) */
+    double *lw = (double *) R_alloc(n + 1, sizeof(double)), mx = R_NegInf;
+    for (int k = 0; k <= n; k++) {
+      lw[k] = lchoose((double) n, (double) k) +
+        compute_prior_probs(S, k + (p - n), p, modelprior, noInclusionIs1);
+      if (lw[k] > mx) mx = lw[k];
+    }
+    double sw = 0.0, sk = 0.0;
+    for (int k = 0; k <= n && R_FINITE(mx); k++) {
+      double w = exp(lw[k] - mx);
+      sw += w; sk += k * w;
+    }
+    if (sw > 0.0 && R_FINITE(sk)) wstar = fmin2(fmax2(sk / sw / n, 1.0 / n), 0.5);
+  }
+  return wstar;
 }
 
 // [[register]]
@@ -350,31 +387,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   double *sumpi = (double *) R_alloc(n + 1, sizeof(double));
   double countpi = 0.0;
   for (i = 0; i < n; i++) sumpi[i] = 0.0;
-  double wstar = 0.5;
-  if (bernoulli) {
-    wstar = 0.0;
-    for (i = 0; i < n; i++) wstar += hyper[vars[i].index];
-    wstar = (n > 0) ? wstar / n : 0.5;
-  } else if (strcmp(family, "Beta-Binomial") == 0) {
-    wstar = hyper[0] / (hyper[0] + hyper[1]);
-  } else if (strncmp(family, "Trunc-", 6) == 0 && n > 0) {
-    /* the truncated priors: the mean model size under the prior, with
-       P(size k) proportional to choose(n, k) exp(log prior(k)) (0.5 would
-       start the chains with half the variables: with p in the thousands,
-       models too large to fit) */
-    double *lw = (double *) R_alloc(n + 1, sizeof(double)), mx = R_NegInf;
-    for (int k = 0; k <= n; k++) {
-      lw[k] = lchoose((double) n, (double) k) +
-        compute_prior_probs(S, k + (p - n), p, modelprior, noInclusionIs1);
-      if (lw[k] > mx) mx = lw[k];
-    }
-    double sw = 0.0, sk = 0.0;
-    for (int k = 0; k <= n && R_FINITE(mx); k++) {
-      double w = exp(lw[k] - mx);
-      sw += w; sk += k * w;
-    }
-    if (sw > 0.0 && R_FINITE(sk)) wstar = fmin2(fmax2(sk / sw / n, 1.0 / n), 0.5);
-  }
+  double wstar = asi_prior_inclusion(vars, n, p, modelprior, noInclusionIs1, S);
   double loga = 0.1 / (double) (n > 0 ? n : 1), logb = 1.0 - loga;
   double zetahat = nu / (wstar * (double) (n > 0 ? n : 1));
   if (zetahat > 1.0) zetahat = 0.1;

@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  19 DEC 2026 12:43
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  20 DEC 2026 00:42
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -728,21 +728,21 @@ File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [4]
 
 [5]
-LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 503.
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 468.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
 File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 
-[6]
+[6{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
 
-[7{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
-
-[8]
-Underfull \hbox (badness 1194) in paragraph at lines 682--687
+[7]
+Underfull \hbox (badness 1194) in paragraph at lines 647--652
 [][]\T1/lmr/bx/n/10.95 Proposition 1 \T1/lmr/m/n/10.95 (Re-versibil-ity)\T1/lmr/bx/n/10.95 . []\T1/lmr/m/it/10.95 If $\OML/lmm/m/it/10.95 J$ \T1/lmr/m/it/10.95 is sym-met-ric, $\OML/lmm/m/it/10.95 K[]$ \T1/lmr/m/it/10.95 is $\OML/lmm/m/it/10.95 q$\T1/lmr/m/it/10.95 -reversible: $\OML/lmm/m/it/10.95 q\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OT1/lmr/m/n/10.95 )\OML/lmm/m/it/10.95 K[]\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OML/lmm/m/it/10.95 ; \OML/lmm/b/it/10.95 ^^M[]\OT1/lmr/m/n/10.95 ) =
  []
 
 
+
+[8]
 
 [9]
 
@@ -752,7 +752,7 @@ Underfull \hbox (badness 1194) in paragraph at lines 682--687
 
 [12]
 LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
-(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1049.
+(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1014.
 
 
 [13]
@@ -823,7 +823,7 @@ LaTeX2e <2024-11-01> patch level 1
 L3 programming layer <2024-11-02>
  ***********
 Package rerunfilecheck Info: File `coupling.out' has not changed.
-(rerunfilecheck)             Checksum: 06F59761488C8EB13831BAE30F1D161F;5934.
+(rerunfilecheck)             Checksum: 0DEAFF2DC809874E87659F26BBC4F5EC;5934.
 Package logreq Info: Writing requests to 'coupling.run.xml'.
 \openout1 = `coupling.run.xml'.
 
@@ -831,13 +831,13 @@ Package logreq Info: Writing requests to 'coupling.run.xml'.
 Here is how much of TeX's memory you used:
  19374 strings out of 475290
  336401 string characters out of 5768235
- 1181856 words of memory out of 5000000
+ 1181834 words of memory out of 5000000
  41810 multiletter control sequences out of 15000+600000
  701095 words of font info for 136 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
  66i,10n,81p,1163b,1587s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmss10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsso10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on coupling.pdf (25 pages, 600591 bytes).
+Output written on coupling.pdf (25 pages, 600287 bytes).
 PDF statistics:
  711 PDF objects out of 1000 (max. 8388607)
  614 compressed objects within 7 object streams
