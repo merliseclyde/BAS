@@ -1091,6 +1091,44 @@
       \field{title}{Finite {M}arkov Chains}
       \field{year}{1960}
     \endentry
+    \entry{kief:wolf:1952}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=bdda7cd9d7ddec016e603e72e991b0a6}{%
+           family={Kiefer},
+           familyi={K\bibinitperiod},
+           given={Jack},
+           giveni={J\bibinitperiod}}}%
+        {{hash=eceb95ea076043485eacd43ae1e06c87}{%
+           family={Wolfowitz},
+           familyi={W\bibinitperiod},
+           given={Jacob},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{fullhash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{fullhashraw}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{bibnamehash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{authorbibnamehash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{authornamehash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{authorfullhash}{25cb840cad566f1f98bfcb41daf42211}
+      \strng{authorfullhashraw}{25cb840cad566f1f98bfcb41daf42211}
+      \field{sortinit}{K}
+      \field{sortinithash}{c02bf6bff1c488450c352b40f5d853ab}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Mathematical Statistics}
+      \field{number}{3}
+      \field{title}{Stochastic Estimation of the Maximum of a Regression Function}
+      \field{volume}{23}
+      \field{year}{1952}
+      \field{pages}{462\bibrangedash 466}
+      \range{pages}{5}
+      \verb{doi}
+      \verb 10.1214/aoms/1177729392
+      \endverb
+    \endentry
     \entry{kim:shep:chib:1998}{article}{}{}
       \name{author}{3}{}{%
         {{hash=20b4de09eb2c0f6fbdf0febbafea948d}{%
@@ -1265,6 +1303,50 @@
       \verb http://ideas.repec.org/a/bes/jnlasa/v103y2008mmarchp410-423.html
       \endverb
     \endentry
+    \entry{lian:livi:grif:2022}{article}{}{}
+      \name{author}{3}{ul=2}{%
+        {{hash=015f7973afb7895567fc067ba17e054b}{%
+           family={Liang},
+           familyi={L\bibinitperiod},
+           given={Xitong},
+           giveni={X\bibinitperiod}}}%
+        {{hash=ef11adf5ab8391f09c2997461957a479}{%
+           family={Livingstone},
+           familyi={L\bibinitperiod},
+           given={Samuel},
+           giveni={S\bibinitperiod}}}%
+        {{hash=65fdfe910a53d13760fd29eb414291d2}{%
+           family={Griffin},
+           familyi={G\bibinitperiod},
+           given={Jim},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{ef4534c20ab0175aff79a53d719cd85f}
+      \strng{fullhash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{fullhashraw}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{bibnamehash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authorbibnamehash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authornamehash}{ef4534c20ab0175aff79a53d719cd85f}
+      \strng{authorfullhash}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \strng{authorfullhashraw}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \field{extraname}{1}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Statistics and Computing}
+      \field{number}{5}
+      \field{title}{Adaptive Random Neighbourhood Informed {M}arkov Chain {M}onte {C}arlo for High-Dimensional {B}ayesian Variable Selection}
+      \field{volume}{32}
+      \field{year}{2022}
+      \field{pages}{84}
+      \range{pages}{1}
+      \verb{doi}
+      \verb 10.1007/s11222-022-10137-8
+      \endverb
+    \endentry
     \entry{lian:livi:grif:2023}{article}{}{}
       \name{author}{3}{ul=2}{%
         {{hash=015f7973afb7895567fc067ba17e054b}{%
@@ -1291,6 +1373,7 @@
       \strng{authornamehash}{ef4534c20ab0175aff79a53d719cd85f}
       \strng{authorfullhash}{3f7f05777fcd6f095877c9931cb2a0ea}
       \strng{authorfullhashraw}{3f7f05777fcd6f095877c9931cb2a0ea}
+      \field{extraname}{2}
       \field{sortinit}{L}
       \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
       \field{extradatescope}{labelyear}

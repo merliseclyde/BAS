@@ -10,6 +10,10 @@
 % macros); the bibliography is ../amcmc/amcmc.bib.
 % data/exact-ywj-pair.csv is from tools/benchmarks/exact-kernel.R
 % --lib=<lib> --out=<dir> (BAS at d35d4da1).
+% data/exact-ywj-pair-parni.csv is from tools/benchmarks/exact-kernel.R
+% --parni (8 chains of 1e7, batches of 1e5, 1000 hitting-time chains) and
+% data/ywj12-samplers.csv (the summary) from tools/benchmarks/ywj12-samplers.R
+% --seeds=20 (BAS at f0fbf5d0).
 
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
@@ -167,7 +171,7 @@ excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011} impr
 Many of the latest generation of Monte Carlo
 algorithms adapt proposal distributions based on
 past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}.
-\citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024}
+\citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2022,lian:livi:grif:2023,stae:etal:2024}
 develop adaptive MCMC algorithms with global
 rather than local moves, with expected squared jumping distance 
 (the average number of variables changed in one iteration) \citep{gelm:etal:1996}
@@ -201,7 +205,17 @@ maximizes the expected squared jumping distance and is optimal in the
 Peskun ordering \citep{pesk:1973} for additive functions.   The ASI algorithm of GLS learns $\pi_j$ adaptively and provides demonstrable gains in efficiency of over the add--delete--swap algorithm in problems with large $p$.  
 %for $p = 5000$ for a target distributions on $\G$ with dependence.
 
-In practice, the posterior distribution is not be a product of independent Bernoullis as in Equation (\ref{eq:ind-Bernoulli}).  While samples from ASI are inexpensive, when regions of the model space are highly dependent with multi-modal posteriors, the independence in the proposal may lead to slow mixing with many proposals rejected.  DISCUSS PARNI
+In practice, the posterior distribution is not be a product of independent Bernoullis as in Equation (\ref{eq:ind-Bernoulli}).  While samples from ASI are inexpensive, when regions of the model space are highly dependent with multi-modal posteriors, the independence in the proposal may lead to slow mixing with many proposals rejected.
+\citet{lian:livi:grif:2022} replace ASI's simultaneous flips by a random
+neighbourhood that is visited one variable at a time (PARNI): each
+variable in the neighbourhood is flipped with a probability informed by the
+posterior of the model reached so far, so that an iteration can change many
+indicators while each step looks at the target; \citet{lian:livi:grif:2023}
+extend it to generalized linear and survival models.  Its neighbourhood is
+still drawn from the marginal inclusion probabilities, and its path changes
+one indicator at a time, so that to move a pair of indicators that go in or
+out together the path must pass through a model with only one of them,
+which has small posterior probability (Section~\ref{sec:parni-ywj}).
 
 Any distribution $\pi$ on $\G$ may be represented as a product of
 {\it conditional Bernoulli distributions},
@@ -704,6 +718,32 @@ $\zeta = \max(A_j,D_j)\le1$ these are $D_j$ and $A_j$.  Proposition~\ref{prop:re
 holds with a different symmetric rule for each variable, as its proof is
 factor by factor.
 \end{proof}
+
+\begin{remark}[PARNI as a coupling]
+\label{rem:parni}
+The pointwise adaptive random neighbourhood informed proposal (PARNI) of
+\citet{lian:livi:grif:2022} is built from the same two couplings.  Let
+$q$ be product-Bernoulli with means $\hat\pi_j$.  PARNI first draws a
+neighbourhood: variable $j$ joins it with probability
+$\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$ if $\gamma_j = 0$ and
+$\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$ if $\gamma_j = 1$, which is the
+antithetic rule of (ii) with $\zeta = 1$.  It then visits the neighbourhood
+in a random order and, at each of its variables, takes the antithetic step
+(flip) or the comonotone step (keep) with probabilities proportional to
+$\omega\,g(r)$ and $(1-\omega)\,g(1)$, where $r = w(\tilde\g')/w(\tilde\g)$
+is the ratio of the importance weights $w = \pi/q$ for flipping that
+variable in the model $\tilde\g$ reached so far, and $g$ is a balancing
+function, $g(r) = r\,g(1/r)$ \citep{zane:2020}.  A constant $g$ would give
+the rule $J_\omega$, that is ASI's proposal with $\zeta = \omega$.  A
+balancing $g$ makes the choice between the two couplings depend on the
+state, so that the proposal is no longer $q$-reversible; PARNI accepts
+with the ratio of the probabilities of the forward and the reverse paths,
+which for a balancing $g$ is the ratio of the products of the normalizing
+constants of the choices.  The neighbourhood is still that of a
+product-Bernoulli $q$; a version with a recursive-Bernoulli $q$ would
+need the reverse path to respect the order of its conditionals, and we do
+not pursue it here.
+\end{remark}
 
 So ASI and the independence sampler are two corners of one family, and
 the corner neither uses, a recursive-Bernoulli $q$ with the antithetic rule, is new.
@@ -1273,6 +1313,191 @@ $450$ of the miniature (depending on $\zeta$).  Most of ASI's error
 and their PIPs are biased upward in short runs ($+0.018$ at $2^{14}$
 iterations, $+0.003$ at $2^{20}$): the ``both out'' state is visited
 too rarely.
+
+\subsection{PARNI on the miniature}
+\label{sec:parni-ywj}
+
+<<parni-ywj>>=
+pa <- read.csv("data/exact-ywj-pair-parni.csv")
+pk <- function(b, om, col) pa[pa$kernel == sprintf("PARNI %s omega=%.2f", b, om), col]
+pads <- pa[grepl("^ADS", pa$kernel), ]
+ys <- read.csv("data/ywj12-samplers.csv")
+yv <- function(m, M, col) ys[ys$method == m & ys$M == M, col]
+yM <- sort(unique(ys$M))
+pm <- function(x, se) paste0(rf(x), " (", ifelse(se < 10, fmt(se, 1), int(se)), ")")
+@
+
+PARNI \citep{lian:livi:grif:2022} changes ASI's proposal in a different
+direction from CRAB (Remark~\ref{rem:parni}): it keeps a product-Bernoulli
+$q$ but lets the posterior decide, one variable at a time, which of the
+proposed flips to make.  Its kernel is not a matrix that can be written
+down, because a proposal is a random path through a random neighbourhood
+that is accepted or rejected as a whole, so we simulate it on the exact
+posterior of the miniature.  As for ASI and CRAB in
+Section~\ref{sec:exact-ywj}, PARNI is given the ideal input: its estimates
+$\hat\pi_j$ are the exact PIPs (shrunk by $\kappa = 0.001$ toward $1/2$,
+as in its code), held fixed, and $\omega$ is fixed at $0.7$, $0.9$ or
+$0.97$, with the Hastings balancing function $g(r) = \min(1,r)$ of their
+paper or the Barker function $g(r) = r/(1+r)$ \citep{zane:2020}.  For each
+setting we ran $8$ chains of $10^7$ iterations started from $\pi$, and
+estimated the asymptotic variances by batch means (batches of $10^5$
+iterations; the standard errors are from the spread between the chains),
+and the expected number of iterations from ``both in'' to ``both out''
+from $1000$ chains started from $\pi$ restricted to ``both in''.  To check
+the simulation, we ran add--delete--swap the same way: it gives
+$\IAT(x_2) = \Sexpr{pm(pads$IAT_x2, pads$IAT_x2_se)}$ against
+$\Sexpr{rf(ek("ADS", "IAT_x2"))}$ exactly, and
+$\Sexpr{pm(pads$hit00, pads$hit00_se)}$ iterations to ``both out''
+against $\Sexpr{int(ek("ADS", "hit00"))}$.  Our implementation of PARNI
+(\code{bas.lm(method = "PARNI")}, in C) reproduces the authors' \code{R}
+code on their Boston housing example: the correlation between the PIPs is
+$0.998$, and two runs of each give similar expected squared jumping
+distances ($0.75$ and $0.83$ for theirs, $0.73$ and $0.80$ for ours) and
+adapted values of $\omega$ ($0.81$ and $0.85$; $0.90$ and $0.85$).
+Table~\ref{tab:parni-ywj} gives the results, with the exact kernels of
+Table~\ref{tab:exact-pair} for comparison.
+
+<<parni-ywj-table, results="asis">>=
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{PARNI on the first 12 predictors of the YWJ data set, with the",
+    "exact PIPs as its estimates and $\\omega$ fixed, simulated (standard",
+    "errors in parentheses), against the exact kernels of",
+    "Table~\\ref{tab:exact-pair}: probability of a move; marginal likelihoods",
+    "per iteration (the size of PARNI's neighbourhood); $\\IAT$ of the",
+    "indicators of $x_2$ and $x_3$; the sum over variables of the asymptotic",
+    "variances of the PIPs; and the expected number of iterations from",
+    "``both in'' to ``both out''.  The first row checks the simulation",
+    "against the exact second row.}\\label{tab:parni-ywj}\n")
+cat("\\begin{tabular}{@{}lrrrrrr@{}}\\toprule\n")
+cat("kernel & move & lik./iter. & $\\IAT(x_2)$ & $\\IAT(x_3)$ & $\\sum$ var. & both out\\\\\\midrule\n")
+row_sim <- function(lab, r) cat(lab, "&", fmt(r$move, 3), "&", fmt(r$evals), "&",
+  pm(r$IAT_x2, r$IAT_x2_se), "&", rf(r$IAT_x3), "&", rf(r$sum_avar), "&",
+  pm(r$hit00, r$hit00_se), "\\\\\n")
+row_ex <- function(lab, k) { e <- ep[ep$kernel == k, ]
+  cat(lab, "&", fmt(e$move, 3), "& 1 &", rf(e$IAT_x2), "&", rf(e$IAT_x3), "&",
+      rf(e$sum_avar), "&", int(e$hit00), "\\\\\n") }
+row_sim("ADS, simulated", pads)
+row_ex("ADS, exact", "ADS")
+cat("\\addlinespace\n")
+row_ex("ASI, $\\zeta = 0.5$", "ind J_zeta=0.50")
+row_ex("ASI, $\\zeta = 1$", "ind J_zeta=1.00")
+cat("\\addlinespace\n")
+for (b in c("Hastings", "Barker")) {
+  for (om in c(0.7, 0.9, 0.97))
+    row_sim(sprintf("PARNI, %s, $\\omega = %.2f$", b, om),
+            pa[pa$kernel == sprintf("PARNI %s omega=%.2f", b, om), ])
+  cat("\\addlinespace\n")
+}
+row_ex("CRAB, $\\zeta = 1$", "dep J_zeta=1.00")
+row_ex("Mixture, $w = 0.9$, CRAB ($\\zeta = 1$)", grep("^mix 0.1 CABS", ep$kernel, value = TRUE))
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+We also ran the adaptive samplers of \code{bas.lm} on the miniature with
+their default settings, $20$ replicates of $2M$ iterations, against the
+PIPs by enumeration (Table~\ref{tab:ywj12-adaptive}).  PARNI and ASI
+learn their $\hat\pi_j$ in a burn-in of $M/2$ iterations, and PARNI adapts
+$\omega$ by the Kiefer--Wolfowitz recursion of its authors
+\citep{kief:wolf:1952}, which maximizes an estimate of the expected
+squared jumping distance; CRAB is the defensive mixture with its default
+weight $w = 0.3$ on ASI's moves.
+
+<<ywj12-adaptive-table, results="asis">>=
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{5pt}\n")
+cat("\\caption{The adaptive samplers on the first 12 predictors of the YWJ data",
+    "set: root mean squared error ($\\times 10^3$) of the 12 PIPs against",
+    "enumeration, over 20 replicates of $2M$ iterations (standard errors in",
+    "parentheses), and the mean largest error in the PIPs of $x_2$ and",
+    "$x_3$ ($\\times 10^3$).}\\label{tab:ywj12-adaptive}\n")
+cat("\\begin{tabular}{@{}rrrrrrrrr@{}}\\toprule\n")
+cat("& \\multicolumn{4}{c}{RMSE of the PIPs} & \\multicolumn{4}{c}{largest error, $x_2$ and $x_3$}\\\\\n")
+cat("\\cmidrule(lr){2-5}\\cmidrule(l){6-9}\n")
+sm <- c("ADS", "ASI", "PARNI", "CRAB")
+cat("$M$ &", paste(sm, collapse = " & "), "&", paste(sm, collapse = " & "), "\\\\\\midrule\n")
+for (M in yM) {
+  cat(sprintf("$2^{%d}$", round(log2(M))), "&",
+      paste(sapply(sm, function(m) paste0(fmt(1000 * yv(m, M, "rmse"), 1), " (",
+                                          fmt(1000 * yv(m, M, "rmse_se"), 1), ")")), collapse = " & "), "&",
+      paste(sapply(sm, function(m) fmt(1000 * yv(m, M, "err23"), 1)), collapse = " & "), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Findings.}
+\begin{enumerate}
+\item With the $\omega$ that its adaptation chooses, PARNI does no better
+  than ASI.  In the adaptive runs, $\omega$ settles at
+  \Sexpr{fmt(min(ys$omega_min, na.rm = TRUE))} to
+  \Sexpr{fmt(max(ys$omega_max, na.rm = TRUE))}.  With the exact PIPs and
+  $\omega = 0.7$ (Hastings), the $\IAT$ of $x_2$ is
+  \Sexpr{rf(pk("Hastings", 0.7, "IAT_x2"))} and the sum of the asymptotic
+  variances \Sexpr{rf(pk("Hastings", 0.7, "sum_avar"))}, against
+  \Sexpr{rf(ek("ind J_zeta=0.50", "IAT_x2"))} and
+  \Sexpr{rf(ek("ind J_zeta=0.50", "sum_avar"))} for ASI at its best $\zeta$,
+  and PARNI takes longer to reach ``both out''
+  (\Sexpr{int(pk("Hastings", 0.7, "hit00"))} iterations against
+  \Sexpr{int(ek("ind J_zeta=0.50", "hit00"))} and
+  \Sexpr{int(ek("ind J_zeta=1.00", "hit00"))} for ASI with $\zeta = 0.5$
+  and $1$).
+\item Larger $\omega$ helps, and the Barker function does better than
+  the Hastings one at $\omega = 0.7$ and $0.9$ (at $0.97$ the two are
+  within Monte Carlo error).  At $\omega = 0.97$ with the Barker function, the $\IAT$ of
+  $x_2$ is \Sexpr{rf(pk("Barker", 0.97, "IAT_x2"))} and the sum of the
+  variances \Sexpr{rf(pk("Barker", 0.97, "sum_avar"))}, about a third of
+  ASI's; but it still takes \Sexpr{int(pk("Barker", 0.97, "hit00"))}
+  iterations to reach ``both out'', more than ASI with $\zeta = 1$.  The
+  adaptation does not find this setting; we have not examined whether
+  that is due to the objective of the Kiefer--Wolfowitz recursion or to
+  its convergence.
+\item The pair is PARNI's bottleneck, as it is ASI's.  With both variables
+  in, $\hat\pi_j\approx0.95$, so each joins the neighbourhood with
+  probability about $0.05$, and both with probability about $0.003$; when
+  both are in the neighbourhood, the path removes one of them first, to a
+  model with little posterior probability, which the informed choice
+  usually declines.  CRAB moves between the two states
+  \Sexpr{fmt(pk("Barker", 0.97, "hit00") / ek("dep J_zeta=1.00", "hit00"), 0)}
+  times faster than the best PARNI, with an $\IAT$ of $x_2$
+  \Sexpr{fmt(pk("Barker", 0.97, "IAT_x2") / ek("dep J_zeta=1.00", "IAT_x2"), 0)}
+  times smaller, and ASI with a weight of $0.1$ on CRAB has a smaller
+  $\IAT$, sum of variances and time to ``both out'' than every PARNI
+  setting in Table~\ref{tab:parni-ywj}.
+  PARNI's neighbourhoods are small here (on average
+  \Sexpr{fmt(pk("Barker", 0.97, "evals"))} marginal likelihoods per
+  iteration, because most PIPs are near $0$ or $1$), but even per marginal
+  likelihood its $\IAT$ of $x_2$ is more than
+  \Sexpr{fmt(floor(pk("Barker", 0.97, "IAT_x2") * pk("Barker", 0.97, "evals") / ek("dep J_zeta=1.00", "IAT_x2") / 5) * 5, 0)}
+  times CRAB's.
+\item The adaptive runs agree (Table~\ref{tab:ywj12-adaptive}).  At
+  $M = 2^{\Sexpr{log2(max(yM))}}$ the RMSE of the PIPs is
+  \Sexpr{fmt(1000 * yv("PARNI", max(yM), "rmse"), 1)} for PARNI,
+  \Sexpr{fmt(1000 * yv("ASI", max(yM), "rmse"), 1)} for ASI and
+  \Sexpr{fmt(1000 * yv("CRAB", max(yM), "rmse"), 1)} for CRAB
+  ($\times10^{-3}$), and the largest error in the PIPs of $x_2$ and $x_3$
+  is \Sexpr{fmt(yv("PARNI", max(yM), "err23") / yv("CRAB", max(yM), "err23"), 0)}
+  times CRAB's.  In the shortest runs PARNI is the least accurate (its
+  burn-in of $M/2 = \Sexpr{min(yM)/2}$ iterations is short for learning
+  $\hat\pi_j$), and ASI and CRAB are within Monte Carlo error of each
+  other.
+\end{enumerate}
+
+\paragraph{Caveats.}  The PARNI results are simulated, not exact; the
+check against the exact add--delete--swap kernel and the standard errors in
+Table~\ref{tab:parni-ywj} bound their Monte Carlo error at a few per cent.
+The ideal comparison fixes $\omega$ on a grid; we did not try values above
+$0.97$, nor the Rao--Blackwellized estimates of the PIPs that PARNI can
+also report.  An iteration of PARNI costs one marginal likelihood for each
+variable of its neighbourhood, which is less than one here but more on
+problems with many PIPs away from $0$ and $1$; times on a problem with
+$p = 12$ are too short to compare, so Table~\ref{tab:ywj12-adaptive}
+compares the samplers at equal numbers of iterations.  Finally, this is one
+data set with one pair, chosen because it shows the failure; it says
+nothing about the high-dimensional examples on which
+\citet{lian:livi:grif:2022} show large gains over ASI.
+% Not in the paper yet: tier-2 runs with PARNI (tools/benchmarks/run.R
+% --prior=..., ~/bas-bench/parni-*): under GLS's ridge prior on Boston
+% housing (p = 103) PARNI reproduces their published gain over ADS; under
+% JZS/beta-binomial CRAB is 2-20 times more efficient; with heredity on
+% protein84h PARNI, like ASI, is trapped by the factor levels.
 
 \subsection{The example at \texorpdfstring{$p = 500$}{p = 500}}
 \label{sec:p500}
