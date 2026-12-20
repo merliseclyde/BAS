@@ -179,11 +179,16 @@ The most widely used Markov Chain Monte Carlo methods for BVS use local proposal
 randomly swapping an included variable for an
 excluded one \citep{brow:etal:1998,chip:geor:mccu:2001,clyd:ghos:litt:2011} improves exploration with correlated predictors. \citet{yang:wain:jord:2016} provide conditions for rapid mixing of MCMC with add-delete-swap moves, however, convergence may be slow in practice when $p$ is extremely large or many of the predictors are collinear, as at most two variables are changing at each iteration.   
 
-A key feature of many of the latest generation of Monte Carlo
-algorithms is the ability to adapt proposal distributions based on
+Many of the latest generation of Monte Carlo
+algorithms adapt proposal distributions based on
 past samples \citep{andr:thom:2008}. In the high dimensional variable selection setting, significant improvements in terms of efficiency and mixing  are possible with adaptive MCMC \citep{nott:kohn:2005,rich:etal:2010,ji:schm:2013,lamn:grif:stee:2013,zane:robe:2019,zane:2020,grif:latu:stee:2021,grif:wan:2021,stae:etal:2024}.
-\citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024} develop adaptive MCMC algorithms with global
-rather than local moves, with expected squared jumping distance (the average number of variables changed in one iteration) \citep{gelm:etal:1996} significantly larger than standard MCMC methods, permitting the algorithm to take larger steps in the model space, improving mixing as well as efficiency compared to local MCMC methods with only add-delete-swap steps.  
+\citet{grif:latu:stee:2021, grif:wan:2021,lian:livi:grif:2023,stae:etal:2024}
+develop adaptive MCMC algorithms with global
+rather than local moves, with expected squared jumping distance 
+(the average number of variables changed in one iteration) \citep{gelm:etal:1996}
+significantly larger than standard MCMC methods, permitting the algorithm to take
+larger steps in the model space, improving mixing as well as efficiency 
+compared to local MCMC methods with only add-delete-swap steps.  
 
 
 \citet{grif:latu:stee:2021} (GLS) consider proposals that flip each
@@ -203,18 +208,16 @@ with
   \label{eq:AD}
   \frac{A_j}{D_j} = \frac{\pi_j}{1-\pi_j}
 \end{equation}
-is accepted with probability one. For such an independent target $\pi^I(\g)$, 
-GLS prove that the ``informed
+is accepted with probability one. For example, the independent proposal $A_j = 1 - D_j = \pi_j$ leads to perfect sampling from the target $\pi^I(\g)$, however,  \citep[Proposition~1]{grif:latu:stee:2021} prove that
+the ``informed
 proposal'' with
 $A_j = \min\{1,\pi_j/(1-\pi_j)\}$ and $D_j = \min\{1,(1-\pi_j)/\pi_j\}$, 
 maximizes the expected squared jumping distance and is optimal in the
-Peskun ordering \citep{pesk:1973} for additive functions \citep[Proposition~1]{grif:latu:stee:2021}.  As the $\pi_j$ are unknown, GLS introduce a scale parameter $\zeta$ in
-$A_j = \zeta\min\{1,\hat\pi_j/(1-\hat\pi_j)\}$ and
-$D_j = \zeta\min\{1,(1-\hat\pi_j)/\hat\pi_j\}$, that is tuned to an acceptance
-rate.  Their ASI algorithm provides demonstrable gains in efficiency of three to four orders of
-magnitude over the add--delete--swap algorithm  for $p = 5000$ for a target distributions on $\G$ with dependence.
+Peskun ordering \citep{pesk:1973} for additive functions.  As the $\pi_j$ are unknown, their ASI algorithm learns $\pi_j$ adaptively and provides demonstrable gains in efficiency of over the add--delete--swap algorithm.  
+%for $p = 5000$ for a target distributions on $\G$ with dependence.
 
-In practice, the posterior distribution will not have a product form as in Equation (\ref{eq:ind-Bernoulli}), however, any distribution $\pi$ on $\G$ may be represented as a product of
+In practice, the posterior distribution will not be a product of independent Bernoullis as in Equation (\ref{eq:ind-Bernoulli}), and ASI may be inefficient with multi-modal posteriors. 
+Any distribution $\pi$ on $\G$ may be represented as a product of
 {\it conditional Bernoulli distributions},
 \begin{equation}
   \label{eq:target-bin}
@@ -222,9 +225,17 @@ In practice, the posterior distribution will not have a product form as in Equat
   \qquad \pi_{j\mid<j} \equiv \Pr_\pi(\gamma_j = 1\mid\g_{<j}),
 \end{equation}
 with $\g_{<j} = (\gamma_1,\dots,\gamma_{j-1})$: a binary tree with root
-$\gamma_1$ and branch probabilities $\pi_{j\mid<j}$, and motivates exploring proposal distributions $q(\g,\g')$ of the same form. Sampling from such
+$\gamma_1$ and branch probabilities $\pi_{j\mid<j}$, and motivates exploring proposal distributions $q(\g,\g')$ of the same form as \ref{eq:target-bin} where every 
+every proposal
+with
+\begin{equation}
+  \label{eq:AD-dep}
+  \frac{A_j}{D_j} = \frac{\pi_{j \mid < j}}{1-\pi_{j \mid < j}}
+\end{equation}
+is accepted with probability one. Sampling from such
 a distribution costs the same order as sampling independent Bernoulli
-variables, however, the
+variables.  
+, however, the
 tree has $2^p-1$ unknown branch probabilities.
 \citet{scha:chop:2013} fit them by a sequence of logistic regressions with $p(p+1)/2$ parameters inside a sequential Monte Carlo sampler and discuss alternative approaches for learning a recursive-Bernoulli proposal.
 

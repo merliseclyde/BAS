@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  20 DEC 2026 10:10
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  20 DEC 2026 12:47
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -718,17 +718,17 @@ File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 {/Users/clyde/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}]
 
 [2]
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 304.
+
+[3]
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 315.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 
-[3]
-
 [4]
 
 [5]
-LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 477.
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 488.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
 File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -736,7 +736,7 @@ File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [6{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
 
 [7]
-Underfull \hbox (badness 1194) in paragraph at lines 656--661
+Underfull \hbox (badness 1194) in paragraph at lines 667--672
 [][]\T1/lmr/bx/n/10.95 Proposition 1 \T1/lmr/m/n/10.95 (Re-versibil-ity)\T1/lmr/bx/n/10.95 . []\T1/lmr/m/it/10.95 If $\OML/lmm/m/it/10.95 J$ \T1/lmr/m/it/10.95 is sym-met-ric, $\OML/lmm/m/it/10.95 K[]$ \T1/lmr/m/it/10.95 is $\OML/lmm/m/it/10.95 q$\T1/lmr/m/it/10.95 -reversible: $\OML/lmm/m/it/10.95 q\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OT1/lmr/m/n/10.95 )\OML/lmm/m/it/10.95 K[]\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OML/lmm/m/it/10.95 ; \OML/lmm/b/it/10.95 ^^M[]\OT1/lmr/m/n/10.95 ) =
  []
 
@@ -752,14 +752,14 @@ Underfull \hbox (badness 1194) in paragraph at lines 656--661
 
 [12]
 LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
-(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1023.
+(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 1034.
 
 
 [13]
 
 [14]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 1189.
+(Font)              <9> on input line 1200.
 
 
 [15]
@@ -772,17 +772,17 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 
 [19]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <14.4> on input line 1533.
+(Font)              <14.4> on input line 1544.
 
 pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1564 ...$\zeta$ drawn afresh at each iteration.}
+l.1575 ...$\zeta$ drawn afresh at each iteration.}
                                                   \label{tab:exact}
 pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1564 ...$\zeta$ drawn afresh at each iteration.}
+l.1575 ...$\zeta$ drawn afresh at each iteration.}
                                                   \label{tab:exact}
 
 [20
@@ -793,22 +793,22 @@ l.1564 ...$\zeta$ drawn afresh at each iteration.}
 pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1680 ...\zeta = 0$) never moves and is omitted.}
+l.1691 ...\zeta = 0$) never moves and is omitted.}
                                                   \label{tab:exact-pair-full}
 pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1680 ...\zeta = 0$) never moves and is omitted.}
+l.1691 ...\zeta = 0$) never moves and is omitted.}
                                                   \label{tab:exact-pair-full}
 pdfTeX warning (ext4): destination with the same identifier (name{table.3}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1708 ... replicates (50 for $n = 1000$, SNR 1).}
+l.1719 ... replicates (50 for $n = 1000$, SNR 1).}
                                                   \label{tab:cases}
 pdfTeX warning (ext4): destination with the same identifier (name{table.3}) has been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.1708 ... replicates (50 for $n = 1000$, SNR 1).}
+l.1719 ... replicates (50 for $n = 1000$, SNR 1).}
                                                   \label{tab:cases}
 
 [22]
@@ -824,23 +824,28 @@ L3 programming layer <2024-11-02>
  ***********
 Package rerunfilecheck Info: File `coupling.out' has not changed.
 (rerunfilecheck)             Checksum: 0DEAFF2DC809874E87659F26BBC4F5EC;5934.
+
+
+Package biblatex Warning: Please rerun LaTeX.
+(biblatex)                Page breaks have changed.
+
 Package logreq Info: Writing requests to 'coupling.run.xml'.
 \openout1 = `coupling.run.xml'.
 
  ) 
 Here is how much of TeX's memory you used:
- 19374 strings out of 475290
- 336401 string characters out of 5768235
- 1181834 words of memory out of 5000000
- 41810 multiletter control sequences out of 15000+600000
+ 19376 strings out of 475290
+ 336423 string characters out of 5768235
+ 1181872 words of memory out of 5000000
+ 41811 multiletter control sequences out of 15000+600000
  701095 words of font info for 136 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
  66i,10n,81p,1163b,1587s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmss10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsso10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on coupling.pdf (25 pages, 600287 bytes).
+Output written on coupling.pdf (25 pages, 600432 bytes).
 PDF statistics:
- 711 PDF objects out of 1000 (max. 8388607)
- 614 compressed objects within 7 object streams
- 167 named destinations out of 1000 (max. 500000)
+ 713 PDF objects out of 1000 (max. 8388607)
+ 616 compressed objects within 7 object streams
+ 168 named destinations out of 1000 (max. 500000)
  241 words of extra memory for PDF output out of 10000 (max. 10000000)
 
