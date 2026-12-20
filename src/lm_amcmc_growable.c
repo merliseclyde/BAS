@@ -14,6 +14,15 @@
    with the same means, q_ind.  The log probabilities of the model x (vars
    order) under q_ind, under the dependent proposal with bound delta, and
    under the mixture: */
+/* the log prior of a model, -Inf if it breaks heredity (force.heredity:
+   AMCMC's proposals do not move whole terms, so the models they propose
+   that break it are rejected) */
+static double amc_logprior(int *model, int pm, int p, SEXP modelprior, int noInclusionIs1,
+                           SEXP Rparents) {
+  if (!heredity_ok(model, Rparents)) return R_NegInf;
+  return compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
+}
+
 static double amc_logq_ind(const double *x, const double *pr, int n) {
   double lq = 0.0;
   for (int i = 0; i < n; i++) lq += (x[i] == 1.0) ? log(pr[i]) : log1p(-pr[i]);
@@ -81,10 +90,10 @@ static void amc_refactor_A(double *R, const double *SA, int kmax, const int *pos
 static double amc_current_lq(int chain, int ob, const double *x, const double *mq,
                              const double *R, const int *ord, int n, int kdep, double delta,
                              double rel, double *ch_acur, double *ch_lq, int *ch_obj, int *ch_ver,
-                             const int *q_ver, double *zw) {
+                             const int *q_ver, double *zw, amc_hered *H) {
   double *ac = ch_acur + (size_t) chain * n;
   if (ch_obj[chain] != ob || ch_ver[chain] != q_ver[ob]) {
-    amc_conditionals(x, mq, R, ord, n, kdep, delta, rel, ac, zw);
+    amc_conditionals(x, mq, R, ord, n, kdep, delta, rel, ac, zw, H);
     ch_lq[chain] = amc_logq_blocks(x, ord, ac, n);
     ch_obj[chain] = ob; ch_ver[chain] = q_ver[ob];
   }
@@ -362,6 +371,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     model[vars[i].index] = (int) vars[i].prob;
     if (model[vars[i].index] == 1) ++n_sure;
   }
+  /* force.heredity: the constraints in the coupled proposal (NULL without),
+     and the variables a term requires before it in the order */
+  amc_hered *H = amc_hered_build(vars, n, p, model, Rparents);
+  int *hwork = (int *) R_alloc(n > 0 ? n : 1, sizeof(int));
 
   SEXP Rse_m = NULL, Rcoef_m = NULL, Rmodel_m=NULL;
   RSquareFull = CalculateRSquareFull(XtY, XtX, XtXwork, XtYwork, Rcoef_m, Rse_m, p, nobs, yty, SSY);
@@ -447,6 +460,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     for (int c = 0; c < K; c++) mu0[i] += AMC_Q0(c, i) / (double) K;
     ord[i] = i;
   }
+  amc_hered_order(ord, 0, n, H, hwork);
   /* q_0 = the product of the means: R = sqrt(k) I */
   if (n > 0 && !hyb0) amc_refactor(Rf, SS, ord, n, kridge);
   /* the proposal of each chain in the burnin (sepburn); the shared one
@@ -477,6 +491,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         ch_mu0[c * n + i] = AMC_Q0(c, i);
         ch_ord[c * n + i] = i;
       }
+      amc_hered_order(ch_ord + c * n, 0, n, H, hwork);
       if (!hyb0)
         amc_refactor(ch_Rf + (size_t) c * n * n, ch_SS + (size_t) c * n * n,
                      ch_ord + c * n, n, kridge);
@@ -600,7 +615,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
   INTEGER(rank)[0] = rank_m;
 
 
-  logprior_m  = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+  logprior_m  = amc_logprior(model, pmodel, p, modelprior, noInclusionIs1, Rparents);
   if (logprior_m == R_NegInf)  error("initial model has 0 prior probabilty\n");
   SetModel_lm(logmarg_m, shrinkage_m, logprior_m, sampleprobs, Rlogmarg, shrinkage, priorprobs,
               Rcoef_m, Rse_m, Rmodel_m, mse_m, R2_m,	beta, se, modelspace, mse, R2, m);
@@ -727,8 +742,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         for (int jc = 0; jc < n; jc++)
           for (int jr = 0; jr < n; jr++) SS[jc * n + jr] += ch_tmom[c] * uw[jr] * uw[jc];
       }
-      if ((double) burn <= reorder_until) amc_order(mu, ord, n, uw);
-      else memcpy(ord, ch_ord, n * sizeof(int));
+      if ((double) burn <= reorder_until) {
+        amc_order(mu, ord, n, uw);
+        amc_hered_order(ord, 0, n, H, hwork);
+      } else memcpy(ord, ch_ord, n * sizeof(int));
       amc_refactor(Rf, SS, ord, n, kridge);
       }
       if (batched) {
@@ -744,6 +761,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       AMC_MEAN(mu);
       if (Abmean != NULL) for (i = 0; i < n; i++) Abmean[vars[i].index] = mu[i];
       kA = amc_select_active(mu, n, kmax, atol, Alist, inA, ord, hidx, htord, hw, htmu);
+      amc_hered_order(ord, 0, kA, H, hwork);
+      amc_hered_order(ord, kA, n, H, hwork);
       for (int a = 0; a < kA; a++) posA[Alist[a]] = a;
       amc_refactor_A(Rf, SA, kmax, posA, ord, n, kA, kridge);
       memcpy(q_mu + (size_t) K * n, mu, n * sizeof(double));
@@ -842,8 +861,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       /* ASI's proposal: the coupled proposal without dependence */
       AMC_MEAN(mu);
       asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
-      amc_conditionals(xcur, mu, NULL, ord, n, 0, delta, drel, acur, zw);
-      lqdiff = amc_propose(xcur, yprop, mu, NULL, ord, n, delta, drel, asi_zeta, 0, acur, zw, NULL);
+      amc_conditionals(xcur, mu, NULL, ord, n, 0, delta, drel, acur, zw, NULL);
+      lqdiff = amc_propose(xcur, yprop, mu, NULL, ord, n, delta, drel, asi_zeta, 0, acur, zw, NULL,
+                           NULL);
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     } else if (n > 0) {
       if (batched) {
@@ -851,17 +871,18 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
            the current model are cached */
         double *mq = q_mu + (size_t) ob * n;
         amc_current_lq(chain, ob, xcur, mq, Rf, ord, n, kdep_now, delta, drel, ch_acur, ch_lq,
-                       ch_obj, ch_ver, q_ver, zw);
+                       ch_obj, ch_ver, q_ver, zw, H);
         int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
         lqnew = amc_propose_lq(xcur, yprop, mq, Rf, ord, n, kdep_now, delta, drel, zeta, indep,
-                               ch_acur + (size_t) chain * n, zw, bnew);
+                               ch_acur + (size_t) chain * n, zw, bnew, H);
         lqdiff = lqnew - ch_lq[chain];
         coupled_it = 1;
       } else {
         AMC_MEAN(mu);
-        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw);
+        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw, H);
         int indep = (eps >= 1.0) || (eps > 0.0 && unif_rand() < eps);
-        lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, drel, zeta, indep, acur, zw, NULL);
+        lqdiff = amc_propose(xcur, yprop, mu, Rf, ord, n, delta, drel, zeta, indep, acur, zw, NULL,
+                             H);
       }
       for (i = 0; i < n; i++) model[vars[i].index] = (int) yprop[i];
     }
@@ -873,7 +894,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     fitted = 0;
 
     if (newmodel == 1) {
-      logprior_m = compute_prior_probs(model,pmodel,p, modelprior, noInclusionIs1);
+      logprior_m = amc_logprior(model, pmodel, p, modelprior, noInclusionIs1, Rparents);
       if (logprior_m == R_NegInf || (frozen && !R_FINITE(pigammanew))) {
         MH = 0.0;
       }
@@ -969,7 +990,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       }
     }
 
-    if (counted) {
+    /* importance sampling: every draw is accepted (MH = 1) unless its prior
+       or q is 0, and such a draw counts in T but not for any model (it was
+       counted for the model the chain was at) */
+    if (counted && !(frozen && !accepted)) {
       if (old_loc < 0) {
         /* the chain is at a model accepted on an iteration that was thinned
            out: store it now, so that its count is not lost */
@@ -980,7 +1004,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         R2_m = lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY,
                         pmodel_old, p, nobs, m, &mse_m, &rank_m, pivot, tol,
                     alpha, INTEGER(method)[0], RSquareFull, &logmarg_m, &shrinkage_m);
-        logprior_m = compute_prior_probs(modelold, pmodel_old, p, modelprior, noInclusionIs1);
+        logprior_m = amc_logprior(modelold, pmodel_old, p, modelprior, noInclusionIs1, Rparents);
         model_cache_store(cache, modelold, vars, nUnique, logmarg_m);
         INTEGER(modeldim)[nUnique] = pmodel_old;
         INTEGER(rank)[nUnique] = rank_m;
@@ -999,9 +1023,9 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       } else if (n > 0 && batched) {
         REAL(sampleprobs)[old_loc] =
           amc_current_lq(chain, ob, xcur, q_mu + (size_t) ob * n, Rf, ord, n, kdep_now, delta, drel,
-                         ch_acur, ch_lq, ch_obj, ch_ver, q_ver, zw);
+                         ch_acur, ch_lq, ch_obj, ch_ver, q_ver, zw, H);
       } else if (n > 0) {
-        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw);
+        amc_conditionals(xcur, mu, Rf, ord, n, n, delta, drel, acur, zw, H);
         double lq = 0.0;
         for (int k = 0; k < n; k++) lq += (xcur[ord[k]] == 1.0) ? log(acur[k]) : log1p(-acur[k]);
         REAL(sampleprobs)[old_loc] = lq;
@@ -1057,6 +1081,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                     modelprior, noInclusionIs1, bernoulli, hyper,
                                     Swork, posS, Awork, bwork, betawork, wwork,
                                     rbcond, rbcache) ? 1 : -1;
+      if (rbstatus == 1) heredity_conditionals(modelold, vars, n, Rparents, rbcond);
       for (i = 0; i < n; i++)
         sumpi[i] += (rbcond != NULL && m < rb_until && rbstatus == 1) ? rbcond[i] : xcur[i];
       /* the Rao-Blackwellized PIPs (RB.all): the conditionals of the models
@@ -1105,6 +1130,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
             memcpy(Aold, Alist, kold * sizeof(int));
             memcpy(SAold, SA, (size_t) kmax * kmax * sizeof(double));
             kA = amc_select_active(mu, n, kmax, atol, Alist, inA, ord, hidx, htord, hw, htmu);
+            amc_hered_order(ord, 0, kA, H, hwork);
+            amc_hered_order(ord, kA, n, H, hwork);
             /* S_A in the new positions: the sums of the pairs that stay,
                the variances (dS) of the variables that enter */
             /* posA: -2 - (old position) for the old members, -1 others */
@@ -1129,6 +1156,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
             for (int a = 0; a < kA; a++) { cur[a] = ord[a]; tmu[a] = mu[cur[a]]; }
             amc_order(tmu, tord, kA, uw);
             for (int a = 0; a < kA; a++) ord[a] = cur[tord[a]];
+            amc_hered_order(ord, 0, kA, H, hwork);
           }
           amc_refactor_A(Rf, SA, kmax, posA, ord, n, kA, kridge);
           AMC_MEAN(q_mu + (size_t) ob * n);
@@ -1162,6 +1190,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         if ((double) it <= reorder_until) {
           AMC_MEAN(mu);
           amc_order(mu, ord, n, uw);
+          amc_hered_order(ord, 0, n, H, hwork);
         }
         amc_refactor(Rf, SS, ord, n, kridge);
         if (batched) {

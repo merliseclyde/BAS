@@ -9,6 +9,70 @@ int has_heredity(SEXP Rparents) {
   return INTEGER(getAttrib(Rparents, R_DimSymbol))[0] > 1;
 }
 
+/* 1 if every column in the model has the columns it requires
+   (Rparents[a, b] = 1: column a requires column b), 0 if not.  Proposals
+   that do not move whole terms (AMCMC's) are checked with it: a model that
+   breaks heredity has prior probability 0. */
+int heredity_ok(const int *model, SEXP Rparents) {
+  if (!has_heredity(Rparents)) return 1;
+  int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
+  const double *P = REAL(Rparents);
+  for (int a = 0; a < p; a++) {
+    if (model[a] != 1) continue;
+    for (int b = 0; b < p; b++)
+      if (model[b] != 1 && P[a + (size_t) p * b] == 1.0) return 0;
+  }
+  return 1;
+}
+
+/* The conditional probabilities p(gamma_j = 1 | gamma_{-j}, Y) of the
+   variables vars[0..n-1] under heredity, from cond computed without it:
+   flipping j alone gives a model with prior probability 0 when j is in and
+   a column in the model requires it (cond = 1), or when j is out and a
+   column it requires is out (cond = 0).  The model is assumed to satisfy
+   heredity. */
+void heredity_conditionals(const int *model, const struct Var *vars, int n,
+                           SEXP Rparents, double *cond) {
+  if (!has_heredity(Rparents)) return;
+  int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
+  const double *P = REAL(Rparents);
+  for (int i = 0; i < n; i++) {
+    int j = vars[i].index;
+    if (model[j] == 1) {
+      for (int a = 0; a < p; a++)
+        if (a != j && model[a] == 1 && P[a + (size_t) p * j] == 1.0) { cond[i] = 1.0; break; }
+    } else {
+      for (int b = 0; b < p; b++)
+        if (b != j && model[b] != 1 && P[j + (size_t) p * b] == 1.0) { cond[i] = 0.0; break; }
+    }
+  }
+}
+
+/* Drops from the model the columns that require a column not in it
+   (iterated: the largest submodel that satisfies heredity; the columns of a
+   factor stay only if all are in), for a starting model drawn without the
+   constraints: ASI draws its chains' initial models from the prior
+   inclusion probability.  (Adding the required columns instead took a draw
+   with half of the columns to nearly the full model, where ASI, flipping
+   columns independently, was trapped with factors.)  Returns the number of
+   columns in the model (of pmodel). */
+int heredity_repair(int *model, int pmodel, SEXP Rparents) {
+  int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0], pm = 0, changed = 1;
+  if (has_heredity(Rparents)) {
+    const double *P = REAL(Rparents);
+    while (changed) {
+      changed = 0;
+      for (int a = 0; a < p; a++) {
+        if (model[a] != 1) continue;
+        for (int b = 0; b < p; b++)
+          if (model[b] != 1 && P[a + p * b] == 1.0) { model[a] = 0; changed = 1; break; }
+      }
+    }
+  }
+  for (int a = 0; a < pmodel; a++) pm += model[a];
+  return pm;
+}
+
 /* Proposals under heredity constraints (force.heredity = TRUE; GitHub issue
    #20) move whole terms: the block of columns of a factor, or one degree of
    poly().  A term can be added when the terms it requires are in the model,

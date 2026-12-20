@@ -4,6 +4,10 @@
 #
 # Tier 1: p <= 20, where the posterior is computed exactly by enumeration.
 # Tier 2: p from 41 to 103, against a reference from long MCMC runs.
+# Heredity (heredity_cases(), run.R --heredity): ozone54 and Boston103
+# written as formulas with poly(x, 2) for the numeric main effects and their
+# squares, for force.heredity = TRUE (the same column spaces as the tier 2
+# cases), and protein88 without the squares (84).
 # (Tier 3, p >= 1000, is to come.)
 
 bench_data_dir <- function() {
@@ -190,5 +194,63 @@ tier2_cases <- function() {
   add("sim_ar09_100", y ~ .,
       simulate_case(200, p, 0.9, c(1, 0, 0, -1, 0, 0, 0.5, rep(0, p - 7)), 202),
       "simulated: AR(1) predictors with correlation 0.9, 3 signals (n = 200, p = 100)")
+  cases
+}
+
+# the tier 2 cases ozone54, protein88 and Boston103 with heredity: the
+# numeric variables standardized, each numeric main effect and its square as
+# poly(x, 2) (its square only with its linear term), and the pairwise
+# interactions x:z of the main effects (only with the linear terms of x and z,
+# and with all the levels of a factor).  The same columns, up to scale, as
+# the tier 2 cases.
+heredity_cases <- function() {
+  cases <- list()
+  add <- function(name, formula, data, description) {
+    cases[[name]] <<- list(name = name, formula = formula, data = data,
+                           tier = 2, heredity = TRUE, description = description)
+  }
+  hformula <- function(y, quad, other) {
+    mains <- c(other, paste0("poly(", quad, ", 2)"))
+    vars <- c(other, quad)
+    as.formula(paste(y, "~", paste(mains, collapse = " + "), "+ (",
+                     paste(vars, collapse = " + "), ")^2 -",
+                     paste(quad, collapse = " - ")))
+  }
+
+  oz <- load_rda("Ozone.rda")$Ozone
+  oz <- oz[, c("V4", paste0("V", 5:13))]
+  oz <- oz[complete.cases(oz), ]
+  num <- paste0("V", 5:13)
+  oz[, num] <- scale(oz[, num])
+  add("ozone54h", hformula("V4", num, character(0)), oz,
+      "ozone54 with heredity: 9 variables, poly(x, 2) and interactions (54; n = 203)")
+
+  # protein without the squares: with poly(x, 2) as the main effect, x is
+  # not a term, so R codes buf:x with all four levels of buf, aliased with
+  # the linear term (92 columns of rank 88)
+  pr <- read.table(gzfile(file.path(bench_data_dir(), "../../../data/protein.txt.gz")),
+                   header = TRUE, stringsAsFactors = TRUE)
+  num <- c("pH", "NaCl", "con", "temp", "MgCl2")
+  pr[, num] <- scale(pr[, num])
+  pr$y <- pr$prot.act1
+  add("protein84h", y ~ (buf + pH + NaCl + con + ra + det + MgCl2 + temp)^2,
+      pr[, c("y", "buf", "ra", "det", num)],
+      paste("protein88 without the squares, with heredity: factors buf, ra,",
+            "det and their interactions (84; n = 96)"))
+
+  bh <- load_rda("BostonHousing.rda")$BostonHousing
+  bh$chas <- as.numeric(as.character(bh$chas))
+  num <- setdiff(names(bh), c("medv", "chas"))
+  bh[, num] <- scale(bh[, num])
+  bh$y <- log(bh$medv)
+  # the variables in the order of the tier 2 case (chas among them)
+  vars <- setdiff(names(bh), c("medv", "y"))
+  f <- as.formula(paste("y ~", paste(ifelse(vars == "chas", "chas",
+                                              paste0("poly(", vars, ", 2)")),
+                                       collapse = " + "),
+                        "+ (", paste(vars, collapse = " + "), ")^2 -",
+                        paste(num, collapse = " - ")))
+  add("Boston103h", f, bh[, c("y", vars)],
+      "Boston103 with heredity: poly(x, 2) (not chas) and interactions (103; n = 506)")
   cases
 }

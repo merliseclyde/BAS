@@ -288,7 +288,10 @@ diminishing-adaptation conditions (Proposition~\ref{prop:ergodic}).
 
 In Section~\ref{sec:exact}, we compute every kernel exactly on small problems,
 including a $12$-variable version of the example YWJ, and
-Section~\ref{sec:p500} returns to the example at $p = 500$.  The samplers
+Section~\ref{sec:p500} returns to the example at $p = 500$.
+Section~\ref{sec:heredity} turns to interactions and squares under
+heredity, exactly on four Boston housing predictors and at full size on
+Boston housing and ozone, where CRAB's advantage over ASI is largest.  The samplers
 are implemented in \code{C} in the \code{R} package \code{BAS}
 \citep{bas:2026}. 
 %=====================================================================
@@ -304,11 +307,13 @@ $$\b^* = \SNR \sqrt{\frac{\sigma^2 \log p}{n}}
 (2,-3,2 ,2,-3,3,-2,3,-2,3,0, \ldots,0)^\top \in \bbR^p.$$ 
 The $i$-th vector of predictors is generated as $x_i \sim \N(0,\Sigma)$ where $\Sigma_{jk}= r^{|j - k|}$.  We consider one of the cases from GLS with $n = 1000$, $p = 500$, $\SNR = 1$, correlation
 $0.6^{|j-k|}$ between predictors, and GLS's prior on the non-zero coefficients, $\bg \sim \N(0, 9 \I_{\pg})$ and $\gamma_j \iid \Bern(10/p)$.  For this
-data set, CRAB (with its default settings) estimated the PIPs 8 to 18
-times more accurately than ASI in runs of $2^{15}$ to $2^{19}$
-iterations, and 1.5 to 4 times more accurately at equal computing time,
-although one of its iterations costs about five times as much as one of
-ASI's (Section~\ref{sec:p500}).  The reason is a pair of
+data set, CRAB (with its default settings) estimated the PIPs
+8 to 17 times more accurately than ASI in
+runs of $2^{15}$ to $2^{21}$
+iterations, and 1.6 to 3.6 times more
+accurately at equal computing time, although one of its iterations costs
+about 5 times as much as
+one of ASI's (Section~\ref{sec:p500}).  The reason is a pair of
 predictors, $x_2$ and $x_3$ that are adjacent, with correlation
 $0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
 units of the \SNR).  Each one alone explains little of $\Y$; however, together they
@@ -1238,80 +1243,261 @@ Section~\ref{sec:exact-pair} with all $p = 500$ predictors, against a
 reference from 64 long runs (Supplementary Section~\ref{supp:ref}).
 Accuracy is the mean squared error of the 500 PIPs of ASI divided by that
 of the sampler, at the same number of iterations; efficiency is the same
-ratio at equal CPU time.  The upper part of the table is CRAB with its
-default settings, in which ASI's proposal is used with probability
-$w = 0.3$ (the defensive mixture of Section~\ref{sec:mixtures}).  The
-lower part uses the hybrid version of CRAB from the companion paper
-\todo{cite Paper 2}, which applies the recursive-Bernoulli proposal to the
-variables whose inclusion is uncertain and ASI's proposal to the rest,
-and varies the weight $w$ on ASI's moves; $w = 0.9$ is ASI with $10\%$ of
-CRAB's moves.
+ratio at equal CPU time.  CRAB is run as the defensive mixture of
+Section~\ref{sec:mixtures}: at each iteration ASI's proposal is used with
+probability $w$ and the coupled recursive-Bernoulli proposal otherwise.
+Its default is $w = 0.3$; $w = 0$ is CRAB alone, and $w = 0.9$ is ASI
+with $10\%$ of CRAB's moves.
 
 \begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{5pt}
-\caption{The example with $p = 500$ ($n = 1000$, SNR 1): accuracy (ratio of ASI's MSE of the PIPs to the sampler's) at equal iterations and at equal CPU time (efficiency), CPU time per run relative to ASI, and the bias and root mean squared error of the PIP of $x_2$. $M$ models, $2M$ iterations; $w$ is the weight on ASI's moves.  Upper part: 20 paired replicates; lower part: 50.}\label{tab:p500}
+\caption{The example with $p = 500$ ($n = 1000$, SNR 1): accuracy (ratio of ASI's MSE of the PIPs to the sampler's) at equal iterations and at equal CPU time (efficiency), CPU time per run relative to ASI, and the bias and root mean squared error of the PIP of $x_2$. $M$ models, $2M$ iterations; $w$ is the weight on ASI's moves in CRAB ($w = 0.3$ is the default).  50 paired replicates.}\label{tab:p500}
 \begin{tabular}{@{}lrrrrrr@{}}\toprule
 sampler & $M$ & accuracy & efficiency & CPU & bias $x_2$ & RMSE $x_2$\\\midrule
-ASI & $2^{14}$ & 1.0 & 1.00 & 1.0 & $+0.0182$ & 0.0236 \\
-CRAB, $w = 0.3$ & $2^{14}$ & 7.7 & 1.51 & 5.1 & $+0.0010$ & 0.0048 \\
+ASI & $2^{14}$ & 1.0 & 1.00 & 1.0 & $+0.0178$ & 0.0226 \\
+CRAB, $w = 0.9$ & $2^{14}$ & 6.1 & 1.46 & 4.2 & $+0.0016$ & 0.0050 \\
+CRAB, $w = 0.3$ & $2^{14}$ & 7.9 & 1.61 & 4.9 & $+0.0016$ & 0.0043 \\
+CRAB, $w = 0.0$ & $2^{14}$ & 3.3 & 0.63 & 5.2 & $-0.0003$ & 0.0080 \\
 \addlinespace
-ASI & $2^{16}$ & 1.0 & 1.00 & 1.0 & $+0.0109$ & 0.0125 \\
-CRAB, $w = 0.3$ & $2^{16}$ & 10.2 & 2.14 & 4.7 & $+0.0007$ & 0.0023 \\
-\addlinespace
-ASI & $2^{18}$ & 1.0 & 1.00 & 1.0 & $+0.0040$ & 0.0075 \\
-CRAB, $w = 0.3$ & $2^{18}$ & 18.0 & 3.87 & 4.7 & $+0.0008$ & 0.0012 \\
-\midrule
 ASI & $2^{16}$ & 1.0 & 1.00 & 1.0 & $+0.0107$ & 0.0129 \\
-hybrid CRAB, $w = 0.0$ & $2^{16}$ & 17.8 & 12.88 & 1.4 & $+0.0013$ & 0.0020 \\
-hybrid CRAB, $w = 0.3$ & $2^{16}$ & 12.5 & 7.41 & 1.7 & $+0.0020$ & 0.0029 \\
-hybrid CRAB, $w = 0.9$ & $2^{16}$ & 2.2 & 0.93 & 2.3 & $+0.0061$ & 0.0083 \\
+CRAB, $w = 0.9$ & $2^{16}$ & 5.4 & 1.33 & 4.1 & $+0.0020$ & 0.0048 \\
+CRAB, $w = 0.3$ & $2^{16}$ & 11.8 & 2.45 & 4.8 & $+0.0013$ & 0.0025 \\
+CRAB, $w = 0.0$ & $2^{16}$ & 10.8 & 2.13 & 5.1 & $+0.0011$ & 0.0017 \\
 \addlinespace
 ASI & $2^{18}$ & 1.0 & 1.00 & 1.0 & $+0.0051$ & 0.0073 \\
-hybrid CRAB, $w = 0.0$ & $2^{18}$ & 30.6 & 23.95 & 1.3 & $+0.0010$ & 0.0011 \\
-hybrid CRAB, $w = 0.3$ & $2^{18}$ & 22.9 & 14.26 & 1.6 & $+0.0011$ & 0.0013 \\
-hybrid CRAB, $w = 0.9$ & $2^{18}$ & 5.6 & 2.49 & 2.3 & $+0.0020$ & 0.0030 \\
+CRAB, $w = 0.9$ & $2^{18}$ & 7.7 & 1.93 & 4.0 & $+0.0015$ & 0.0024 \\
+CRAB, $w = 0.3$ & $2^{18}$ & 16.7 & 3.59 & 4.6 & $+0.0010$ & 0.0013 \\
+CRAB, $w = 0.0$ & $2^{18}$ & 10.7 & 2.18 & 4.9 & $+0.0012$ & 0.0014 \\
+\addlinespace
+ASI & $2^{20}$ & 1.0 & 1.00 & 1.0 & $+0.0029$ & 0.0036 \\
+CRAB, $w = 0.9$ & $2^{20}$ & 6.9 & 1.73 & 4.0 & $+0.0010$ & 0.0014 \\
+CRAB, $w = 0.3$ & $2^{20}$ & 13.2 & 2.78 & 4.7 & $+0.0010$ & 0.0010 \\
+CRAB, $w = 0.0$ & $2^{20}$ & 9.7 & 2.00 & 4.8 & $+0.0009$ & 0.0010 \\
 \bottomrule\end{tabular}\end{table}
 
 
 \paragraph{Findings.}
 \begin{enumerate}
 \item CRAB with its defaults estimates the PIPs
-  8 to
-  18 times more
-  accurately than ASI at the same number of iterations, and
-  1.5 to
-  3.9 times at equal
-  CPU time, although an iteration costs about five times as much.  The
-  advantage grows with the length of the run.
+  8 to 17 times more accurately than ASI at
+  the same number of iterations, and 1.6 to 3.6
+  times at equal CPU time, although an iteration costs about
+  5 times as much.
 \item The mechanism is that of the exact comparison.  ASI
   over-estimates the PIP of $x_2$ in short runs
   (+0.018 at
-  $2^{14}$ models), because it visits the ``both out'' models too rarely;
-  CRAB's bias is
-  +0.001.  Over
-  runs, a median of
-  74\% of ASI's
+  $2^{14}$ models,
+  +0.003 at
+  $2^{20}$), because it visits the ``both out'' models
+  too rarely; CRAB's bias is at most
+  +0.002.  In short runs a
+  median of 72\% of ASI's
   squared error is in the PIPs of $x_2$ and $x_3$.
-\item A small weight on CRAB defends ASI in practice as well.  With
-  $10\%$ of CRAB's moves ($w = 0.9$) the hybrid is
-  2.2 and
-  5.6 times more accurate
-  than ASI at $2^{16}$ and $2^{18}$ models, and pays for its cost in the
-  longer run (efficiency
-  2.5).
-\item The defensive component costs nothing in mixing where ASI does
-  well.  On the other seven designs with correlation $0.6$
-  (Supplementary Section~\ref{supp:cases}), the accuracy of the hybrid per
-  iteration is 0.83--1.28 times that of ASI, whatever the
-  weight; at equal CPU time it is 0.35--1.00, the loss
-  being the cost per iteration.
+\item The mixture defends in both directions, as
+  Proposition~\ref{prop:mixture} suggests.  With only $10\%$ of CRAB's
+  moves ($w = 0.9$) the sampler is 5.4 to 7.7
+  times more accurate than ASI.  In the other direction, ASI's moves help
+  CRAB in longer runs: at $2^{18}$ models CRAB alone
+  ($w = 0$) is 10.7 times more
+  accurate than ASI, and with $w = 0.3$
+  16.7 times.
+\item Where ASI does well, the defence is not free.  On the other seven
+  designs with correlation $0.6$ (Supplementary Section~\ref{supp:cases}),
+  which have no such pair, CRAB's accuracy per iteration at
+  $2^{16}$ and $2^{18}$ models is 0.39--0.76 times ASI's,
+  whatever the weight, and its efficiency at equal CPU time is
+  0.07--0.24.
 \end{enumerate}
-\todo{The CPU time of the hybrid grows with the weight on ASI's moves
-(1.0--1.5
-times ASI at $w = 0$,
-1.6--2.5
-at $w = 0.9$): an ASI move inside the hybrid costs more than in ASI
-itself.  Check the implementation (Paper 2) before quoting equal-time
-results for large $w$.}
+\todo{Finding 4: even at $w = 0.9$ CRAB's accuracy per iteration is about
+half of ASI's on these designs, where the hybrid of the companion paper
+was close to ASI's.  So ASI's moves inside CRAB are less effective than
+ASI itself (different adaptation of the PIPs? the burn-in and training
+split?).  Check before submitting.}
+
+%=====================================================================
+\section{Heredity: interactions and squares}
+\label{sec:heredity}
+
+
+
+Models with interactions or squares of the predictors are usually
+restricted by \emph{heredity}: a term enters only with its main effects
+\citep{chip:1996}.  The constraint makes the indicators dependent by
+construction, and it has a natural form in a recursive-Bernoulli
+proposal.  With the main effects first in the order, set $\rho_j(\g) = 0$
+whenever a parent of $x_j$ is out of $\g$; then $q(\g) = 0$ exactly where
+$\pi(\g) = 0$.  A product-Bernoulli proposal cannot express the constraint,
+and the models it proposes that break it are rejected.
+
+We compare the samplers exactly, as in Section~\ref{sec:exact-ywj}, on the
+Boston housing data \citep{harr:rubi:1978}: $\log(\mathrm{medv})$ on four
+standardized predictors (crim, indus, tax and lstat), their six
+interactions and their four squares, so $p = 14$ and $2^{14} = 16384$
+models, of which $1337$ satisfy heredity.  The prior is the hyper-$g/n$
+prior on the coefficients \citep{lian:etal:2008} and the uniform prior on
+the models that satisfy heredity.  We chose these four predictors from
+the $330$ subsets of four as one of the three where ASI's
+product-Bernoulli $q$ fits the posterior worst (the largest $w^*$), so the
+example is a hard case for ASI, not a typical one.  Most of the posterior is on crim, tax, lstat,
+tax:lstat, tax$^2$ and lstat$^2$ (each with PIP at least
+0.994), with crim's interactions and square uncertain
+(PIPs 0.208, 0.287 and
+0.063) and indus in with probability
+0.096.  A second mode, with probability about
+$5\times10^{-5}$, replaces tax and its interaction and square by indus and
+its own.  Under heredity a main effect and its children enter and leave
+together, so moving between the two modes exchanges whole families of
+indicators: the both-in or both-out pair of Section~\ref{sec:exact-pair}
+at the level of families.
+
+\begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Exact comparison under heredity: Boston housing, four predictors, their interactions and squares ($p = 14$), each sampler given the exact posterior.  Probability of a move; relaxation time; the largest $\IAT$ of an indicator; the sum over the 14 terms of the asymptotic variances of the PIPs; the expected number of iterations to reach the models without tax; and $w^* = \max \pi/q$.  CRAB's $q$ has $\rho_j = 0$ when a parent of $x_j$ is out, except in the row marked without heredity.  Mixtures: weight $w$ on ASI (at its best $\zeta$), $1 - w$ on CRAB.  Lower part: the same 14 terms with every model allowed.}\label{tab:heredity}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+kernel & move & relax. & max $\IAT$ & $\sum$ var. & tax out & $w^*$\\\midrule
+ADS with heredity & 0.10 & 22.4 & 39.0 & 12.5 & 268,802 &  \\
+\addlinespace
+ASI, $\zeta = 0.5$ & 0.41 & 9,185 & 16,323 & 10.2 & 4,461,401 & $9.3\times10^{5}$ \\
+ASI, $\zeta = 1$ & 0.58 & 798,347 & 338,188 & 108 & 945,327 & $9.3\times10^{5}$ \\
+\addlinespace
+CRAB, $q$ without heredity, $\zeta = 1$ & 0.64 & 2.31 & 1.68 & 0.64 & 25,123 & $2.56$ \\
+CRAB, independence sampler & 0.61 & 2.56 & 1.65 & 0.79 & 25,008 & $2.56$ \\
+CRAB, $\zeta = 1$ & 0.70 & 2.55 & 1.62 & 0.54 & 24,523 & $2.56$ \\
+\addlinespace
+Mixture, $w = 0.9$ & 0.44 & 22.1 & 21.0 & 2.40 & 233,646 &  \\
+Mixture, $w = 0.7$ & 0.50 & 8.17 & 6.48 & 1.44 & 80,704 &  \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{without heredity}}\\
+ASI, best $\zeta$ & 0.39 & 1,433 & 217 & 14.8 &  & $1,433$ \\
+CRAB, best $\zeta$ & 0.62 & 104 & 12.7 & 7.32 &  & $1,536$ \\
+\bottomrule\end{tabular}\end{table}
+
+
+\paragraph{Findings} (Table~\ref{tab:heredity}).
+\begin{enumerate}
+\item ASI fails where CRAB succeeds.  At their best $\zeta$, the
+  asymptotic variances of the PIPs sum to 10.2 for ASI
+  and 0.54 for CRAB, a factor of
+  19.  ASI's largest importance weight
+  is $w^* \approx 9.3\times10^{5}$, against
+  2.56 for CRAB, and it needs about
+  4,461,401 iterations to reach the second mode, CRAB
+  24,523.  ADS with moves that respect heredity (adding a
+  term adds its parents, dropping one drops its children) does no better
+  than ASI (12.5).
+\item The gain is from the dependence, not from the support.  CRAB's
+  $q$ with no knowledge of heredity proposes models that break it
+  17\% of the time,
+  as often as ASI's (16\%), yet its variance is
+  close to that of CRAB with the constraint
+  (0.64), with the same $w^*$:
+  the recursive regressions learn the families from the moments of the
+  indicators.  Putting the constraint into $q$ cuts the proposals that are
+  rejected for breaking it to
+  5\% and helps a little.
+\item Heredity is what separates the samplers.  With the same 14 terms and
+  every model allowed (lower part of the table), ASI's best is
+  14.8 and CRAB's
+  7.32, a factor of
+  2, and
+  their largest weights are similar
+  (1,433 and 1,536).
+\item The mixture defends ASI again: with $10\%$ of CRAB's moves the sum of
+  variances falls from 10.2 to
+  2.40, and with $30\%$
+  to 1.44.
+\end{enumerate}
+The hardest subset of four by $w^*$ (zn, indus, nox and rm) gives the same
+picture: sums of variances 24.5 for ASI
+and 0.36 for CRAB, and $w^*$
+$3.1\times10^{7}$ and
+10.3.
+\todo{Without heredity, CRAB with the antithetic rule ($\zeta = 1$) is
+nearly reducible (relaxation time
+359,379,975): understand which states
+it cannot leave, and whether the mixture or $\zeta < 1$ is the remedy.}
+
+\subsection{The samplers at full size}\label{sec:heredity-full}
+
+
+
+The exact comparison gives each sampler the posterior.  To see whether
+the gap survives learning, we run the samplers on the full designs from
+which the example was taken.  Boston103 is $\log(\mathrm{medv})$ on the 13
+predictors of the Boston housing data, their 78 interactions and the
+squares of the 12 that are not binary ($p = 103$); ozone54 is the ozone
+data of \citet{brei:frie:1985} with nine predictors, their 36 interactions
+and nine squares ($p = 54$).  Boston103 is one of the examples of
+\citet{scha:chop:2013} and \citet{grif:latu:stee:2021}.  Each numeric
+main effect and its square enter as an orthogonal quadratic, the square
+only with the main effect, and an interaction only with its two main
+effects.  The prior on the
+coefficients is the Zellner--Siow prior \citep{zell:siow:1980} and on the
+models the beta-binomial($1,1$) prior restricted to the models that
+satisfy heredity, both defaults of \code{bas.lm}.  ASI applies heredity by
+rejection (a proposal that breaks it has posterior probability 0), and
+its chains start from the largest submodel of a draw from the prior that
+satisfies heredity.  CRAB is the default defensive mixture of
+Table~\ref{tab:p500}, with the constraint in its $q$; its moves of ASI are
+rejected in the same way.  ADS adds, drops or swaps whole terms (a term
+with the terms it requires).  The reference is four runs of ADS of $10^7$
+iterations; their PIPs have standard deviations of at most 0.009 on Boston103
+and 0.003 on ozone54.  Each
+sampler makes $2M$ iterations after its burn-in, ten runs at each $M$.
+
+\begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{5pt}
+\caption{The samplers at full size under heredity: accuracy (ASI's mean squared error of the PIPs over the sampler's, at the same $M$) and efficiency (the same ratio at equal CPU time) against ASI, ten runs.  The last two columns are CRAB against ASI on the same terms with every model allowed.}\label{tab:heredity-full}
+\begin{tabular}{@{}lrrrrrrrr@{}}\toprule
+& & ASI & \multicolumn{2}{c}{CRAB} & \multicolumn{2}{c}{ADS} & \multicolumn{2}{c}{CRAB, no heredity}\\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff.\\\midrule
+Boston103 & $2^{ 12 }$ & $2.4\times10^{-2}$ & 11.8 & 23.9 & 3.67 & 9.82 & 1.28 & 2.24 \\
+ & $2^{ 14 }$ & $6.5\times10^{-3}$ & 17.0 & 33.5 & 5.39 & 13.5 & 0.53 & 0.83 \\
+ & $2^{ 16 }$ & $4.9\times10^{-4}$ & 7.71 & 14.0 & 1.12 & 2.88 & 0.41 & 0.59 \\
+\addlinespace
+ozone54 & $2^{ 12 }$ & $2.2\times10^{-2}$ & 41.9 & 113 & 17.8 & 90.8 & 1.61 & 2.44 \\
+ & $2^{ 14 }$ & $2.9\times10^{-3}$ & 12.8 & 40.2 & 11.4 & 56.4 & 3.15 & 4.67 \\
+ & $2^{ 16 }$ & $3.8\times10^{-4}$ & 9.96 & 36.4 & 6.08 & 27.6 & 3.07 & 4.55 \\
+\bottomrule\end{tabular}\end{table}
+
+
+\paragraph{Findings} (Table~\ref{tab:heredity-full}).
+\begin{enumerate}
+\item The exact comparison carries over.  On Boston103 with heredity CRAB
+  is 7.71 times as accurate as
+  ASI at $M = 2^{16}$ and
+  14.0 times as efficient
+  at equal CPU time
+  (7.71
+  to 17.0
+  times as accurate over the three $M$).
+\item Heredity reverses the comparison.  On the same 103 terms with every
+  model allowed CRAB is at the largest $M$ only
+  0.41 times as accurate as
+  ASI and 0.59 times as
+  efficient: the case is CRAB's weakest without the constraint and its
+  strongest with it, as in the exact comparison.  On ozone54 the gain grows
+  from 3.07 to
+  9.96 in accuracy.
+\item ADS with heredity moves beats ASI too (accuracy
+  1.12 on Boston103 and
+  6.08 on ozone54 at the
+  largest $M$), although it changes at most two terms at a time.
+  CRAB is 6.88
+  times as accurate as ADS on Boston103 and
+  1.64
+  on ozone54.
+\item Factors are the extreme case.  On the protein data of
+  \citet{clyd:parm:1998} (activity on three factors and five numeric
+  variables and their 28 pairwise interactions, without squares: 84
+  columns, $n = 96$) the posterior is concentrated on a few models.  ASI enters a factor only when all
+  its columns flip in one proposal: its largest PIP error is
+  0.84 at
+  $M = 2^{12}$ and
+  0.19 at
+  $2^{16}$, against
+  0.003 and
+  0.0008 for
+  CRAB, whose $q$ draws a factor's columns together.
+\end{enumerate}
 
 %=====================================================================
 \section{Discussion}
@@ -1510,28 +1696,28 @@ Mixture, $w = 0.7$, ADS & 0.07 & 89.7 & 151 & 166 & 17.5 & 1,733 \\
 \label{supp:cases}
 
 \begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{4pt}
-\caption{The eight YWJ designs with $p = 500$ and correlation $0.6$, $M = 2^{16}$ models: accuracy (upper part) and efficiency at equal CPU time (lower part) of the hybrid CRAB relative to ASI, by the weight $w$ on ASI's moves.  10 replicates (50 for $n = 1000$, SNR 1).}\label{tab:cases}
+\caption{The eight YWJ designs with $p = 500$ and correlation $0.6$, $M = 2^{16}$ models: accuracy (upper part) and efficiency at equal CPU time (lower part) of CRAB relative to ASI, by the weight $w$ on ASI's moves.  10 replicates (50 for $n = 1000$, SNR 1).}\label{tab:cases}
 \begin{tabular}{@{}lrrrrrr@{}}\toprule
 design & $w = 0.0$ & $w = 0.1$ & $w = 0.3$ & $w = 0.5$ & $w = 0.7$ & $w = 0.9$ \\\midrule
 \multicolumn{7}{@{}l}{\emph{accuracy}}\\
-n1000, SNR 0.5 & 0.84 & 0.90 & 1.03 & 1.04 & 0.94 & 0.89 \\
-n1000, SNR 1 & 17.77 & 4.99 & 12.54 & 8.68 & 4.55 & 2.18 \\
-n1000, SNR 2 & 1.10 & 1.15 & 1.05 & 0.98 & 1.02 & 0.85 \\
-n1000, SNR 3 & 0.94 & 1.10 & 0.99 & 1.01 & 1.03 & 0.83 \\
-n500, SNR 0.5 & 1.25 & 1.23 & 1.27 & 1.10 & 1.08 & 1.04 \\
-n500, SNR 1 & 1.00 & 1.05 & 1.22 & 1.17 & 1.28 & 1.08 \\
-n500, SNR 2 & 0.92 & 1.07 & 1.02 & 0.95 & 0.91 & 0.92 \\
-n500, SNR 3 & 0.94 & 0.86 & 1.04 & 0.95 & 1.00 & 0.98 \\
+n1000, SNR 0.5 & 0.39 & 0.49 & 0.41 & 0.46 & 0.52 & 0.52 \\
+n1000, SNR 1 & 10.77 & 12.00 & 11.79 & 10.53 & 9.92 & 5.39 \\
+n1000, SNR 2 & 0.46 & 0.47 & 0.46 & 0.48 & 0.51 & 0.55 \\
+n1000, SNR 3 & 0.45 & 0.45 & 0.43 & 0.44 & 0.52 & 0.51 \\
+n500, SNR 0.5 & 0.53 & 0.56 & 0.55 & 0.58 & 0.60 & 0.62 \\
+n500, SNR 1 & 0.59 & 0.64 & 0.56 & 0.72 & 0.76 & 0.49 \\
+n500, SNR 2 & 0.54 & 0.60 & 0.57 & 0.61 & 0.58 & 0.59 \\
+n500, SNR 3 & 0.49 & 0.48 & 0.49 & 0.47 & 0.50 & 0.53 \\
 \addlinespace
 \multicolumn{7}{@{}l}{\emph{efficiency}}\\
-n1000, SNR 0.5 & 0.58 & 0.57 & 0.57 & 0.51 & 0.41 & 0.35 \\
-n1000, SNR 1 & 12.88 & 3.37 & 7.41 & 4.54 & 2.13 & 0.93 \\
-n1000, SNR 2 & 1.00 & 0.98 & 0.78 & 0.65 & 0.61 & 0.46 \\
-n1000, SNR 3 & 0.86 & 0.94 & 0.73 & 0.66 & 0.61 & 0.45 \\
-n500, SNR 0.5 & 0.85 & 0.77 & 0.70 & 0.54 & 0.49 & 0.43 \\
-n500, SNR 1 & 0.82 & 0.79 & 0.82 & 0.70 & 0.69 & 0.53 \\
-n500, SNR 2 & 0.88 & 0.95 & 0.79 & 0.65 & 0.56 & 0.52 \\
-n500, SNR 3 & 0.97 & 0.83 & 0.88 & 0.72 & 0.69 & 0.61 \\
+n1000, SNR 0.5 & 0.07 & 0.09 & 0.08 & 0.09 & 0.11 & 0.11 \\
+n1000, SNR 1 & 2.13 & 2.36 & 2.45 & 2.29 & 2.29 & 1.33 \\
+n1000, SNR 2 & 0.12 & 0.12 & 0.12 & 0.13 & 0.14 & 0.16 \\
+n1000, SNR 3 & 0.11 & 0.11 & 0.11 & 0.12 & 0.15 & 0.15 \\
+n500, SNR 0.5 & 0.10 & 0.11 & 0.11 & 0.12 & 0.13 & 0.14 \\
+n500, SNR 1 & 0.14 & 0.15 & 0.13 & 0.18 & 0.19 & 0.13 \\
+n500, SNR 2 & 0.14 & 0.16 & 0.15 & 0.17 & 0.17 & 0.18 \\
+n500, SNR 3 & 0.14 & 0.14 & 0.15 & 0.15 & 0.16 & 0.18 \\
 \bottomrule\end{tabular}\end{table}
 
 

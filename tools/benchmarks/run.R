@@ -4,7 +4,13 @@
 #
 #   Rscript tools/benchmarks/run.R [--tier=1] [--lib=PATH] [--out=DIR] [--reps=10]
 #                                  [--cores=2] [--cases=a,b] [--methods=a,b]
-#                                  [--ref.iterations=2000000]
+#                                  [--ref.iterations=2000000] [--heredity]
+#
+# --heredity: the cases of heredity_cases() (ozone54h, protein84h,
+# Boston103h; tier 2 budgets and references) with force.heredity = TRUE in
+# every call to bas.lm(), the references included.  ASI ignores
+# force.heredity (with a warning) and AMCMC-IS refuses it, so leave them out
+# of --methods.
 #
 # AMCMC variants AMCMC[-r][-n<c>p][-l<d>|-a<d>] (any c, one digit d): -r,
 # amcmc.control$delta.relative = 0.5; -n<c>p, lambda = p + 1 + c p (the
@@ -72,6 +78,8 @@ tier <- as.integer(opt("tier", "1"))
 ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
 # the samplers of the tier 2 reference, four runs each
 ref_methods <- strsplit(opt("ref.methods", "MCMC,AMCMC-RB"), ",")[[1]]
+heredity <- "--heredity" %in% args
+if (heredity) tier <- 2L
 
 if (!is.na(lib)) {
   suppressMessages(library(BAS, lib.loc = lib))
@@ -79,6 +87,9 @@ if (!is.na(lib)) {
   suppressMessages(library(BAS))
 }
 source(file.path("tools", "benchmarks", "cases.R"))
+if (heredity) {
+  bas.lm <- function(...) BAS::bas.lm(..., force.heredity = TRUE)
+}
 dir.create(file.path(out, "tasks"), recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(out, "truth"), recursive = TRUE, showWarnings = FALSE)
 
@@ -375,7 +386,7 @@ run_task <- function(task, cases) {
 
 # ---- run -------------------------------------------------------------------
 
-cases <- if (tier == 2) tier2_cases() else tier1_cases()
+cases <- if (heredity) heredity_cases() else if (tier == 2) tier2_cases() else tier1_cases()
 if (!is.na(only_cases)) cases <- cases[strsplit(only_cases, ",")[[1]]]
 if (!is.na(only_methods)) methods <- strsplit(only_methods, ",")[[1]]
 

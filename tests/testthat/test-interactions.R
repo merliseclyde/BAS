@@ -356,6 +356,48 @@ test_that("poly() terms enter by degree under force.heredity", {
   }
 })
 
+test_that("x:z with poly(x, 2) as the main effect requires its linear term", {
+  set.seed(8)
+  n <- 80
+  d <- data.frame(x1 = rnorm(n), x2 = rnorm(n),
+                  g = factor(sample(letters[1:3], n, TRUE)))
+  d$y <- d$x1 + 0.5 * d$x1^2 + 0.5 * d$x1 * d$x2 + rnorm(n)
+  # the squares and the products of the linear terms, as in a response
+  # surface: x1:x2 and g:x1 require poly(x1, 2)1 (and poly(x2, 2)1, g), not
+  # the squares
+  f <- y ~ poly(x1, 2) + poly(x2, 2) + g + x1:x2 + g:x1
+  P <- make.parents.of.interactions(f, d)
+  nm <- colnames(P)
+  req <- function(col) nm[P[col, ] == 1 & nm != col]
+  expect_setequal(req("x1:x2"), c("poly(x1, 2)1", "poly(x2, 2)1"))
+  expect_setequal(req("gb:x1"), c("poly(x1, 2)1", "gb", "gc", "gc:x1"))
+  expect_setequal(req("poly(x1, 2)2"), "poly(x1, 2)1")
+  # every model that satisfies these, by brute force over the 2^9 subsets
+  p <- ncol(P) - 1
+  all.m <- as.matrix(expand.grid(rep(list(0:1), p)))
+  ok <- apply(cbind(1, all.m), 1, function(m) check.heredity(m, P))
+  b <- bas.lm(f, data = d, force.heredity = TRUE, method = "BAS",
+              modelprior = uniform())
+  expect_equal(b$n.models, sum(ok))
+  expect_true(all(apply(which.matrix(b$which, b$n.vars), 1,
+                        function(m) check.heredity(m, P))))
+  # AMCMC samples only these models, with the PIPs of the enumeration
+  set.seed(9)
+  a <- bas.lm(f, data = d, force.heredity = TRUE, method = "AMCMC",
+              modelprior = uniform(), MCMC.iterations = 20000)
+  expect_true(all(apply(which.matrix(a$which, a$n.vars), 1,
+                        function(m) check.heredity(m, P))))
+  expect_lt(max(abs(a$probne0.MCMC - b$probne0)), 0.03)
+  # poly() written as stats::poly(), and a variable with both a term of its
+  # own and a polynomial (the term is used)
+  expect_equal(BAS:::.poly.main.terms(c("stats::poly(x1, 2)", "poly(x1, z, degree = 2)",
+                                        "x2", "poly(x2, 2)", "x1:x2")),
+               c(x1 = "stats::poly(x1, 2)"))
+  # an interaction with a variable that is neither a term nor a polynomial
+  expect_error(make.parents.of.interactions(y ~ poly(x1, 2) + x1:x2, d),
+               "requires x2, which is not a term")
+})
+
 test_that("MCMC+BAS keeps the heredity constraint", {
   set.seed(7)
   n <- 60

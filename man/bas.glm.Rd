@@ -280,7 +280,13 @@ included together (all levels of a factor), and to include the columns of
 \code{poly(x, degree)} by degree: degree 2 only with degree 1, also in
 interactions such as \code{poly(x, 2):z} (a multivariate polynomial
 \code{poly(x, z, degree = 2)} is included as a whole, and a term such as
-\code{I(x^2)} is a separate term with no constraint).  Terms in
+\code{I(x^2)} is a separate term with no constraint).  An interaction
+\code{x:z} of a variable whose main effect is \code{poly(x, d)} requires
+its degree-1 column, so that \code{y ~ poly(x, 2) + poly(z, 2) + x:z}
+(a response surface) has the squares and the product only with the
+linear terms.  (With a factor \code{g}, R codes \code{g:x} with every level of
+\code{g} when \code{x} is not a term itself, a column more than the model
+needs, aliased with the linear term.)  Terms in
 \code{include.always} are included with the terms they require (with a warning
 if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
 \code{"MCMC"} and \code{"MCMC+BAS"}, but not \code{"deterministic"} (or

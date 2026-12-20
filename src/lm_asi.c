@@ -188,13 +188,21 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
   return 1;
 }
 
+/* the log prior, -Inf for a model that breaks heredity (force.heredity:
+   ASI's proposals of such models are rejected) */
+static double asi_logprior(int *model, int pm, int p, SEXP modelprior,
+                           int noInclusionIs1, SEXP Rparents) {
+  if (!heredity_ok(model, Rparents)) return R_NegInf;
+  return compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
+}
+
 // [[register]]
 SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
             SEXP incint, SEXP Ralpha, SEXP method, SEXP modelprior,
             SEXP Rbestmodel, SEXP BURNIN_Iterations, SEXP MCMC_Iterations,
             SEXP Rthin, SEXP Rpivot, SEXP Rtol, SEXP Rexpand, SEXP RnModelsMax,
             SEXP RcacheMB, SEXP Rnchains, SEXP Rtau, SEXP Rnu, SEXP Radapt,
-            SEXP RRB, SEXP Rstart)
+            SEXP RRB, SEXP Rstart, SEXP Rparents)
 {
   /* at least one slot per chain: the chains' initial models are stored
      before the first check for growing the vectors */
@@ -402,11 +410,11 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         cmodel[c][j] = (tries < 100 && !start_initial) ? (unif_rand() < wstar)
                                                         : bestmodel[j];
       }
-      pm = 0;
-      for (j = 0; j < p; j++) pm += cmodel[c][j];
+      /* with heredity, the largest submodel of the draw that satisfies it */
+      pm = heredity_repair(cmodel[c], p, Rparents);
       tries++;
     } while (tries <= 100 &&
-             compute_prior_probs(cmodel[c], pm, p, modelprior, noInclusionIs1) == R_NegInf);
+             asi_logprior(cmodel[c], pm, p, modelprior, noInclusionIs1, Rparents) == R_NegInf);
     cpm[c] = pm;
     int cw, found = model_cache_lookup(cache, cmodel[c], vars, &logmarg_m, &cw);
     if (found && cw >= 0) {
@@ -414,7 +422,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       cpost[c] = REAL(Rlogmarg)[cw] + REAL(priorprobs)[cw];
       continue;
     }
-    logprior_m = compute_prior_probs(cmodel[c], pm, p, modelprior, noInclusionIs1);
+    logprior_m = asi_logprior(cmodel[c], pm, p, modelprior, noInclusionIs1, Rparents);
     if (logprior_m == R_NegInf) error("initial model has 0 prior probabilty\n");
     PROTECT(Rmodel_m = allocVector(INTSXP, pm));
     PROTECT(Rcoef_m = NEW_NUMERIC(pm));
@@ -475,7 +483,7 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
         if (stored) {
           postnew = REAL(Rlogmarg)[cw] + REAL(priorprobs)[cw];
         } else {
-          logprior_m = compute_prior_probs(newmodel, pm, p, modelprior, noInclusionIs1);
+          logprior_m = asi_logprior(newmodel, pm, p, modelprior, noInclusionIs1, Rparents);
           if (logprior_m == R_NegInf) {
             postnew = R_NegInf;
           } else {
@@ -539,12 +547,15 @@ SEXP asi_lm(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       int counted = (it > Bc) && ((it - Bc) % thin == 0);
       double *cond = condc + (size_t) c * (n + 1);
       int needRB = (adapting && it <= Bc) || (doRB && counted);
-      if (needRB && cstatus[c] == 0)
+      if (needRB && cstatus[c] == 0) {
         cstatus[c] = asi_conditionals(cmodel[c], cpm[c], vars, n, p, nobs, XtX,
                                       XtY, yty, SSY, alpha, imethod, RSquareFull,
                                       modelprior, noInclusionIs1, bernoulli, hyper,
                                       S, posS, Awork, bwork, betawork, wwork,
                                       cond, NULL) ? 1 : -1;
+        /* with heredity, a flip that breaks it has probability 0 */
+        if (cstatus[c] == 1) heredity_conditionals(cmodel[c], vars, n, Rparents, cond);
+      }
       if (doRB && counted) {
         for (i = 0; i < n; i++)
           REAL(RBprobs)[vars[i].index] += (cstatus[c] == 1) ? cond[i]

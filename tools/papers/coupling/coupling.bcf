@@ -2445,6 +2445,14 @@
     <bcf:citekey order="49" intorder="1">hest:1995</bcf:citekey>
     <bcf:citekey order="50" intorder="1">liu:1996a</bcf:citekey>
     <bcf:citekey order="51" intorder="1">robe:rose:2007</bcf:citekey>
+    <bcf:citekey order="52" intorder="1">chip:1996</bcf:citekey>
+    <bcf:citekey order="53" intorder="1">harr:rubi:1978</bcf:citekey>
+    <bcf:citekey order="54" intorder="1">lian:etal:2008</bcf:citekey>
+    <bcf:citekey order="55" intorder="1">brei:frie:1985</bcf:citekey>
+    <bcf:citekey order="56" intorder="1">scha:chop:2013</bcf:citekey>
+    <bcf:citekey order="57" intorder="1">grif:latu:stee:2021</bcf:citekey>
+    <bcf:citekey order="58" intorder="1">zell:siow:1980</bcf:citekey>
+    <bcf:citekey order="59" intorder="1">clyd:parm:1998</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="nyt">

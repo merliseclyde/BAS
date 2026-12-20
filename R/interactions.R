@@ -12,6 +12,7 @@ make.parents.of.interactions <-
     parents <- diag(p)
     colnames(parents) <- termnamesX
     rownames(parents) <- termnamesX
+    poly.of <- .poly.main.terms(termnamesX)
     for (j in interactions) {
       term <- interactions[j]
       main <- unlist(strsplit(termnamesX[j], ":",
@@ -23,6 +24,18 @@ make.parents.of.interactions <-
           parents.of.term,
           utils::combn(main, i, FUN = paste0, collapse = ":")
         )
+      }
+      # a variable x of the interaction that is not a term itself, but whose
+      # main effect is poly(x, d): the interaction requires that polynomial
+      # (its degree-1 column, below), so y ~ poly(x, 2) + poly(z, 2) + x:z
+      # has x:z only with the linear terms
+      miss <- setdiff(parents.of.term, termnamesX)
+      parents.of.term[parents.of.term %in% names(poly.of)] <-
+        poly.of[parents.of.term[parents.of.term %in% names(poly.of)]]
+      if (length(miss) > 0 && !all(miss %in% names(poly.of))) {
+        stop("force.heredity: the interaction ", termnamesX[j],
+             " requires ", paste(setdiff(miss, names(poly.of)), collapse = ", "),
+             ", which is not a term of the model")
       }
       parents[j, parents.of.term] <- 1
     }
@@ -43,7 +56,11 @@ make.parents.of.interactions <-
       for (a in seq_along(loc)) {
         for (b in which(parents[a, ] != 0)) {
           db <- degrees[[b]]
-          if (length(db) && any(db > degrees[[a]][names(db)])) {
+          # a polynomial that is not in the column (x:z with poly(x, 2) as
+          # the main effect) has degree 1 there
+          da <- degrees[[a]][names(db)]
+          da[is.na(da)] <- 1L
+          if (length(db) && any(db > da)) {
             parents[a, b] <- 0
           }
         }
@@ -58,6 +75,30 @@ make.parents.of.interactions <-
     return(parents)
   }
 
+
+# the univariate poly() terms among the term labels, named by their
+# variable: c(x = "poly(x, 2)") (multivariate polynomials, poly(x, z, ...),
+# are left out)
+.poly.main.terms <- function(term.labels) {
+  out <- character(0)
+  for (lab in term.labels) {
+    e <- tryCatch(str2lang(lab), error = function(err) NULL)
+    if (!is.call(e)) next
+    f <- deparse(e[[1]])
+    if (!(f %in% c("poly", "stats::poly"))) next
+    args <- as.list(e)[-1]
+    nm <- names(args)
+    if (is.null(nm)) nm <- rep("", length(args))
+    pos <- args[nm == ""]
+    # poly(x, 2): one variable, then the degree as a number
+    if (length(pos) >= 1 && is.name(pos[[1]]) &&
+        all(vapply(pos[-1], is.numeric, logical(1)))) {
+      v <- as.character(pos[[1]])
+      if (!(v %in% names(out)) && !(v %in% term.labels)) out[v] <- lab
+    }
+  }
+  out
+}
 
 # the degrees of the poly() components of each column of the model matrix:
 # for the term "poly(x, 2):z" the column "poly(x, 2)2:z" has degree 2 in

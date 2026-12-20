@@ -172,14 +172,123 @@ double cond_prob(double *model, int j, int n, double *mean, double *u_inv , doub
    bounded to [delta, 1 - delta].
    ------------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------------
+   Heredity in the proposal (force.heredity).  With the variables a term
+   requires earlier in the order, the conditional of the term is 0 when one
+   of them is out, and 1 when a column of the same factor is in, so that the
+   proposal draws only models that satisfy heredity and q is 0 exactly where
+   the posterior is.  A requirement that comes later in the order is not
+   used (the models that break it are rejected, prior 0).  NULL: no
+   heredity.
+   ------------------------------------------------------------------------ */
+amc_hered *amc_hered_build(const struct Var *vars, int n, int p, const int *model,
+                           SEXP Rparents) {
+  if (!has_heredity(Rparents) || n == 0) return NULL;
+  int pp = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
+  const double *P = REAL(Rparents);
+  amc_hered *H = (amc_hered *) R_alloc(1, sizeof(amc_hered));
+  int *pos = (int *) R_alloc(p, sizeof(int));
+  for (int c = 0; c < p; c++) pos[c] = -1;
+  for (int i = 0; i < n; i++) pos[vars[i].index] = i;
+  H->n = n;
+  H->start = (int *) R_alloc(n + 1, sizeof(int));
+  H->fix = (int *) R_alloc(n, sizeof(int));
+  H->stamp = (unsigned int *) R_alloc(n, sizeof(unsigned int));
+  int cnt = 0;
+  for (int i = 0; i < n; i++) {
+    int a = vars[i].index;
+    for (int b = 0; b < pp; b++) if (b != a && pos[b] >= 0 && P[a + (size_t) pp * b] == 1.0) cnt++;
+  }
+  H->req = (int *) R_alloc(cnt > 0 ? cnt : 1, sizeof(int));
+  H->mutual = (int *) R_alloc(cnt > 0 ? cnt : 1, sizeof(int));
+  cnt = 0;
+  for (int i = 0; i < n; i++) {
+    int a = vars[i].index;
+    H->start[i] = cnt;
+    H->fix[i] = 0;
+    H->stamp[i] = 0;
+    for (int b = 0; b < pp; b++) {
+      if (b == a || P[a + (size_t) pp * b] != 1.0) continue;
+      int mut = (P[b + (size_t) pp * a] == 1.0);
+      if (pos[b] >= 0) {
+        H->req[cnt] = pos[b];
+        H->mutual[cnt++] = mut;
+      } else if (model[b] != 1) {
+        H->fix[i] = -1;
+      } else if (mut && H->fix[i] == 0) {
+        H->fix[i] = 1;
+      }
+    }
+  }
+  H->start[n] = cnt;
+  H->pass = 0;
+  return H;
+}
+
+/* a new pass over the order */
+static inline void amc_hered_pass(amc_hered *H) {
+  if (H == NULL) return;
+  if (++H->pass == 0) {
+    memset(H->stamp, 0, H->n * sizeof(unsigned int));
+    H->pass = 1;
+  }
+}
+
+/* the conditional pr of variable j given the variables visited earlier in
+   the pass, with state s (vars order); marks j visited */
+static inline double amc_hered_adj(amc_hered *H, int j, double pr, const double *s) {
+  if (H == NULL) return pr;
+  double out = pr;
+  if (H->fix[j] < 0) {
+    out = 0.0;
+  } else {
+    int one = (H->fix[j] > 0), zero = 0;
+    for (int r = H->start[j]; r < H->start[j + 1]; r++) {
+      int b = H->req[r];
+      if (H->stamp[b] != H->pass) continue;
+      if (s[b] != 1.0) { zero = 1; break; }
+      if (H->mutual[r]) one = 1;
+    }
+    if (zero) out = 0.0; else if (one) out = 1.0;
+  }
+  H->stamp[j] = H->pass;
+  return out;
+}
+
+/* reorder ord[lo .. hi) so that a variable comes after the variables of
+   the segment it requires (not those of its own factor), keeping the order
+   otherwise (stable).  work: n ints */
+void amc_hered_order(int *ord, int lo, int hi, const amc_hered *H, int *work) {
+  if (H == NULL || hi - lo < 2) return;
+  int *state = work;   /* 0 not in the segment, 1 in it and not placed, 2 placed */
+  for (int i = 0; i < H->n; i++) state[i] = 0;
+  for (int k = lo; k < hi; k++) state[ord[k]] = 1;
+  for (int k = lo; k < hi; k++) {
+    int pick = -1;
+    for (int t = k; t < hi && pick < 0; t++) {
+      int j = ord[t], ready = 1;
+      for (int r = H->start[j]; r < H->start[j + 1] && ready; r++)
+        if (!H->mutual[r] && state[H->req[r]] == 1) ready = 0;
+      if (ready) pick = t;
+    }
+    if (pick < 0) return;   /* a cycle: leave the rest */
+    int j = ord[pick];
+    for (int t = pick; t > k; t--) ord[t] = ord[t - 1];
+    ord[k] = j;
+    state[j] = 2;
+  }
+}
+
 /* conditionals of the state x (vars order) in the order ord: pr[k].  Only
    the first kdep variables of the order depend on those before them (the
    hybrid proposal: the active set first); from kdep on the conditionals are
    the means (kdep = n: all) */
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, int kdep, double delta, double rel, double *pr, double *z) {
+                      int n, int kdep, double delta, double rel, double *pr, double *z,
+                      amc_hered *H) {
   /* in blocks, with the same sums as amc_propose_lq() */
   double pre[AMC_BS];
+  amc_hered_pass(H);
   for (int k0 = 0; k0 < n; k0 += AMC_BS) {
     int k1 = (k0 + AMC_BS < n) ? k0 + AMC_BS : n;
     int kd1 = (k1 < kdep) ? k1 : kdep;
@@ -188,7 +297,7 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
       int j = ord[k];
       double m = (k < kdep) ?
         pre[k - k0] + amc_dot(R + (size_t) k * n + k0, z + k0, k - k0) : 0.0;
-      pr[k] = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
+      pr[k] = amc_hered_adj(H, j, amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel)), x);
       if (k < kdep) z[k] = (x[j] - mu[j] - m) / R[(size_t) k * n + k];
     }
   }
@@ -204,13 +313,14 @@ void amc_conditionals(const double *x, const double *mu, const double *R, const 
    for y with the same proposal. */
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double rel, double zeta, int indep,
-                   const double *a, double *z, double *bout) {
+                   const double *a, double *z, double *bout, amc_hered *H) {
   /* R = NULL: no dependence (ASI's proposal), O(n) */
   double lq = 0.0;
+  amc_hered_pass(H);
   for (int k = 0; k < n; k++) {
     int j = ord[k];
     double m = (R != NULL) ? amc_dot(R + (size_t) k * n, z, k) : 0.0;
-    double b = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
+    double b = amc_hered_adj(H, j, amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel)), y);
     double ak = a[k];
     if (bout != NULL) bout[k] = b;
     if (indep) {
@@ -345,8 +455,10 @@ double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n)
    bout. */
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
                       const int *ord, int n, int kdep, double delta, double rel,
-                      double zeta, int indep, const double *a, double *z, double *bout) {
+                      double zeta, int indep, const double *a, double *z, double *bout,
+                      amc_hered *H) {
   double lq = 0.0, prod = 1.0, pre[AMC_BS];
+  amc_hered_pass(H);
   for (int k = 0; k < n; k++) {
     int j = ord[k], k0 = k - k % AMC_BS;
     if (k == k0 && k0 < kdep) {
@@ -356,7 +468,7 @@ double amc_propose_lq(const double *x, double *y, const double *mu, const double
     }
     const double *Rk = (k < kdep) ? R + (size_t) k * n : NULL;
     double m = (k < kdep) ? pre[k - k0] + amc_dot(Rk + k0, z + k0, k - k0) : 0.0;
-    double b = amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel));
+    double b = amc_hered_adj(H, j, amc_clamp(mu[j] + m, amc_bound(mu[j], delta, rel)), y);
     bout[k] = b;
     double ak = a[k];
     if (indep) {

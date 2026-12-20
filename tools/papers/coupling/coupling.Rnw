@@ -129,6 +129,13 @@ ep <- read.csv("data/exact-ywj-pair.csv")
 ek <- function(k, col) ep[ep$kernel == k, col]
 int <- function(x) formatC(round(x), format = "d", big.mark = ",")
 rf <- function(x) ifelse(x < 10, fmt(x, 2), ifelse(x < 100, fmt(x, 1), int(x)))
+pp <- read.csv("data/p500-pair.csv")
+pv <- function(w, M, col) {
+  r <- pp[abs(pp$weight_asi - w) < 1e-9 & pp$M %in% M, ]
+  r[order(r$M), col]
+}
+Mp <- sort(unique(pp$M))
+rg0 <- function(x, d = 0) paste(fmt(min(x), d), "to", fmt(max(x), d))
 @
 
 Bayesian approaches to variable selection (BVS) or uncertainty quantification using Bayesian Model Averaging (BMA) frequently utilize prior distributions that explicitly assign zero probability to the coefficients for variables excluded from a model.  Each of the $2^p$ models is encoded by a vector of indicators $\g\in\G\equiv\{0,1\}^p$,  where the coefficient  $\beta_j = 0$ if $\gamma_j = 0$ and $\beta_j \neq 0$ if $\gamma_j = 1$. The 
@@ -266,7 +273,10 @@ diminishing-adaptation conditions (Proposition~\ref{prop:ergodic}).
 
 In Section~\ref{sec:exact}, we compute every kernel exactly on small problems,
 including a $12$-variable version of the example YWJ, and
-Section~\ref{sec:p500} returns to the example at $p = 500$.  The samplers
+Section~\ref{sec:p500} returns to the example at $p = 500$.
+Section~\ref{sec:heredity} turns to interactions and squares under
+heredity, exactly on four Boston housing predictors and at full size on
+Boston housing and ozone, where CRAB's advantage over ASI is largest.  The samplers
 are implemented in \code{C} in the \code{R} package \code{BAS}
 \citep{bas:2026}. 
 %=====================================================================
@@ -282,11 +292,13 @@ $$\b^* = \SNR \sqrt{\frac{\sigma^2 \log p}{n}}
 (2,-3,2 ,2,-3,3,-2,3,-2,3,0, \ldots,0)^\top \in \bbR^p.$$ 
 The $i$-th vector of predictors is generated as $x_i \sim \N(0,\Sigma)$ where $\Sigma_{jk}= r^{|j - k|}$.  We consider one of the cases from GLS with $n = 1000$, $p = 500$, $\SNR = 1$, correlation
 $0.6^{|j-k|}$ between predictors, and GLS's prior on the non-zero coefficients, $\bg \sim \N(0, 9 \I_{\pg})$ and $\gamma_j \iid \Bern(10/p)$.  For this
-data set, CRAB (with its default settings) estimated the PIPs 8 to 18
-times more accurately than ASI in runs of $2^{15}$ to $2^{19}$
-iterations, and 1.5 to 4 times more accurately at equal computing time,
-although one of its iterations costs about five times as much as one of
-ASI's (Section~\ref{sec:p500}).  The reason is a pair of
+data set, CRAB (with its default settings) estimated the PIPs
+\Sexpr{rg0(pv(0.3, Mp, "accuracy"))} times more accurately than ASI in
+runs of $2^{\Sexpr{log2(min(Mp)) + 1}}$ to $2^{\Sexpr{log2(max(Mp)) + 1}}$
+iterations, and \Sexpr{rg0(pv(0.3, Mp, "efficiency"), 1)} times more
+accurately at equal computing time, although one of its iterations costs
+about \Sexpr{fmt(median(pv(0.3, Mp, "cpu_ratio")), 0)} times as much as
+one of ASI's (Section~\ref{sec:p500}).  The reason is a pair of
 predictors, $x_2$ and $x_3$ that are adjacent, with correlation
 $0.6$, and their true coefficients have opposite signs ($-3$ and $+2$ in
 units of the \SNR).  Each one alone explains little of $\Y$; however, together they
@@ -1245,9 +1257,7 @@ too rarely.
 \label{sec:p500}
 
 <<p500>>=
-pp <- read.csv("data/p500-pair.csv")
 pc <- read.csv("data/p500-cases.csv")
-pv <- function(src, w, M, col) pp[pp$source == src & abs(pp$weight_asi - w) < 1e-9 & pp$M == M, col]
 oth <- pc[pc$case != "ywj_n1000_p500_r0.6_s1" & pc$method != "ASI", ]
 rng <- function(x, d = 2) paste0(fmt(min(x), d), "--", fmt(max(x), d))
 @
@@ -1259,14 +1269,11 @@ Section~\ref{sec:exact-pair} with all $p = 500$ predictors, against a
 reference from 64 long runs (Supplementary Section~\ref{supp:ref}).
 Accuracy is the mean squared error of the 500 PIPs of ASI divided by that
 of the sampler, at the same number of iterations; efficiency is the same
-ratio at equal CPU time.  The upper part of the table is CRAB with its
-default settings, in which ASI's proposal is used with probability
-$w = 0.3$ (the defensive mixture of Section~\ref{sec:mixtures}).  The
-lower part uses the hybrid version of CRAB from the companion paper
-\todo{cite Paper 2}, which applies the recursive-Bernoulli proposal to the
-variables whose inclusion is uncertain and ASI's proposal to the rest,
-and varies the weight $w$ on ASI's moves; $w = 0.9$ is ASI with $10\%$ of
-CRAB's moves.
+ratio at equal CPU time.  CRAB is run as the defensive mixture of
+Section~\ref{sec:mixtures}: at each iteration ASI's proposal is used with
+probability $w$ and the coupled recursive-Bernoulli proposal otherwise.
+Its default is $w = 0.3$; $w = 0$ is CRAB alone, and $w = 0.9$ is ASI
+with $10\%$ of CRAB's moves.
 
 <<p500-table, results="asis">>=
 cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{5pt}\n")
@@ -1274,16 +1281,15 @@ cat("\\caption{The example with $p = 500$ ($n = 1000$, SNR 1):",
     "accuracy (ratio of ASI's MSE of the PIPs to the sampler's) at equal",
     "iterations and at equal CPU time (efficiency), CPU time per run relative",
     "to ASI, and the bias and root mean squared error of the PIP of $x_2$.",
-    "$M$ models, $2M$ iterations; $w$ is the weight on ASI's moves.  Upper",
-    "part: 20 paired replicates; lower part: 50.}\\label{tab:p500}\n")
+    "$M$ models, $2M$ iterations; $w$ is the weight on ASI's moves in CRAB",
+    "($w = 0.3$ is the default).  50 paired replicates.}\\label{tab:p500}\n")
 cat("\\begin{tabular}{@{}lrrrrrr@{}}\\toprule\n")
 cat("sampler & $M$ & accuracy & efficiency & CPU & bias $x_2$ & RMSE $x_2$\\\\\\midrule\n")
-show <- function(src, ws, Ms) {
+show <- function(ws, Ms) {
   for (M in Ms) {
     for (w in c(1, ws)) {
-      r <- pp[pp$source == src & abs(pp$weight_asi - w) < 1e-9 & pp$M == M, ]
-      nm <- if (w == 1) "ASI" else if (src == "fullcrab") "CRAB, $w = 0.3$" else
-        sprintf("hybrid CRAB, $w = %.1f$", w)
+      r <- pp[abs(pp$weight_asi - w) < 1e-9 & pp$M == M, ]
+      nm <- if (w == 1) "ASI" else sprintf("CRAB, $w = %.1f$", w)
       cat(nm, "&", sprintf("$2^{%d}$", round(log2(M))), "&", fmt(r$accuracy, 1), "&",
           fmt(r$efficiency, 2), "&", fmt(r$cpu_ratio, 1), "&", sprintf("$%+.4f$", r$bias_x2),
           "&", sprintf("%.4f", r$rmse_x2), "\\\\\n")
@@ -1291,52 +1297,294 @@ show <- function(src, ws, Ms) {
     if (M != tail(Ms, 1)) cat("\\addlinespace\n")
   }
 }
-show("fullcrab", 0.3, c(16384, 65536, 262144))
-cat("\\midrule\n")
-show("defmix", c(0, 0.3, 0.9), c(65536, 262144))
+show(c(0.9, 0.3, 0), Mp)
 cat("\\bottomrule\\end{tabular}\\end{table}\n")
 @
 
 \paragraph{Findings.}
 \begin{enumerate}
 \item CRAB with its defaults estimates the PIPs
-  \Sexpr{fmt(pv("fullcrab", 0.3, 16384, "accuracy"), 0)} to
-  \Sexpr{fmt(pv("fullcrab", 0.3, 262144, "accuracy"), 0)} times more
-  accurately than ASI at the same number of iterations, and
-  \Sexpr{fmt(pv("fullcrab", 0.3, 16384, "efficiency"), 1)} to
-  \Sexpr{fmt(pv("fullcrab", 0.3, 262144, "efficiency"), 1)} times at equal
-  CPU time, although an iteration costs about five times as much.  The
-  advantage grows with the length of the run.
+  \Sexpr{rg0(pv(0.3, Mp, "accuracy"))} times more accurately than ASI at
+  the same number of iterations, and \Sexpr{rg0(pv(0.3, Mp, "efficiency"), 1)}
+  times at equal CPU time, although an iteration costs about
+  \Sexpr{fmt(median(pv(0.3, Mp, "cpu_ratio")), 0)} times as much.
 \item The mechanism is that of the exact comparison.  ASI
   over-estimates the PIP of $x_2$ in short runs
-  (\Sexpr{sprintf("%+.3f", pv("fullcrab", 1, 16384, "bias_x2"))} at
-  $2^{14}$ models), because it visits the ``both out'' models too rarely;
-  CRAB's bias is
-  \Sexpr{sprintf("%+.3f", pv("fullcrab", 0.3, 16384, "bias_x2"))}.  Over
-  runs, a median of
-  \Sexpr{round(100 * pv("fullcrab", 1, 16384, "share23"))}\% of ASI's
+  (\Sexpr{sprintf("%+.3f", pv(1, min(Mp), "bias_x2"))} at
+  $2^{\Sexpr{log2(min(Mp))}}$ models,
+  \Sexpr{sprintf("%+.3f", pv(1, max(Mp), "bias_x2"))} at
+  $2^{\Sexpr{log2(max(Mp))}}$), because it visits the ``both out'' models
+  too rarely; CRAB's bias is at most
+  \Sexpr{sprintf("%+.3f", max(pv(0.3, Mp, "bias_x2")))}.  In short runs a
+  median of \Sexpr{round(100 * pv(1, min(Mp), "share23"))}\% of ASI's
   squared error is in the PIPs of $x_2$ and $x_3$.
-\item A small weight on CRAB defends ASI in practice as well.  With
-  $10\%$ of CRAB's moves ($w = 0.9$) the hybrid is
-  \Sexpr{fmt(pv("defmix", 0.9, 65536, "accuracy"), 1)} and
-  \Sexpr{fmt(pv("defmix", 0.9, 262144, "accuracy"), 1)} times more accurate
-  than ASI at $2^{16}$ and $2^{18}$ models, and pays for its cost in the
-  longer run (efficiency
-  \Sexpr{fmt(pv("defmix", 0.9, 262144, "efficiency"), 1)}).
-\item The defensive component costs nothing in mixing where ASI does
-  well.  On the other seven designs with correlation $0.6$
-  (Supplementary Section~\ref{supp:cases}), the accuracy of the hybrid per
-  iteration is \Sexpr{rng(oth$accuracy)} times that of ASI, whatever the
-  weight; at equal CPU time it is \Sexpr{rng(oth$efficiency)}, the loss
-  being the cost per iteration.
+\item The mixture defends in both directions, as
+  Proposition~\ref{prop:mixture} suggests.  With only $10\%$ of CRAB's
+  moves ($w = 0.9$) the sampler is \Sexpr{rg0(pv(0.9, Mp, "accuracy"), 1)}
+  times more accurate than ASI.  In the other direction, ASI's moves help
+  CRAB in longer runs: at $2^{\Sexpr{log2(Mp[3])}}$ models CRAB alone
+  ($w = 0$) is \Sexpr{fmt(pv(0, Mp[3], "accuracy"), 1)} times more
+  accurate than ASI, and with $w = 0.3$
+  \Sexpr{fmt(pv(0.3, Mp[3], "accuracy"), 1)} times.
+\item Where ASI does well, the defence is not free.  On the other seven
+  designs with correlation $0.6$ (Supplementary Section~\ref{supp:cases}),
+  which have no such pair, CRAB's accuracy per iteration at
+  $2^{16}$ and $2^{18}$ models is \Sexpr{rng(oth$accuracy)} times ASI's,
+  whatever the weight, and its efficiency at equal CPU time is
+  \Sexpr{rng(oth$efficiency)}.
 \end{enumerate}
-\todo{The CPU time of the hybrid grows with the weight on ASI's moves
-(\Sexpr{rng(pc$cpu_ratio[pc$method != "ASI" & pc$weight_asi == 0], 1)}
-times ASI at $w = 0$,
-\Sexpr{rng(pc$cpu_ratio[pc$method != "ASI" & abs(pc$weight_asi - 0.9) < 1e-9], 1)}
-at $w = 0.9$): an ASI move inside the hybrid costs more than in ASI
-itself.  Check the implementation (Paper 2) before quoting equal-time
-results for large $w$.}
+\todo{Finding 4: even at $w = 0.9$ CRAB's accuracy per iteration is about
+half of ASI's on these designs, where the hybrid of the companion paper
+was close to ASI's.  So ASI's moves inside CRAB are less effective than
+ASI itself (different adaptation of the PIPs? the burn-in and training
+split?).  Check before submitting.}
+
+%=====================================================================
+\section{Heredity: interactions and squares}
+\label{sec:heredity}
+
+<<heredity>>=
+eh <- read.csv("data/exact-boston-heredity.csv")
+ez <- read.csv("data/exact-boston-heredity-zn.csv")
+en <- read.csv("data/exact-boston-noheredity.csv")
+hp <- read.csv("data/exact-boston-heredity-pip.csv")
+hk <- function(e, k, col) e[e$kernel == k, col]
+hip <- function(t) fmt(hp$pip[hp$term == t], 3)
+# the best zeta (smallest sum of asymptotic variances) of a family
+hbest <- function(e, pre) {
+  r <- e[grepl(paste0("^", pre, " "), e$kernel), ]
+  r[which.min(r$sum_avar), ]
+}
+ratio <- function(a, b) fmt(a / b, 0)
+zl <- function(k) format(as.numeric(sub(".*=", "", k)))
+sci <- function(x) if (x < 1e4) rf(x) else {
+  e <- floor(log10(x)); sprintf("%.1f\\times10^{%d}", x / 10^e, e) }
+@
+
+Models with interactions or squares of the predictors are usually
+restricted by \emph{heredity}: a term enters only with its main effects
+\citep{chip:1996}.  The constraint makes the indicators dependent by
+construction, and it has a natural form in a recursive-Bernoulli
+proposal.  With the main effects first in the order, set $\rho_j(\g) = 0$
+whenever a parent of $x_j$ is out of $\g$; then $q(\g) = 0$ exactly where
+$\pi(\g) = 0$.  A product-Bernoulli proposal cannot express the constraint,
+and the models it proposes that break it are rejected.
+
+We compare the samplers exactly, as in Section~\ref{sec:exact-ywj}, on the
+Boston housing data \citep{harr:rubi:1978}: $\log(\mathrm{medv})$ on four
+standardized predictors (crim, indus, tax and lstat), their six
+interactions and their four squares, so $p = 14$ and $2^{14} = 16384$
+models, of which $1337$ satisfy heredity.  The prior is the hyper-$g/n$
+prior on the coefficients \citep{lian:etal:2008} and the uniform prior on
+the models that satisfy heredity.  We chose these four predictors from
+the $330$ subsets of four as one of the three where ASI's
+product-Bernoulli $q$ fits the posterior worst (the largest $w^*$), so the
+example is a hard case for ASI, not a typical one.  Most of the posterior is on crim, tax, lstat,
+tax:lstat, tax$^2$ and lstat$^2$ (each with PIP at least
+\Sexpr{hip("tax^2")}), with crim's interactions and square uncertain
+(PIPs \Sexpr{hip("crim:tax")}, \Sexpr{hip("crim:lstat")} and
+\Sexpr{hip("crim^2")}) and indus in with probability
+\Sexpr{hip("indus")}.  A second mode, with probability about
+$5\times10^{-5}$, replaces tax and its interaction and square by indus and
+its own.  Under heredity a main effect and its children enter and leave
+together, so moving between the two modes exchanges whole families of
+indicators: the both-in or both-out pair of Section~\ref{sec:exact-pair}
+at the level of families.
+
+<<heredity-table, results="asis">>=
+ab <- hbest(eh, "ind"); cb <- hbest(eh, "depH")
+hrows <- list(
+  list(eh, "ADS-H (heredity moves)", "ADS with heredity"),
+  list(eh, ab$kernel, sprintf("ASI, $\\zeta = %s$", zl(ab$kernel))),
+  list(eh, "ind J_zeta=1.00", "ASI, $\\zeta = 1$"),
+  list(eh, "dep J_zeta=1.00", "CRAB, $q$ without heredity, $\\zeta = 1$"),
+  list(eh, "depH independence", "CRAB, independence sampler"),
+  list(eh, cb$kernel, sprintf("CRAB, $\\zeta = %s$", zl(cb$kernel))),
+  list(eh, grep("^mix 0.1", eh$kernel, value = TRUE), "Mixture, $w = 0.9$"),
+  list(eh, grep("^mix 0.3", eh$kernel, value = TRUE), "Mixture, $w = 0.7$"),
+  list(en, hbest(en, "ind")$kernel, "ASI, best $\\zeta$"),
+  list(en, hbest(en, "dep")$kernel, "CRAB, best $\\zeta$"))
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
+cat("\\caption{Exact comparison under heredity: Boston housing, four predictors,",
+    "their interactions and squares ($p = 14$), each sampler given the exact",
+    "posterior.  Probability of a move; relaxation time; the largest $\\IAT$ of",
+    "an indicator; the sum over the 14 terms of the asymptotic variances of the",
+    "PIPs; the expected number of iterations to reach the models without tax;",
+    "and $w^* = \\max \\pi/q$.  CRAB's $q$ has $\\rho_j = 0$ when a parent of $x_j$ is",
+    "out, except in the row marked without heredity.  Mixtures: weight $w$ on",
+    "ASI (at its best $\\zeta$), $1 - w$ on CRAB.  Lower part: the same 14 terms",
+    "with every model allowed.}\\label{tab:heredity}\n")
+cat("\\begin{tabular}{@{}lrrrrrr@{}}\\toprule\n")
+cat("kernel & move & relax. & max $\\IAT$ & $\\sum$ var. & tax out & $w^*$\\\\\\midrule\n")
+for (i in seq_along(hrows)) {
+  e <- hrows[[i]][[1]]; r <- e[e$kernel == hrows[[i]][[2]], ]
+  if (i == 9) cat("\\midrule\n\\multicolumn{7}{@{}l}{\\emph{without heredity}}\\\\\n")
+  if (i %in% c(2, 4, 7)) cat("\\addlinespace\n")
+  cat(hrows[[i]][[3]], "&", fmt(r$move), "&", rf(r$relax), "&", rf(r$IAT_max), "&",
+      rf(r$sum_avar), "&", if (i >= 9) "" else int(r$hit), "&",
+      if (is.na(r$wstar)) "" else paste0("$", sci(r$wstar), "$"), "\\\\\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Findings} (Table~\ref{tab:heredity}).
+\begin{enumerate}
+\item ASI fails where CRAB succeeds.  At their best $\zeta$, the
+  asymptotic variances of the PIPs sum to \Sexpr{rf(ab$sum_avar)} for ASI
+  and \Sexpr{rf(cb$sum_avar)} for CRAB, a factor of
+  \Sexpr{ratio(ab$sum_avar, cb$sum_avar)}.  ASI's largest importance weight
+  is $w^* \approx \Sexpr{sci(ab$wstar)}$, against
+  \Sexpr{rf(cb$wstar)} for CRAB, and it needs about
+  \Sexpr{int(ab$hit)} iterations to reach the second mode, CRAB
+  \Sexpr{int(cb$hit)}.  ADS with moves that respect heredity (adding a
+  term adds its parents, dropping one drops its children) does no better
+  than ASI (\Sexpr{rf(hk(eh, "ADS-H (heredity moves)", "sum_avar"))}).
+\item The gain is from the dependence, not from the support.  CRAB's
+  $q$ with no knowledge of heredity proposes models that break it
+  \Sexpr{round(100 * hk(eh, "dep J_zeta=1.00", "q_off"))}\% of the time,
+  as often as ASI's (\Sexpr{round(100 * ab$q_off)}\%), yet its variance is
+  close to that of CRAB with the constraint
+  (\Sexpr{rf(hk(eh, "dep J_zeta=1.00", "sum_avar"))}), with the same $w^*$:
+  the recursive regressions learn the families from the moments of the
+  indicators.  Putting the constraint into $q$ cuts the proposals that are
+  rejected for breaking it to
+  \Sexpr{round(100 * cb$q_off)}\% and helps a little.
+\item Heredity is what separates the samplers.  With the same 14 terms and
+  every model allowed (lower part of the table), ASI's best is
+  \Sexpr{rf(hbest(en, "ind")$sum_avar)} and CRAB's
+  \Sexpr{rf(hbest(en, "dep")$sum_avar)}, a factor of
+  \Sexpr{ratio(hbest(en, "ind")$sum_avar, hbest(en, "dep")$sum_avar)}, and
+  their largest weights are similar
+  (\Sexpr{int(hbest(en, "ind")$wstar)} and \Sexpr{int(hbest(en, "dep")$wstar)}).
+\item The mixture defends ASI again: with $10\%$ of CRAB's moves the sum of
+  variances falls from \Sexpr{rf(ab$sum_avar)} to
+  \Sexpr{rf(eh$sum_avar[grep("^mix 0.1", eh$kernel)])}, and with $30\%$
+  to \Sexpr{rf(eh$sum_avar[grep("^mix 0.3", eh$kernel)])}.
+\end{enumerate}
+The hardest subset of four by $w^*$ (zn, indus, nox and rm) gives the same
+picture: sums of variances \Sexpr{rf(hbest(ez, "ind")$sum_avar)} for ASI
+and \Sexpr{rf(hbest(ez, "depH")$sum_avar)} for CRAB, and $w^*$
+$\Sexpr{sci(hbest(ez, "ind")$wstar)}$ and
+\Sexpr{rf(hbest(ez, "depH")$wstar)}.
+\todo{Without heredity, CRAB with the antithetic rule ($\zeta = 1$) is
+nearly reducible (relaxation time
+\Sexpr{rf(hk(en, "dep J_zeta=1.00", "relax"))}): understand which states
+it cannot leave, and whether the mixture or $\zeta < 1$ is the remedy.}
+
+\subsection{The samplers at full size}\label{sec:heredity-full}
+
+<<heredity-full>>=
+ht <- read.csv("data/heredity-tier2.csv")
+hn <- read.csv("data/heredity-tier2-noher.csv")
+# PIP MSE and CPU time by case, sampler and M (the frequencies)
+hagg <- function(r) {
+  r <- r[is.na(r$error) & r$estimator == "freq" &
+         r$method %in% c("ASI", "AMCMC", "MCMC"), ]
+  aggregate(cbind(mse = pip_rmse^2, cpu, pipmax = pip_max) ~ case + method + M,
+            r, mean)
+}
+ha <- hagg(ht); hz <- hagg(hn)
+hv <- function(a, cs, m, M, col) a[a$case == cs & a$method == m & a$M == M, col]
+# accuracy and efficiency of sampler m against ASI
+hacc <- function(a, cs, m, M) hv(a, cs, "ASI", M, "mse") / hv(a, cs, m, M, "mse")
+heff <- function(a, cs, m, M) hacc(a, cs, m, M) *
+  hv(a, cs, "ASI", M, "cpu") / hv(a, cs, m, M, "cpu")
+hM <- sort(unique(ha$M))
+hcases <- c(Boston103h = "Boston103", ozone54h = "ozone54")
+hr <- read.csv("data/heredity-tier2-ref.csv")
+hsd <- function(cs) fmt(hr$max_sd[hr$case == cs], 3)
+@
+
+The exact comparison gives each sampler the posterior.  To see whether
+the gap survives learning, we run the samplers on the full designs from
+which the example was taken.  Boston103 is $\log(\mathrm{medv})$ on the 13
+predictors of the Boston housing data, their 78 interactions and the
+squares of the 12 that are not binary ($p = 103$); ozone54 is the ozone
+data of \citet{brei:frie:1985} with nine predictors, their 36 interactions
+and nine squares ($p = 54$).  Boston103 is one of the examples of
+\citet{scha:chop:2013} and \citet{grif:latu:stee:2021}.  Each numeric
+main effect and its square enter as an orthogonal quadratic, the square
+only with the main effect, and an interaction only with its two main
+effects.  The prior on the
+coefficients is the Zellner--Siow prior \citep{zell:siow:1980} and on the
+models the beta-binomial($1,1$) prior restricted to the models that
+satisfy heredity, both defaults of \code{bas.lm}.  ASI applies heredity by
+rejection (a proposal that breaks it has posterior probability 0), and
+its chains start from the largest submodel of a draw from the prior that
+satisfies heredity.  CRAB is the default defensive mixture of
+Table~\ref{tab:p500}, with the constraint in its $q$; its moves of ASI are
+rejected in the same way.  ADS adds, drops or swaps whole terms (a term
+with the terms it requires).  The reference is four runs of ADS of $10^7$
+iterations; their PIPs have standard deviations of at most \Sexpr{hsd("Boston103h")} on Boston103
+and \Sexpr{hsd("ozone54h")} on ozone54.  Each
+sampler makes $2M$ iterations after its burn-in, ten runs at each $M$.
+
+<<heredity-full-table, results="asis">>=
+cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{5pt}\n")
+cat("\\caption{The samplers at full size under heredity: accuracy (ASI's mean",
+    "squared error of the PIPs over the sampler's, at the same $M$) and efficiency",
+    "(the same ratio at equal CPU time) against ASI, ten runs.  The last two",
+    "columns are CRAB against ASI on the same terms with every model",
+    "allowed.}\\label{tab:heredity-full}\n")
+cat("\\begin{tabular}{@{}lrrrrrrrr@{}}\\toprule\n")
+cat("& & ASI & \\multicolumn{2}{c}{CRAB} & \\multicolumn{2}{c}{ADS} &",
+    "\\multicolumn{2}{c}{CRAB, no heredity}\\\\\n")
+cat("\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}\n")
+cat("design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff.\\\\\\midrule\n")
+for (cs in names(hcases)) {
+  for (M in hM) {
+    cat(if (M == hM[1]) hcases[[cs]] else "", "& $2^{", log2(M), "}$ &",
+        { x <- hv(ha, cs, "ASI", M, "mse"); e <- floor(log10(x))
+          sprintf("$%.1f\\times10^{%d}$", x / 10^e, e) }, "&",
+        rf(hacc(ha, cs, "AMCMC", M)), "&", rf(heff(ha, cs, "AMCMC", M)), "&",
+        rf(hacc(ha, cs, "MCMC", M)), "&", rf(heff(ha, cs, "MCMC", M)), "&",
+        rf(hacc(hz, hcases[[cs]], "AMCMC", M)), "&",
+        rf(heff(hz, hcases[[cs]], "AMCMC", M)), "\\\\\n")
+  }
+  if (cs != tail(names(hcases), 1)) cat("\\addlinespace\n")
+}
+cat("\\bottomrule\\end{tabular}\\end{table}\n")
+@
+
+\paragraph{Findings} (Table~\ref{tab:heredity-full}).
+\begin{enumerate}
+\item The exact comparison carries over.  On Boston103 with heredity CRAB
+  is \Sexpr{rf(hacc(ha, "Boston103h", "AMCMC", max(hM)))} times as accurate as
+  ASI at $M = 2^{\Sexpr{log2(max(hM))}}$ and
+  \Sexpr{rf(heff(ha, "Boston103h", "AMCMC", max(hM)))} times as efficient
+  at equal CPU time
+  (\Sexpr{rf(min(sapply(hM, function(M) hacc(ha, "Boston103h", "AMCMC", M))))}
+  to \Sexpr{rf(max(sapply(hM, function(M) hacc(ha, "Boston103h", "AMCMC", M))))}
+  times as accurate over the three $M$).
+\item Heredity reverses the comparison.  On the same 103 terms with every
+  model allowed CRAB is at the largest $M$ only
+  \Sexpr{rf(hacc(hz, "Boston103", "AMCMC", max(hM)))} times as accurate as
+  ASI and \Sexpr{rf(heff(hz, "Boston103", "AMCMC", max(hM)))} times as
+  efficient: the case is CRAB's weakest without the constraint and its
+  strongest with it, as in the exact comparison.  On ozone54 the gain grows
+  from \Sexpr{rf(hacc(hz, "ozone54", "AMCMC", max(hM)))} to
+  \Sexpr{rf(hacc(ha, "ozone54h", "AMCMC", max(hM)))} in accuracy.
+\item ADS with heredity moves beats ASI too (accuracy
+  \Sexpr{rf(hacc(ha, "Boston103h", "MCMC", max(hM)))} on Boston103 and
+  \Sexpr{rf(hacc(ha, "ozone54h", "MCMC", max(hM)))} on ozone54 at the
+  largest $M$), although it changes at most two terms at a time.
+  CRAB is \Sexpr{rf(hv(ha, "Boston103h", "MCMC", max(hM), "mse") / hv(ha, "Boston103h", "AMCMC", max(hM), "mse"))}
+  times as accurate as ADS on Boston103 and
+  \Sexpr{rf(hv(ha, "ozone54h", "MCMC", max(hM), "mse") / hv(ha, "ozone54h", "AMCMC", max(hM), "mse"))}
+  on ozone54.
+\item Factors are the extreme case.  On the protein data of
+  \citet{clyd:parm:1998} (activity on three factors and five numeric
+  variables and their 28 pairwise interactions, without squares: 84
+  columns, $n = 96$) the posterior is concentrated on a few models.  ASI enters a factor only when all
+  its columns flip in one proposal: its largest PIP error is
+  \Sexpr{fmt(hv(ha, "protein84h", "ASI", min(hM), "pipmax"), 2)} at
+  $M = 2^{\Sexpr{log2(min(hM))}}$ and
+  \Sexpr{fmt(hv(ha, "protein84h", "ASI", max(hM), "pipmax"), 2)} at
+  $2^{\Sexpr{log2(max(hM))}}$, against
+  \Sexpr{fmt(hv(ha, "protein84h", "AMCMC", min(hM), "pipmax"), 3)} and
+  \Sexpr{fmt(hv(ha, "protein84h", "AMCMC", max(hM), "pipmax"), 4)} for
+  CRAB, whose $q$ draws a factor's columns together.
+\end{enumerate}
 
 %=====================================================================
 \section{Discussion}
@@ -1514,14 +1762,14 @@ ws <- sort(unique(pc$weight_asi[pc$method != "ASI"]))
 cat("\\begin{table}[tp]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}\n")
 cat("\\caption{The eight YWJ designs with $p = 500$ and correlation $0.6$,",
     "$M = 2^{16}$ models: accuracy (upper part) and efficiency at equal CPU",
-    "time (lower part) of the hybrid CRAB relative to ASI, by the weight $w$",
+    "time (lower part) of CRAB relative to ASI, by the weight $w$",
     "on ASI's moves.  10 replicates (50 for $n = 1000$, SNR 1).}\\label{tab:cases}\n")
 cat("\\begin{tabular}{@{}l", rep("r", length(ws)), "@{}}\\toprule\n", sep = "")
 cat("design &", paste(sprintf("$w = %.1f$", ws), collapse = " & "), "\\\\\\midrule\n")
 for (v in c("accuracy", "efficiency")) {
   cat("\\multicolumn{", length(ws) + 1, "}{@{}l}{\\emph{", v, "}}\\\\\n", sep = "")
   for (d in unique(pc$design)) {
-    x <- sapply(ws, function(w) pc[pc$design == d & pc$method != "ASI" & abs(pc$weight_asi - w) < 1e-9, v])
+    x <- sapply(ws, function(w) pc[pc$design == d & pc$M == 65536 & pc$method != "ASI" & abs(pc$weight_asi - w) < 1e-9, v])
     cat(d, "&", paste(fmt(x), collapse = " & "), "\\\\\n")
   }
   if (v == "accuracy") cat("\\addlinespace\n")

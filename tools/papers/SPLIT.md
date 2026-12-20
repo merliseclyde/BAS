@@ -56,6 +56,7 @@ master copy until Paper 2 is trimmed; Paper 1 now lives in `coupling/`.
 - YWJ ρ 0.6 long runs at the current hybrid default: `~/bas-bench/night/longdef` (queued).
 - Real p ≈ 100 cases (`active = 25` results in NEWS.md), PCR once the filter is chosen.
 - Reference chains weighted by between-chain variance (no new runs).
+- Families of conditionals (Section "Linear or logistic conditionals"): add Schäfer and Chopin's (2013, arXiv v4 Sec. 5.4) other families and why they were set aside. The quadratic exponential q ∝ exp(γ'Aγ) has no tractable normalizing constant or sequential conditionals, so it can be neither sampled nor evaluated. The thresholded normal can be sampled but not evaluated. The Bahadur-type additive model can be negative. Contrast the fitting cost: logistic is Newton–Raphson per conditional (warm starts, sparsity, ridge ε), linear recursive regressions are closed form with rank-one updates. Clamping [δ, 1−δ] is needed for any family, to bound w* (uniform ergodicity), not only for validity.
 
 **Paper 3**
 - Start from `tools/notes/BFPS.tex` and `bfps-models.R`; i.i.d. sampling from the learned q against ASI/CABS on tier 1 (not yet run).

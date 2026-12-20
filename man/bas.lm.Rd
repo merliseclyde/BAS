@@ -254,7 +254,12 @@ updates), and after it of the indicators.  The estimates of the inclusion
 probabilities are the frequencies after the burnin (or renormalized, with
 \code{postprob.method = "normalize.ML"}).  \code{burnin.iterations} and
 \code{MCMC.iterations} are totals over the chains.
-\code{force.heredity} is not implemented and is ignored with a warning.
+With \code{force.heredity = TRUE} the models that break heredity have
+prior probability 0, so that ASI's proposals of them are rejected (its
+moves flip columns independently), the chains' initial models drawn from
+the prior inclusion probability are reduced to their largest submodels
+that satisfy heredity, and the Rao-Blackwellized conditional of a column whose flip
+alone breaks heredity is 0 or 1.
 }}
 
 \item{update}{number of iterations between potential updates of the sampling
@@ -635,13 +640,28 @@ included together (all levels of a factor), and to include the columns of
 \code{poly(x, degree)} by degree: degree 2 only with degree 1, also in
 interactions such as \code{poly(x, 2):z} (a multivariate polynomial
 \code{poly(x, z, degree = 2)} is included as a whole, and a term such as
-\code{I(x^2)} is a separate term with no constraint).  Terms in
+\code{I(x^2)} is a separate term with no constraint).  An interaction
+\code{x:z} of a variable whose main effect is \code{poly(x, d)} requires
+its degree-1 column, so that \code{y ~ poly(x, 2) + poly(z, 2) + x:z}
+(a response surface) has the squares and the product only with the
+linear terms.  (With a factor \code{g}, R codes \code{g:x} with every level of
+\code{g} when \code{x} is not a term itself, a column more than the model
+needs, aliased with the linear term.)  Terms in
 \code{include.always} are included with the terms they require (with a warning
 if these were not in \code{include.always}).  Supported with \code{method = "BAS"},
-\code{"MCMC"} and \code{"MCMC+BAS"}, but not \code{"deterministic"} (or
-\code{"AMCMC"} in \code{bas.lm}), where it is ignored with a warning.
+\code{"MCMC"}, \code{"MCMC+BAS"}, \code{"AMCMC"} and \code{"ASI"}, but not
+\code{"deterministic"}, where it is ignored with a warning.
 The MCMC proposals add, drop or swap whole terms (a factor, or one degree of
-\code{poly()}).  The number of models allocated is the number that
+\code{poly()}).  For \code{"AMCMC"} the models that break the constraints
+have prior probability 0: its coupled proposal orders the columns so that a
+term comes after the terms it requires, and then draws a term only with
+them and the columns of a factor together (with the hybrid, \code{active},
+a term in the active set whose parent is not is drawn freely, and rejected
+if it breaks the constraints); its local moves of ASI flip columns
+independently and are rejected when they break them, and its add-delete-swap
+moves move whole terms.  ASI's proposals that break them are rejected
+(see \code{method}).  Not with \code{importance.sampling = TRUE} for
+\code{"AMCMC"} (an error).  The number of models allocated is the number that
 satisfy the constraints and include the terms in \code{include.always}, at most
 \code{n.models}; it is counted from the same constraints that the samplers use.
 Without the constraints, \code{k} predictors with all their interactions have

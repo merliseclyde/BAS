@@ -54,7 +54,7 @@ test_that("ASI with the other priors on coefficients and normalize.ML", {
   expect_true(all(vapply(g$which, function(w) 4 %in% w, TRUE)))
 })
 
-test_that("asi.control is checked, and ASI ignores force.heredity", {
+test_that("asi.control is checked", {
   data(Hald)
   expect_error(bas.lm(Y ~ ., data = Hald, method = "ASI",
                       asi.control = list(chains = 2)), "unknown")
@@ -73,8 +73,6 @@ test_that("asi.control is checked, and ASI ignores force.heredity", {
                       asi.control = list(start = "best")), "start")
   expect_warning(bas.lm(Y ~ ., data = Hald, asi.control = list(nchains = 2)),
                  "ignored")
-  expect_warning(bas.lm(Y ~ .^2, data = Hald, method = "ASI", force.heredity = TRUE,
-                        MCMC.iterations = 200), "force.heredity")
   # a single model
   f <- bas.lm(Y ~ ., data = Hald, method = "ASI", n.models = 1)
   expect_equal(f$n.models, 1)

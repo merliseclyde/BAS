@@ -471,18 +471,33 @@ void QR2cov(double *qr, double *cov, double *covwork, int p, int n);
 
 void  update_Cov(double *Cov, double *priorCov, double *SSgam, double *marg_probs, double lambda, int n, int m);
 /* the coupled adaptive dependent-Bernoulli proposal of AMCMC (amcmc-funs.c) */
+/* heredity in the proposal (force.heredity): for each sampled variable j
+   (vars order), req[start[j] .. start[j+1]) the sampled variables it
+   requires, mutual[r] = 1 if req[r] also requires j (a column of the same
+   factor); fix[j] = -1 if j requires a column that is always out, 1 if a
+   column of its factor is always in, 0 otherwise.  stamp marks the
+   variables already visited in the pass over the order (pass). */
+typedef struct amc_hered {
+  int n, *start, *req, *mutual, *fix;
+  unsigned int *stamp, pass;
+} amc_hered;
+amc_hered *amc_hered_build(const struct Var *vars, int n, int p, const int *model,
+                           SEXP Rparents);
+void amc_hered_order(int *ord, int lo, int hi, const amc_hered *H, int *work);
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
-                      int n, int kdep, double delta, double rel, double *pr, double *z);
+                      int n, int kdep, double delta, double rel, double *pr, double *z,
+                      amc_hered *H);
 double amc_propose(const double *x, double *y, const double *mu, const double *R,
                    const int *ord, int n, double delta, double rel, double zeta, int indep,
-                   const double *a, double *z, double *bout);
+                   const double *a, double *z, double *bout, amc_hered *H);
 void amc_update_buffered(const double *x, double *t, double *gbar, double *C, double *s,
                          double *g0, double *t0, int *nb, int n, int *idx);
 void amc_flush(double *S, double *C, double *s, const double *g0, double t0,
                const double *gbar, double t, const double *center, int *nb, int n);
 double amc_propose_lq(const double *x, double *y, const double *mu, const double *R,
                       const int *ord, int n, int kdep, double delta, double rel,
-                      double zeta, int indep, const double *a, double *z, double *bout);
+                      double zeta, int indep, const double *a, double *z, double *bout,
+                      amc_hered *H);
 void amc_refactor(double *R, const double *S, const int *ord, int n, double k);
 double amc_logq_blocks(const double *x, const int *ord, const double *pr, int n);
 void amc_order(const double *mu, int *ord, int n, double *work);
@@ -531,6 +546,10 @@ void CreateTree_with_pigamma(NODEPTR branch, struct Var *vars, int *bestmodel, i
 double GetNextModelCandidate(int pmodel_old, int n, int n_sure, int *model, struct Var *vars, double problocal,
                              int *varin, int *varout, SEXP Rparents);
 int has_heredity(SEXP Rparents);
+int heredity_repair(int *model, int pmodel, SEXP Rparents);
+int heredity_ok(const int *model, SEXP Rparents);
+void heredity_conditionals(const int *model, const struct Var *vars, int n,
+                           SEXP Rparents, double *cond);
 double heredity_proposal(int *model, struct Var *vars, int n, double problocal,
                          SEXP Rparents, int *list);
 double got_parents(int *model, SEXP Rparents, int level, struct Var *var, int nsure);

@@ -109,6 +109,41 @@
       \range{pages}{28}
       \keyw{consistency,variable selection,g-prior}
     \endentry
+    \entry{brei:frie:1985}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=132b7100417675d55d5d4d8b244f7a34}{%
+           family={Breiman},
+           familyi={B\bibinitperiod},
+           given={Leo},
+           giveni={L\bibinitperiod}}}%
+        {{hash=ce884cc144616c39e723a8fe2eb3c879}{%
+           family={Friedman},
+           familyi={F\bibinitperiod},
+           given={Jerome\bibnamedelima H.},
+           giveni={J\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+      }
+      \strng{namehash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{fullhash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{fullhashraw}{60953b4479efba270db4fbfadde6cafe}
+      \strng{bibnamehash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{authorbibnamehash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{authornamehash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{authorfullhash}{60953b4479efba270db4fbfadde6cafe}
+      \strng{authorfullhashraw}{60953b4479efba270db4fbfadde6cafe}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Journal of the American Statistical Association}
+      \field{number}{391}
+      \field{title}{Estimating optimal transformations for multiple regression and correlation}
+      \field{volume}{80}
+      \field{year}{1985}
+      \field{pages}{580\bibrangedash 598}
+      \range{pages}{19}
+    \endentry
     \entry{brow:etal:1998}{article}{}{}
       \name{author}{3}{}{%
         {{hash=da8d524f8bfe88e16dcf302bc5f4fd5d}{%
@@ -149,8 +184,38 @@
       \range{pages}{15}
       \keyw{Bayesian variable selection; Markov chain Monte Carlo; Multivariate regression; Predictive distribution}
     \endentry
+    \entry{chip:1996}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=9a5a46ea47e9e85dd588a2ed5514d998}{%
+           family={Chipman},
+           familyi={C\bibinitperiod},
+           given={H.},
+           giveni={H\bibinitperiod}}}%
+      }
+      \strng{namehash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{fullhash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{fullhashraw}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{bibnamehash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{authorbibnamehash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{authornamehash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{authorfullhash}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \strng{authorfullhashraw}{9a5a46ea47e9e85dd588a2ed5514d998}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Canadian Journal of Statistics}
+      \field{number}{1}
+      \field{title}{Bayesian variable selection with related predictors}
+      \field{volume}{24}
+      \field{year}{1996}
+      \field{pages}{17\bibrangedash 36}
+      \range{pages}{20}
+    \endentry
     \entry{chip:geor:mccu:2001}{incollection}{}{}
-      \name{author}{3}{}{%
+      \name{author}{3}{ul=1}{%
         {{hash=97741011863177f55088bd4728a7ef6b}{%
            family={Chipman},
            familyi={C\bibinitperiod},
@@ -306,6 +371,41 @@
       \verb{doi}
       \verb doi:10.32614/CRAN.package.BAS
       \endverb
+    \endentry
+    \entry{clyd:parm:1998}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=201b23a7f4e57200f83daab7953f4fdb}{%
+           family={Clyde},
+           familyi={C\bibinitperiod},
+           given={Merlise},
+           giveni={M\bibinitperiod}}}%
+        {{hash=92af65cda1fcce819fafd73df900ae9c}{%
+           family={Parmigiani},
+           familyi={P\bibinitperiod},
+           given={Giovanni},
+           giveni={G\bibinitperiod}}}%
+      }
+      \strng{namehash}{40be68721077d33da62ef66d87707069}
+      \strng{fullhash}{40be68721077d33da62ef66d87707069}
+      \strng{fullhashraw}{40be68721077d33da62ef66d87707069}
+      \strng{bibnamehash}{40be68721077d33da62ef66d87707069}
+      \strng{authorbibnamehash}{40be68721077d33da62ef66d87707069}
+      \strng{authornamehash}{40be68721077d33da62ef66d87707069}
+      \strng{authorfullhash}{40be68721077d33da62ef66d87707069}
+      \strng{authorfullhashraw}{40be68721077d33da62ef66d87707069}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Journal of Biopharmaceutical Statistics}
+      \field{number}{3}
+      \field{title}{Protein construct storage: {B}ayesian variable selection and prediction with mixtures}
+      \field{volume}{8}
+      \field{year}{1998}
+      \field{pages}{431\bibrangedash 443}
+      \range{pages}{13}
     \endentry
     \entry{cott:robe:stua:whit:2013}{article}{}{}
       \name{author}{4}{}{%
@@ -778,6 +878,41 @@
       \field{year}{1956}
       \field{pages}{449\bibrangedash 475}
       \range{pages}{27}
+    \endentry
+    \entry{harr:rubi:1978}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=32c235be6ce19a13d474cb234e8dc790}{%
+           family={Harrison},
+           familyi={H\bibinitperiod},
+           given={D.},
+           giveni={D\bibinitperiod}}}%
+        {{hash=3e2036242b690c3af654bc1e3833164d}{%
+           family={Rubinfeld},
+           familyi={R\bibinitperiod},
+           given={D.\bibnamedelimi L.},
+           giveni={D\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+      }
+      \strng{namehash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{fullhash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{fullhashraw}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{bibnamehash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{authorbibnamehash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{authornamehash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{authorfullhash}{496ad5b12d419b97fdc9c582b449bf1b}
+      \strng{authorfullhashraw}{496ad5b12d419b97fdc9c582b449bf1b}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Journal of Environmental Economics and Management}
+      \field{number}{1}
+      \field{title}{Hedonic housing prices and the demand for clean air}
+      \field{volume}{5}
+      \field{year}{1978}
+      \field{pages}{81\bibrangedash 102}
+      \range{pages}{22}
     \endentry
     \entry{hest:1995}{article}{}{}
       \name{author}{1}{}{%
@@ -1893,6 +2028,41 @@
       \field{year}{2019}
       \field{pages}{489\bibrangedash 517}
       \range{pages}{29}
+    \endentry
+    \entry{zell:siow:1980}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=05c789e6d15f4a2eca585e48edd27ddb}{%
+           family={Zellner},
+           familyi={Z\bibinitperiod},
+           given={Arnold},
+           giveni={A\bibinitperiod}}}%
+        {{hash=55d9e27278956edf7088a3d82b6630a7}{%
+           family={Siow},
+           familyi={S\bibinitperiod},
+           given={Aloysius},
+           giveni={A\bibinitperiod}}}%
+      }
+      \strng{namehash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{fullhash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{fullhashraw}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{bibnamehash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{authorbibnamehash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{authornamehash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{authorfullhash}{046e4d9b8021c189f31b627cbaaf42b2}
+      \strng{authorfullhashraw}{046e4d9b8021c189f31b627cbaaf42b2}
+      \field{sortinit}{Z}
+      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Trabajos de Estadística y de Investigación Operativa}
+      \field{number}{1}
+      \field{title}{Posterior odds ratios for selected regression hypotheses}
+      \field{volume}{31}
+      \field{year}{1980}
+      \field{pages}{585\bibrangedash 603}
+      \range{pages}{19}
     \endentry
   \enddatalist
 \endrefsection
