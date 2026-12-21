@@ -14,6 +14,9 @@
 % --parni (8 chains of 1e7, batches of 1e5, 1000 hitting-time chains) and
 % data/ywj12-samplers.csv (the summary) from tools/benchmarks/ywj12-samplers.R
 % --seeds=20 (BAS at f0fbf5d0).
+% data/heredity-tier2-parni.csv is from tools/benchmarks/run.R --heredity
+% --methods=PARNI --prior=jzs-bb11 --reps=10 (BAS at a8da53b9), with the
+% references of data/heredity-tier2.csv.
 
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
@@ -1493,11 +1496,11 @@ compares the samplers at equal numbers of iterations.  Finally, this is one
 data set with one pair, chosen because it shows the failure; it says
 nothing about the high-dimensional examples on which
 \citet{lian:livi:grif:2022} show large gains over ASI.
-% Not in the paper yet: tier-2 runs with PARNI (tools/benchmarks/run.R
-% --prior=..., ~/bas-bench/parni-*): under GLS's ridge prior on Boston
-% housing (p = 103) PARNI reproduces their published gain over ADS; under
-% JZS/beta-binomial CRAB is 2-20 times more efficient; with heredity on
-% protein84h PARNI, like ASI, is trapped by the factor levels.
+% Not in the paper yet: tier-2 runs with PARNI without heredity
+% (tools/benchmarks/run.R --prior=..., ~/bas-bench/parni-*): under GLS's
+% ridge prior on Boston housing (p = 103) PARNI reproduces their published
+% gain over ADS; under JZS/beta-binomial CRAB is 2-20 times more efficient.
+% The runs with heredity are in Section sec:heredity-full.
 
 \subsection{The example at \texorpdfstring{$p = 500$}{p = 500}}
 \label{sec:p500}
@@ -1722,10 +1725,11 @@ it cannot leave, and whether the mixture or $\zeta < 1$ is the remedy.}
 <<heredity-full>>=
 ht <- read.csv("data/heredity-tier2.csv")
 hn <- read.csv("data/heredity-tier2-noher.csv")
+ht <- rbind(ht, read.csv("data/heredity-tier2-parni.csv"))
 # PIP MSE and CPU time by case, sampler and M (the frequencies)
 hagg <- function(r) {
   r <- r[is.na(r$error) & r$estimator == "freq" &
-         r$method %in% c("ASI", "AMCMC", "MCMC"), ]
+         r$method %in% c("ASI", "AMCMC", "MCMC", "PARNI"), ]
   aggregate(cbind(mse = pip_rmse^2, cpu, pipmax = pip_max) ~ case + method + M,
             r, mean)
 }
@@ -1739,6 +1743,7 @@ hM <- sort(unique(ha$M))
 hcases <- c(Boston103h = "Boston103", ozone54h = "ozone54")
 hr <- read.csv("data/heredity-tier2-ref.csv")
 hsd <- function(cs) fmt(hr$max_sd[hr$case == cs], 3)
+hpm <- with(ht, pip_max[case == "protein84h" & method == "PARNI" & estimator == "freq"])
 @
 
 The exact comparison gives each sampler the posterior.  To see whether
@@ -1760,7 +1765,10 @@ its chains start from the largest submodel of a draw from the prior that
 satisfies heredity.  CRAB is the default defensive mixture of
 Table~\ref{tab:p500}, with the constraint in its $q$; its moves of ASI are
 rejected in the same way.  ADS adds, drops or swaps whole terms (a term
-with the terms it requires).  The reference is four runs of ADS of $10^7$
+with the terms it requires).  PARNI, with Hastings' balancing function and
+its adaptation of $\omega$ (Section~\ref{sec:parni-ywj}), gives a flip to a
+model that breaks heredity probability~0, so it moves one term at a time
+within the models that satisfy it.  The reference is four runs of ADS of $10^7$
 iterations; their PIPs have standard deviations of at most \Sexpr{hsd("Boston103h")} on Boston103
 and \Sexpr{hsd("ozone54h")} on ozone54.  Each
 sampler makes $2M$ iterations after its burn-in, ten runs at each $M$.
@@ -1772,11 +1780,11 @@ cat("\\caption{The samplers at full size under heredity: accuracy (ASI's mean",
     "(the same ratio at equal CPU time) against ASI, ten runs.  The last two",
     "columns are CRAB against ASI on the same terms with every model",
     "allowed.}\\label{tab:heredity-full}\n")
-cat("\\begin{tabular}{@{}lrrrrrrrr@{}}\\toprule\n")
+cat("\\begin{tabular}{@{}lrrrrrrrrrr@{}}\\toprule\n")
 cat("& & ASI & \\multicolumn{2}{c}{CRAB} & \\multicolumn{2}{c}{ADS} &",
-    "\\multicolumn{2}{c}{CRAB, no heredity}\\\\\n")
-cat("\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}\n")
-cat("design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff.\\\\\\midrule\n")
+    "\\multicolumn{2}{c}{PARNI} & \\multicolumn{2}{c}{CRAB, no heredity}\\\\\n")
+cat("\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}\\cmidrule(l){10-11}\n")
+cat("design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff. & acc. & eff.\\\\\\midrule\n")
 for (cs in names(hcases)) {
   for (M in hM) {
     cat(if (M == hM[1]) hcases[[cs]] else "", "& $2^{", log2(M), "}$ &",
@@ -1784,6 +1792,7 @@ for (cs in names(hcases)) {
           sprintf("$%.1f\\times10^{%d}$", x / 10^e, e) }, "&",
         rf(hacc(ha, cs, "AMCMC", M)), "&", rf(heff(ha, cs, "AMCMC", M)), "&",
         rf(hacc(ha, cs, "MCMC", M)), "&", rf(heff(ha, cs, "MCMC", M)), "&",
+        rf(hacc(ha, cs, "PARNI", M)), "&", rf(heff(ha, cs, "PARNI", M)), "&",
         rf(hacc(hz, hcases[[cs]], "AMCMC", M)), "&",
         rf(heff(hz, hcases[[cs]], "AMCMC", M)), "\\\\\n")
   }
@@ -1818,6 +1827,16 @@ cat("\\bottomrule\\end{tabular}\\end{table}\n")
   times as accurate as ADS on Boston103 and
   \Sexpr{rf(hv(ha, "ozone54h", "MCMC", max(hM), "mse") / hv(ha, "ozone54h", "AMCMC", max(hM), "mse"))}
   on ozone54.
+\item PARNI is the most accurate sampler per iteration on Boston103
+  (\Sexpr{rf(hacc(ha, "Boston103h", "PARNI", max(hM)))} times as accurate as
+  ASI at the largest $M$, against
+  \Sexpr{rf(hacc(ha, "Boston103h", "AMCMC", max(hM)))} for CRAB) and as
+  accurate as CRAB on ozone54, but an iteration costs a marginal likelihood
+  for each term in its neighbourhood: at equal CPU time CRAB is
+  \Sexpr{rf(heff(ha, "Boston103h", "AMCMC", max(hM)) / heff(ha, "Boston103h", "PARNI", max(hM)))}
+  times as efficient on Boston103 and
+  \Sexpr{rf(heff(ha, "ozone54h", "AMCMC", max(hM)) / heff(ha, "ozone54h", "PARNI", max(hM)))}
+  times on ozone54 (PARNI is still more efficient than ASI).
 \item Factors are the extreme case.  On the protein data of
   \citet{clyd:parm:1998} (activity on three factors and five numeric
   variables and their 28 pairwise interactions, without squares: 84
@@ -1829,7 +1848,13 @@ cat("\\bottomrule\\end{tabular}\\end{table}\n")
   $2^{\Sexpr{log2(max(hM))}}$, against
   \Sexpr{fmt(hv(ha, "protein84h", "AMCMC", min(hM), "pipmax"), 3)} and
   \Sexpr{fmt(hv(ha, "protein84h", "AMCMC", max(hM), "pipmax"), 4)} for
-  CRAB, whose $q$ draws a factor's columns together.
+  CRAB, whose $q$ draws a factor's columns together.  PARNI flips one
+  column at a time, and every model on the way into or out of a factor
+  breaks heredity, so its chains keep the factors they start with: its
+  largest PIP error, between \Sexpr{fmt(min(hpm), 2)} and
+  \Sexpr{fmt(max(hpm), 2)}, is the same at every $M$ for a given seed: it
+  depends on the factors in the starting models, not on the length of the
+  run.
 \end{enumerate}
 
 %=====================================================================

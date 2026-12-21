@@ -14,6 +14,9 @@
 % --parni (8 chains of 1e7, batches of 1e5, 1000 hitting-time chains) and
 % data/ywj12-samplers.csv (the summary) from tools/benchmarks/ywj12-samplers.R
 % --seeds=20 (BAS at f0fbf5d0).
+% data/heredity-tier2-parni.csv is from tools/benchmarks/run.R --heredity
+% --methods=PARNI --prior=jzs-bb11 --reps=10 (BAS at a8da53b9), with the
+% references of data/heredity-tier2.csv.
 
 \documentclass[11pt]{article}\usepackage[]{graphicx}\usepackage[]{xcolor}
 % maxwidth is the original width if it is less than linewidth
@@ -1441,11 +1444,11 @@ compares the samplers at equal numbers of iterations.  Finally, this is one
 data set with one pair, chosen because it shows the failure; it says
 nothing about the high-dimensional examples on which
 \citet{lian:livi:grif:2022} show large gains over ASI.
-% Not in the paper yet: tier-2 runs with PARNI (tools/benchmarks/run.R
-% --prior=..., ~/bas-bench/parni-*): under GLS's ridge prior on Boston
-% housing (p = 103) PARNI reproduces their published gain over ADS; under
-% JZS/beta-binomial CRAB is 2-20 times more efficient; with heredity on
-% protein84h PARNI, like ASI, is trapped by the factor levels.
+% Not in the paper yet: tier-2 runs with PARNI without heredity
+% (tools/benchmarks/run.R --prior=..., ~/bas-bench/parni-*): under GLS's
+% ridge prior on Boston housing (p = 103) PARNI reproduces their published
+% gain over ADS; under JZS/beta-binomial CRAB is 2-20 times more efficient.
+% The runs with heredity are in Section sec:heredity-full.
 
 \subsection{The example at \texorpdfstring{$p = 500$}{p = 500}}
 \label{sec:p500}
@@ -1654,24 +1657,27 @@ its chains start from the largest submodel of a draw from the prior that
 satisfies heredity.  CRAB is the default defensive mixture of
 Table~\ref{tab:p500}, with the constraint in its $q$; its moves of ASI are
 rejected in the same way.  ADS adds, drops or swaps whole terms (a term
-with the terms it requires).  The reference is four runs of ADS of $10^7$
+with the terms it requires).  PARNI, with Hastings' balancing function and
+its adaptation of $\omega$ (Section~\ref{sec:parni-ywj}), gives a flip to a
+model that breaks heredity probability~0, so it moves one term at a time
+within the models that satisfy it.  The reference is four runs of ADS of $10^7$
 iterations; their PIPs have standard deviations of at most 0.009 on Boston103
 and 0.003 on ozone54.  Each
 sampler makes $2M$ iterations after its burn-in, ten runs at each $M$.
 
 \begin{table}[tp]\centering\footnotesize\setlength{\tabcolsep}{5pt}
 \caption{The samplers at full size under heredity: accuracy (ASI's mean squared error of the PIPs over the sampler's, at the same $M$) and efficiency (the same ratio at equal CPU time) against ASI, ten runs.  The last two columns are CRAB against ASI on the same terms with every model allowed.}\label{tab:heredity-full}
-\begin{tabular}{@{}lrrrrrrrr@{}}\toprule
-& & ASI & \multicolumn{2}{c}{CRAB} & \multicolumn{2}{c}{ADS} & \multicolumn{2}{c}{CRAB, no heredity}\\
-\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
-design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff.\\\midrule
-Boston103 & $2^{ 12 }$ & $2.4\times10^{-2}$ & 11.8 & 23.9 & 3.67 & 9.82 & 1.28 & 2.24 \\
- & $2^{ 14 }$ & $6.5\times10^{-3}$ & 17.0 & 33.5 & 5.39 & 13.5 & 0.53 & 0.83 \\
- & $2^{ 16 }$ & $4.9\times10^{-4}$ & 7.71 & 14.0 & 1.12 & 2.88 & 0.41 & 0.59 \\
+\begin{tabular}{@{}lrrrrrrrrrr@{}}\toprule
+& & ASI & \multicolumn{2}{c}{CRAB} & \multicolumn{2}{c}{ADS} & \multicolumn{2}{c}{PARNI} & \multicolumn{2}{c}{CRAB, no heredity}\\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(l){10-11}
+design & $M$ & MSE & acc. & eff. & acc. & eff. & acc. & eff. & acc. & eff.\\\midrule
+Boston103 & $2^{ 12 }$ & $2.4\times10^{-2}$ & 11.8 & 23.9 & 3.67 & 9.82 & 29.4 & 3.77 & 1.28 & 2.24 \\
+ & $2^{ 14 }$ & $6.5\times10^{-3}$ & 17.0 & 33.5 & 5.39 & 13.5 & 38.0 & 4.22 & 0.53 & 0.83 \\
+ & $2^{ 16 }$ & $4.9\times10^{-4}$ & 7.71 & 14.0 & 1.12 & 2.88 & 16.7 & 1.85 & 0.41 & 0.59 \\
 \addlinespace
-ozone54 & $2^{ 12 }$ & $2.2\times10^{-2}$ & 41.9 & 113 & 17.8 & 90.8 & 1.61 & 2.44 \\
- & $2^{ 14 }$ & $2.9\times10^{-3}$ & 12.8 & 40.2 & 11.4 & 56.4 & 3.15 & 4.67 \\
- & $2^{ 16 }$ & $3.8\times10^{-4}$ & 9.96 & 36.4 & 6.08 & 27.6 & 3.07 & 4.55 \\
+ozone54 & $2^{ 12 }$ & $2.2\times10^{-2}$ & 41.9 & 113 & 17.8 & 90.8 & 59.7 & 19.0 & 1.61 & 2.44 \\
+ & $2^{ 14 }$ & $2.9\times10^{-3}$ & 12.8 & 40.2 & 11.4 & 56.4 & 19.6 & 4.40 & 3.15 & 4.67 \\
+ & $2^{ 16 }$ & $3.8\times10^{-4}$ & 9.96 & 36.4 & 6.08 & 27.6 & 9.65 & 1.60 & 3.07 & 4.55 \\
 \bottomrule\end{tabular}\end{table}
 
 
@@ -1701,6 +1707,16 @@ ozone54 & $2^{ 12 }$ & $2.2\times10^{-2}$ & 41.9 & 113 & 17.8 & 90.8 & 1.61 & 2.
   times as accurate as ADS on Boston103 and
   1.64
   on ozone54.
+\item PARNI is the most accurate sampler per iteration on Boston103
+  (16.7 times as accurate as
+  ASI at the largest $M$, against
+  7.71 for CRAB) and as
+  accurate as CRAB on ozone54, but an iteration costs a marginal likelihood
+  for each term in its neighbourhood: at equal CPU time CRAB is
+  7.53
+  times as efficient on Boston103 and
+  22.7
+  times on ozone54 (PARNI is still more efficient than ASI).
 \item Factors are the extreme case.  On the protein data of
   \citet{clyd:parm:1998} (activity on three factors and five numeric
   variables and their 28 pairwise interactions, without squares: 84
@@ -1712,7 +1728,13 @@ ozone54 & $2^{ 12 }$ & $2.2\times10^{-2}$ & 41.9 & 113 & 17.8 & 90.8 & 1.61 & 2.
   $2^{16}$, against
   0.003 and
   0.0008 for
-  CRAB, whose $q$ draws a factor's columns together.
+  CRAB, whose $q$ draws a factor's columns together.  PARNI flips one
+  column at a time, and every model on the way into or out of a factor
+  breaks heredity, so its chains keep the factors they start with: its
+  largest PIP error, between 0.76 and
+  0.92, is the same at every $M$ for a given seed: it
+  depends on the factors in the starting models, not on the length of the
+  run.
 \end{enumerate}
 
 %=====================================================================

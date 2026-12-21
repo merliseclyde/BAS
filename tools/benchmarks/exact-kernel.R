@@ -38,8 +38,12 @@
 # simulated, --parni.chains chains of --parni.iter iterations started from
 # pi, the asymptotic variances by batch means (batches of --parni.batch),
 # and the hitting time from --parni.hits chains started from pi restricted
-# to "both in".  ADS is simulated the same way, to check the estimates
-# against its exact kernel.  evals: the mean size of the neighbourhood (the
+# to "both in" (hit00), and from "both out" to "both in" (hit11) from
+# chains started from pi restricted to "both out" (at most --parni.cap
+# iterations; hit_capped counts those that did not arrive).  ADS is
+# simulated the same way, to check the estimates against its exact kernel
+# (--parni.ads=0 to skip).  The exact kernels also report hit11, the PIP
+# of x2 and the masses of "both in" and "both out".  evals: the mean size of the neighbourhood (the
 # marginal likelihoods an iteration needs).  Writes
 # <out>/exact-kernel-<case>-p<p>-parni.csv.  About 6 minutes per kernel on 8
 # cores at the defaults.
@@ -47,7 +51,8 @@
 #   Rscript tools/benchmarks/exact-kernel.R --lib=<lib> --out=<dir>
 #     [--case=ywj_n1000_p500_r0.6_s1] [--p=12] [--g=9] [--h=0.02] [--delta=0.025]
 #     [--parni] [--parni.omega=0.7,0.9,0.97] [--parni.iter=1e7] [--parni.chains=8]
-#     [--parni.batch=1e5] [--parni.hits=1000] [--cores=8]
+#     [--parni.batch=1e5] [--parni.hits=1000] [--parni.cap=1e6] [--parni.ads=1]
+#     [--cores=8]
 #
 # --g and --h are the prior of gls-pips.R --beta=gls --g=9 --gamma=h10p
 # (ridge_fixed(9, scaled.X = FALSE), Bernoulli(10/500)).  Writes
@@ -156,13 +161,17 @@ measure <- function(P, name) {
   iat <- s2 / (pip * (1 - pip))
   A <- which(!out00k)
   hgt <- solve(diag(length(A)) - P[A, A], rep(1, length(A)))
+  A1 <- which(!in11k)
+  hgt1 <- solve(diag(length(A1)) - P[A1, A1], rep(1, length(A1)))
   S <- sqrt(pk) * P / rep(sqrt(pk), each = n); S <- (S + t(S)) / 2
   ev <- eigen(S, symmetric = TRUE, only.values = TRUE)$values
   data.frame(kernel = name, move = sum(pk * (1 - diag(P))), lambda2 = ev[2],
              slem = max(abs(ev[-1])), relax = 1 / (1 - max(abs(ev[-1]))),
              IAT_x2 = iat[2], IAT_x3 = iat[3], sum_avar = sum(s2),
              sum_avar_no23 = sum(s2[-(2:3)]),
-             hit00 = sum(pk[A][in11k[A]] * hgt[in11k[A]]) / sum(pk[in11k]))
+             hit00 = sum(pk[A][in11k[A]] * hgt[in11k[A]]) / sum(pk[in11k]),
+             hit11 = sum(pk[A1][out00k[A1]] * hgt1[out00k[A1]]) / sum(pk[out00k]),
+             pip_x2 = pip[2], p_in11 = sum(pk[in11k]), p_out00 = sum(pk[out00k]))
 }
 
 Sig <- crossprod(sweep(G, 2, pip) * sqrt(pi))
@@ -207,6 +216,7 @@ if ("--parni" %in% args) {
   L <- as.numeric(opt("parni.iter", 1e7)); nch <- as.integer(opt("parni.chains", 8))
   b <- as.numeric(opt("parni.batch", 1e5)); nhit <- as.integer(opt("parni.hits", 1000))
   cores <- as.integer(opt("cores", 8))
+  cap <- as.numeric(opt("parni.cap", 1e6)); do_ads <- opt("parni.ads", "1") == "1"
   stopifnot(L %% b == 0)
   lpi <- log(pi); pw <- 2^(0:(p - 1)); kappa <- 0.001
   ph <- kappa + (1 - 2 * kappa) * pip
@@ -260,9 +270,9 @@ if ("--parni" %in% args) {
     }
     list(B = B, evals = ev / L, move = mv / L)
   }
-  hit_time <- function(step, seed, cap = 1e6) {
-    set.seed(seed); s <- sample.int(N, 1, prob = pi * in11)
-    for (it in 1:cap) { s <- step(s)[1]; if (out00[s]) return(it) }
+  hit_time <- function(step, seed, from, to) {
+    set.seed(seed); s <- sample.int(N, 1, prob = pi * from)
+    for (it in 1:cap) { s <- step(s)[1]; if (to[s]) return(it) }
     NA
   }
   sim <- function(name, step) {
@@ -273,8 +283,10 @@ if ("--parni" %in% args) {
     avar <- b * apply(Bm, 2, var)
     # the standard error of avar[2] from the spread between the chains
     av2 <- sapply(ch, function(r) b * var(r$B[, 2]))
-    ht <- unlist(parallel::mclapply(1:nhit, function(h) hit_time(step, 5000 + h),
+    ht <- unlist(parallel::mclapply(1:nhit, function(h) hit_time(step, 5000 + h, in11, out00),
                                     mc.cores = cores))
+    ht1 <- unlist(parallel::mclapply(1:nhit, function(h) hit_time(step, 9000 + h, out00, in11),
+                                     mc.cores = cores))
     out <- data.frame(kernel = name, move = mean(sapply(ch, `[[`, "move")),
                       evals = mean(sapply(ch, `[[`, "evals")),
                       IAT_x2 = avar[2] / (pip[2] * (1 - pip[2])),
@@ -282,12 +294,16 @@ if ("--parni" %in% args) {
                       IAT_x3 = avar[3] / (pip[3] * (1 - pip[3])),
                       sum_avar = sum(avar), max_pip_err = max(abs(colMeans(Bm) - pip)),
                       hit00 = mean(ht, na.rm = TRUE), hit00_se = sd(ht, na.rm = TRUE) / sqrt(sum(!is.na(ht))),
-                      hit_capped = sum(is.na(ht)), sec = proc.time()[[3]] - t0)
+                      hit_capped = sum(is.na(ht)),
+                      hit11 = mean(ht1, na.rm = TRUE),
+                      hit11_se = sd(ht1, na.rm = TRUE) / sqrt(sum(!is.na(ht1))),
+                      hit11_capped = sum(is.na(ht1)), pip_x2 = pip[2],
+                      sec = proc.time()[[3]] - t0)
     print(out, digits = 3, row.names = FALSE)
     out
   }
-  rs <- list(sim(sprintf("ADS (simulated; exact IAT_x2 %.0f, hit00 %.0f)",
-                         res$ADS$IAT_x2, res$ADS$hit00), ads_step))
+  rs <- if (do_ads) list(sim(sprintf("ADS (simulated; exact IAT_x2 %.0f, hit00 %.0f)",
+                                     res$ADS$IAT_x2, res$ADS$hit00), ads_step)) else list()
   for (barker in c(FALSE, TRUE)) for (om in omegas)
     rs[[length(rs) + 1]] <- sim(sprintf("PARNI %s omega=%.2f", if (barker) "Barker" else "Hastings", om),
                                 function(s) parni_step(s, om, barker))
