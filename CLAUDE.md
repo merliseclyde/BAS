@@ -83,7 +83,10 @@ Things that are easy to get wrong:
 - `SetModel_lm()` **UNPROTECTs 3** (the model, coefficient and SE vectors).
   Every path that PROTECTs those three must either call it or `UNPROTECT(3)`.
 - Anything stored before the first check for growing the output vectors
-  must fit in the initial size (ASI's chains: at least one slot per chain).
+  must fit in the initial size, with a slot to spare when the check comes
+  after a store (ASI and PARNI: one slot per chain plus one, as each chain's
+  step stores its model before the check; their cap `n.models.max` counts
+  K initial models and `ceiling(iterations / K)` steps per chain).
 - `postprob.method` (`R/postprob_method.R`, `.postprob.setup()`) replaces
   `estimator` and `renormalize` (deprecated): MC.freq, normalize.ML, HT, HH,
   BFPS; `bfps.model = list(variance = "Basu"|"GS", size = "q"|"pi")`

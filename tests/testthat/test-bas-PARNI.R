@@ -90,3 +90,32 @@ test_that("parni.control is checked", {
                parni.control = list(nchains = 1, omega.adapt = "fixed"))
   expect_equal(sum(pa$freq), 1000)
 })
+
+test_that("ASI and PARNI grow their output from a small n.models.init", {
+  # every move a new model (p = 300, pure noise, Bernoulli(0.5)): the
+  # chains' initial models filled n.models.init = K slots, and the stored
+  # models exceeded burnin + MCMC.iterations + 1 (each of the K chains runs
+  # ceiling(iterations / K) steps after its initial model); both wrote past
+  # the end of the output vectors
+  set.seed(3)
+  n <- 400; p <- 300
+  d <- data.frame(y = rnorm(n), matrix(rnorm(n * p), n))
+  for (meth in c("PARNI", "ASI")) {
+    for (init in c(2, 26)) {
+      set.seed(1)
+      f <- bas.lm(y ~ ., data = d, method = meth, MCMC.iterations = 30,
+                  burnin.iterations = 0, modelprior = Bernoulli(0.5),
+                  n.models.init = init)
+      expect_equal(length(f$which), f$n.models)
+      expect_true(f$n.models > 31)
+      expect_true(all(lengths(f$which) > 0))
+      expect_equal(sum(f$freq), 25 * ceiling(30 / 25))
+    }
+  }
+  # 2^p smaller than K + 1
+  set.seed(1)
+  f <- bas.lm(y ~ X1 + X2 + X3, data = d, method = "PARNI",
+              MCMC.iterations = 500, n.models.init = 2)
+  expect_equal(f$n.models, length(f$which))
+  expect_true(f$n.models <= 8)
+})

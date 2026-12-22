@@ -745,11 +745,14 @@ with large model spaces, e.g. > 2^25. default; used in determining rank of
 X^TX in Cholesky decomposition with pivoting.}
 
 \item{MCMC.cache}{Memory limit in megabytes (default 100) for keeping the
-log marginal likelihoods of models that the \code{"MCMC"} and
-\code{"AMCMC"} samplers fit but do not store (proposals that are
-rejected, or accepted but not kept because of thinning, and for AMCMC the
-neighbours of the current model in its Rao-Blackwellized burnin), so that
-a model proposed again is not refit.  Such a model that is later accepted is
+log marginal likelihoods of models that the \code{"MCMC"},
+\code{"AMCMC"}, \code{"ASI"} and \code{"PARNI"} samplers fit but do not
+store (proposals that are rejected, or accepted but not kept because of
+thinning; for AMCMC the neighbours of the current model in its
+Rao-Blackwellized burnin; for ASI the models one variable away from a
+chain's model, for its conditional inclusion probabilities; for PARNI the
+models of the neighbourhood of a move), so that a model proposed again is
+not refit.  Such a model that is later accepted is
 refit to obtain its coefficients and standard errors.  The models are kept
 in a hash table as a bit set with the log marginal likelihood,
 \code{8 * ceiling(p/64) + 12} bytes in a table that is at most half full,
