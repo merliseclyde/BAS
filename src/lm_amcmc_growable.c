@@ -23,6 +23,42 @@ static double amc_logprior(int *model, int pm, int p, SEXP modelprior, int noInc
   return compute_prior_probs(model, pm, p, modelprior, noInclusionIs1);
 }
 
+/* the log posterior (log marginal likelihood + log prior) of a model for
+   the PARNI moves of the burnin: from the table of models if there, else
+   fitted and added to the table (not stored as a model of the output);
+   -Inf with prior probability 0 */
+static double amc_logpost_eval(int *model, int pm, int p, int it, model_cache *cache,
+                               struct Var *vars, SEXP modelprior, int noInclusionIs1,
+                               SEXP Rparents, XtXmat *XtX, double *XtY, double *XtYwork,
+                               double *XtXwork, double yty, double SSY, int pivot,
+                               double tol, double alpha, int imethod, double RSquareFull,
+                               int nobs) {
+  double lp = amc_logprior(model, pm, p, modelprior, noInclusionIs1, Rparents);
+  if (lp == R_NegInf) return R_NegInf;
+  double lm, shr, mse;
+  int cw, rk;
+  if (model_cache_lookup(cache, model, vars, &lm, &cw)) return lm + lp;
+  SEXP Rmodel_m = PROTECT(allocVector(INTSXP, pm));
+  SEXP Rcoef_m = PROTECT(NEW_NUMERIC(pm));
+  SEXP Rse_m = PROTECT(NEW_NUMERIC(pm));
+  int *model_m = GetModel_m(Rmodel_m, model, p);
+  lm_fit_marginal(Rcoef_m, Rse_m, XtY, XtX, model_m, XtYwork, XtXwork, yty, SSY, pm, p,
+                  nobs, it, &mse, &rk, pivot, tol, alpha, imethod, RSquareFull, &lm, &shr);
+  UNPROTECT(3);
+  model_cache_insert(cache, model, vars, lm);
+  return lm + lp;
+}
+
+/* PARNI's logit with epsilon and its inverse (lm_parni.c) */
+static double amc_logit_e(double x, double e) {
+  if (x > 1.0 - 2.0 * e) x = 1.0 - 2.0 * e;
+  if (x < 2.0 * e) x = 2.0 * e;
+  return log(x - e) - log(1.0 - x - e);
+}
+static double amc_inv_logit_e(double y, double e) {
+  return e + (1.0 - 2.0 * e) / (1.0 + exp(-y));
+}
+
 static double amc_logq_ind(const double *x, const double *pr, int n) {
   double lq = 0.0;
   for (int i = 0; i < n; i++) lq += (x[i] == 1.0) ? log(pr[i]) : log1p(-pr[i]);
@@ -270,9 +306,12 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      add-delete-swap (the moves of method = "MCMC", a swap with probability
      problocal); 2 ASI's proposal (one chain: each indicator flipped
      independently, with the mean of the proposal and zeta adapted to an
-     acceptance rate of 0.25 as in lm_asi.c).  The proposal learns from the
-     states of the burnin whatever the kernel; the training and the
-     MCMC_Iterations use the coupled proposal. */
+     acceptance rate of 0.25 as in lm_asi.c); 3 PARNI's move (lm_parni.c,
+     with the means of the proposal as its estimates).  The kernel is used
+     for the first bfrac of the burnin (burnin.fraction), and the coupled
+     proposal for the rest.  The proposal learns from the states of the
+     burnin whatever the kernel; the training and the MCMC_Iterations use
+     the coupled proposal. */
   int bkernel = (int) REAL(Rcontrol)[9];
   double problocal = REAL(Rcontrol)[10];
   /* local: after the burnin, the probability of an add-delete-swap move in
@@ -324,8 +363,24 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      flipped independently, from the mean of the learned proposal) rather
      than add-delete-swap, with their own zeta, adapted to an acceptance
      rate of 0.25 from their own acceptances (continuing from the burnin's
-     with burnin = "ASI") */
-  int lasi = (int) REAL(Rcontrol)[20 + 2 * K];
+     with burnin = "ASI"); local.moves = "PARNI": PARNI's move, as in the
+     burnin with burnin = "PARNI", from the means of the learned proposal,
+     with omega continuing from the burnin's (0 add-delete-swap, 1 ASI,
+     2 PARNI) */
+  int lkind = (int) REAL(Rcontrol)[20 + 2 * K];
+  int lasi = (lkind == 1), lparni = (lkind == 2);
+  /* burnin.fraction: the burnin kernel (add-delete-swap, ASI or PARNI) is
+     used for the first bfrac x burnin iterations (over the chains), and
+     each chain's coupled proposal for the rest of the burnin */
+  double bfrac = REAL(Rcontrol)[21 + 2 * K];
+  int bsw = (int) floor(bfrac * (double) burn + 0.5);
+  if (bsw > burn) bsw = burn;
+  /* parni.size: PARNI's neighbourhood probabilities are scaled by
+     min(1, parni.size / sum_i 2 min(pi_i, 1 - pi_i)), the expected size of
+     the neighbourhood when the model is drawn from the estimates pi; a
+     factor that does not depend on the model leaves the ratio of the
+     neighbourhood's probabilities unchanged, so the move stays reversible */
+  double psize = REAL(Rcontrol)[22 + 2 * K];
   int any_asi = 0;
   for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 2) any_asi = 1;
 
@@ -513,6 +568,25 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       ch_lz[c] = log(zh - asi_a) - log(1.0 - asi_a - zh);
     }
     asi_lz = ch_lz[0];
+  }
+
+  /* PARNI's moves in the burnin (burnin = "PARNI") and as the local moves
+     (local.moves = "PARNI"): for each chain omega,
+     on PARNI's logit_e scale, from 0.5, adapted by Robbins-Monro to an
+     acceptance rate of 0.65 (step i^-0.7, PARNI's "rm"), and the number of
+     its PARNI iterations; the estimates of the inclusion probabilities are
+     the means of the chain's proposal (the Rao-Blackwellized conditionals
+     with RB), kept in [0.001, 0.999] as in PARNI */
+  int any_parni = 0;
+  for (int c = 0; c < K; c++) if ((int) chain_kernel[c] == 3) any_parni = 1;
+  double parni_e = 0.1 / (double) nn, parni_kappa = 0.001;
+  double *ch_lw = (double *) R_alloc(K, sizeof(double));
+  int *ch_pit = (int *) R_alloc(K, sizeof(int));
+  for (int c = 0; c < K; c++) { ch_lw[c] = amc_logit_e(0.5, parni_e); ch_pit[c] = 0; }
+  int *ptemp = NULL, *pkset = NULL;
+  if ((any_parni || (lparni && plocalmix > 0.0)) && n > 0) {
+    ptemp = (int *) R_alloc(p, sizeof(int));
+    pkset = (int *) R_alloc(nn, sizeof(int));
   }
 
   /* batched adaptation: for each proposal (K chains in the burnin, then the
@@ -816,10 +890,11 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
 
     memcpy(model, modelold, sizeof(int)*p);
     pmodel = n_sure;
-    /* a local move after the burnin: 1 add-delete-swap, 2 ASI's proposal */
+    /* a local move after the burnin: 1 add-delete-swap, 2 ASI's proposal,
+       3 PARNI's move */
     int lmove = 0;
     if (!frozen && n > 0 && m >= burn && plocalmix > 0.0 && unif_rand() < plocalmix)
-      lmove = lasi ? 2 : 1;
+      lmove = lparni ? 3 : (lasi ? 2 : 1);
 
     if (frozen) {
       if (defensive > 0.0 && unif_rand() < defensive) {
@@ -847,7 +922,73 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
                                     amc_logq_dep(real_model, n, marg_probs, Cov, ddelta) :
                                     amc_logq_ind(real_model, marg_probs, n), defensive);
       }
-    } else if (n > 0 && ((m < burn && bkernel == 1) || lmove == 1)) {
+    } else if (n > 0 && ((m < bsw && bkernel == 3) || lmove == 3)) {
+      /* PARNI's move (lm_parni.c, without tempering, Hastings balancing):
+         a random neighbourhood, each variable with probability
+         min(1, odds) to add or min(1, 1 / odds) to delete, visited in a
+         random order, each flipped with probability omega g(r) / {omega
+         g(r) + 1 - omega}, r the posterior ratio times the odds of the
+         estimate; lqdiff is set so that the acceptance probability below
+         is PARNI's, prod Z / prod Z~ */
+      AMC_MEAN(mu);
+      int c0 = (K > 1) ? chain : 0;
+      double om = amc_inv_logit_e(ch_lw[c0], parni_e);
+      int nk = 0;
+      double pscale = 1.0;
+      if (R_FINITE(psize)) {
+        double es = 0.0;
+        for (i = 0; i < n; i++) {
+          double pr = fmin2(fmax2(mu[i], parni_kappa), 1.0 - parni_kappa);
+          es += 2.0 * fmin2(pr, 1.0 - pr);
+        }
+        if (es > psize) pscale = psize / es;
+      }
+      for (i = 0; i < n; i++) {
+        double pr = fmin2(fmax2(mu[i], parni_kappa), 1.0 - parni_kappa);
+        double eta = (xcur[i] == 1.0) ? fmin2(1.0, (1.0 - pr) / pr) : fmin2(1.0, pr / (1.0 - pr));
+        if (unif_rand() < pscale * eta) pkset[nk++] = i;
+      }
+      for (i = nk - 1; i > 0; i--) {
+        int r = (int) (unif_rand() * (i + 1));
+        if (r > i) r = i;
+        int t = pkset[i]; pkset[i] = pkset[r]; pkset[r] = t;
+      }
+      memcpy(ptemp, modelold, p * sizeof(int));
+      int pt = pmodel_old, JD = 0;
+      double lpt = postold, lfwd = 0.0, lrev = 0.0;
+      for (int s = 0; s < nk; s++) {
+        i = pkset[s];
+        int j = vars[i].index, old = ptemp[j];
+        double pr = fmin2(fmax2(mu[i], parni_kappa), 1.0 - parni_kappa);
+        double lodd = log(pr) - log1p(-pr);
+        ptemp[j] = 1 - old;
+        pt += old ? -1 : 1;
+        double lp2 = amc_logpost_eval(ptemp, pt, p, m, cache, vars, modelprior, noInclusionIs1,
+                                      Rparents, XtX, XtY, XtYwork, XtXwork, yty, SSY, pivot,
+                                      tol, alpha, INTEGER(method)[0], RSquareFull, nobs);
+        double x = (lp2 == R_NegInf) ? R_NegInf : lp2 - lpt + (old ? lodd : -lodd);
+        double g = (x == R_NegInf) ? 0.0 : ((x >= 0) ? 1.0 : exp(x));
+        double pc = om * g, pk = 1.0 - om, Z = pc + pk, Zrev;
+        if (unif_rand() * Z < pc) {
+          lpt = lp2;
+          ++JD;
+          double xr = -x, gr = (xr >= 0) ? 1.0 : exp(xr);
+          Zrev = om * gr + pk;
+        } else {
+          ptemp[j] = old;
+          pt += old ? 1 : -1;
+          Zrev = Z;
+        }
+        lfwd += log(Z);
+        lrev += log(Zrev);
+      }
+      memcpy(model, ptemp, p * sizeof(int));
+      lqdiff = (JD > 0) ? (lpt - postold) - (lfwd - lrev) : 0.0;
+      /* omega: Robbins-Monro to the acceptance rate 0.65 */
+      double acc = (JD > 0) ? fmin2(1.0, exp(lfwd - lrev)) : 1.0;
+      ch_pit[c0]++;
+      ch_lw[c0] = amc_logit_e(om, parni_e) + pow((double) ch_pit[c0], -0.7) * (acc - 0.65);
+    } else if (n > 0 && ((m < bsw && bkernel == 1) || lmove == 1)) {
       /* add-delete-swap, as method = "MCMC" (lm_mcmc_grow.c) */
       AMC_MEAN(mu);
       double r = GetNextModelCandidate(pmodel_old, n, n_sure, model, vars, problocal,
@@ -857,7 +998,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       if (!has_heredity(Rparents) && (pm == n_sure || pm == n + n_sure))
         r = 1.0 / (1.0 - problocal);
       lqdiff = -log(r);
-    } else if (n > 0 && ((m < burn && bkernel == 2) || lmove == 2)) {
+    } else if (n > 0 && ((m < bsw && bkernel == 2) || lmove == 2)) {
       /* ASI's proposal: the coupled proposal without dependence */
       AMC_MEAN(mu);
       asi_zeta = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz));
@@ -923,7 +1064,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
     /* every thin-th iteration of each chain after the burnin and training */
     bool counted = (m >= Bt) && ((((m - Bt) / K) % thin) == 0);
     int accepted = unif_rand() < MH;
-    if ((asi_burn && m < burn && bkernel == 2) || lmove == 2) {
+    if ((asi_burn && m < bsw && bkernel == 2) || lmove == 2) {
       /* ASI's adaptation of zeta: Robbins-Monro to the acceptance rate
          0.25, then at least one expected change (lm_asi.c) */
       asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);

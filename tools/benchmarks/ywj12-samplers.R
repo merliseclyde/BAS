@@ -1,9 +1,13 @@
 # The adaptive samplers of bas.lm on the 12-predictor miniature of the YWJ
 # example (ywj_n1000_p500_r0.6_s1, the first 12 predictors; prior of
 # gls-pips.R --beta=gls --g=9 --gamma=h10p, as in exact-kernel.R), against
-# the exact posterior by enumeration: ADS (method "MCMC"), CRAB ("AMCMC",
-# defaults), ASI and PARNI (burnin M / 2, defaults; omega adapted by
-# Kiefer-Wolfowitz), 2M iterations, --seeds replicates.  For each run: the
+# the exact posterior by enumeration, with the burnins of run.R: ADS (method
+# "MCMC", burnin M / 4), CRAB ("AMCMC", burnin and training M / 4 each,
+# otherwise defaults; CRAB-burnADS with amcmc.control$burnin =
+# "add-delete-swap"), ASI and PARNI (burnin M / 2, defaults; omega adapted
+# by Kiefer-Wolfowitz), 2M iterations after the burnin, --seeds replicates
+# (--methods selects; default ADS,CRAB,ASI,PARNI).  Until 2026-12-21 ADS and
+# CRAB ran with bas.lm's default burnin and training (25 p each).  For each run: the
 # RMSE of the 12 PIPs, the largest error in the PIPs of x2 and x3, the CPU
 # time, and PARNI's adapted omega.  Writes <out>/ywj12-samplers.csv (runs)
 # and <out>/ywj12-samplers-summary.csv (means by sampler and M).
@@ -31,19 +35,25 @@ one <- function(method, M, seed) {
   set.seed(seed)
   t <- system.time(f <- switch(method,
     ADS = bas.lm(y ~ ., data = d, prior = pr, modelprior = mp, method = "MCMC",
-                 MCMC.iterations = 2 * M),
+                 MCMC.iterations = 2 * M, burnin.iterations = M / 4),
     CRAB = bas.lm(y ~ ., data = d, prior = pr, modelprior = mp, method = "AMCMC",
-                  MCMC.iterations = 2 * M),
+                  MCMC.iterations = 2 * M, burnin.iterations = M / 4,
+                  train.iterations = M / 4),
+    "CRAB-burnADS" = bas.lm(y ~ ., data = d, prior = pr, modelprior = mp, method = "AMCMC",
+                            MCMC.iterations = 2 * M, burnin.iterations = M / 4,
+                            train.iterations = M / 4,
+                            amcmc.control = list(burnin = "add-delete-swap")),
     ASI = bas.lm(y ~ ., data = d, prior = pr, modelprior = mp, method = "ASI",
                  MCMC.iterations = 2 * M, burnin.iterations = M / 2),
     PARNI = bas.lm(y ~ ., data = d, prior = pr, modelprior = mp, method = "PARNI",
                    MCMC.iterations = 2 * M, burnin.iterations = M / 2)))[[3]]
-  pip <- if (method %in% c("ADS", "CRAB")) f$probne0.MCMC else f$probne0
+  pip <- if (method == "ADS" || startsWith(method, "CRAB")) f$probne0.MCMC else f$probne0
   data.frame(method, M, seed, cpu = t, err23 = max(abs(pip - truth)[3:4]),
              rmse = sqrt(mean((pip - truth)[-1]^2)),
              omega = if (method == "PARNI") f$omega else NA)
 }
-jobs <- expand.grid(seed = seq_len(seeds), M = Ms, method = c("ADS", "CRAB", "ASI", "PARNI"),
+methods <- strsplit(opt("methods", "ADS,CRAB,ASI,PARNI"), ",")[[1]]
+jobs <- expand.grid(seed = seq_len(seeds), M = Ms, method = methods,
                     stringsAsFactors = FALSE)
 r <- do.call(rbind, lapply(seq_len(nrow(jobs)), function(k)
   one(jobs$method[k], jobs$M[k], jobs$seed[k])))

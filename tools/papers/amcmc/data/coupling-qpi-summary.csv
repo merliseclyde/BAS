@@ -1,0 +1,2 @@
+"targets","p_min","p_max","grid_targets","grid_p_max","iat1_err_max","esjd_ratio_min","esjd_ratio_median","esjd_A_ge_I","esjd_A_best_grid","iat_gap_min","iat_ind_max","iat_size_max","iat_signed_max","iat_any_max","lambda2_max","lambda_min_min"
+300,2,5,216,4,2.99760216648792e-15,0.784217868919639,1,TRUE,TRUE,-1.55431223447522e-15,1.07118311259081,0.999975111795328,1.02884950856315,9.92084627218029,0.850346323687506,-0.998899852145813

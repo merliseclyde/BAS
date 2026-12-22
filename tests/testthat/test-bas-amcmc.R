@@ -26,7 +26,11 @@ test_that("AMCMC estimates the inclusion probabilities of UScrime", {
   for (ctrl in list(list(zeta = 0.5), list(eps = 1), list(eps = 0),
                     list(forget = TRUE), list(reorder = 0), list(RB = FALSE),
                     list(center = FALSE), list(burnin = "add-delete-swap"),
-                    list(burnin = "ASI"),
+                    list(burnin = "ASI"), list(burnin = "PARNI"),
+                    list(burnin = "ASI", burnin.fraction = 0.25),
+                    list(burnin = "PARNI", burnin.fraction = 0.1, chains = 1),
+                    list(burnin = "PARNI", parni.size = 2),
+                    list(local.moves = "PARNI"),
                     list(burnin = "add-delete-swap", local = 0.3, local.moves = "add-delete-swap"),
                     list(local = 0))) {
     set.seed(2)
@@ -296,6 +300,12 @@ test_that("amcmc.control is checked", {
                       amcmc.control = list(center = "no")), "center must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(burnin = "MCMC")), "burnin must be one of")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(burnin.fraction = 0)), "burnin.fraction must be in")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(parni.size = 0)), "parni.size must be")
+  expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
+                      amcmc.control = list(local.moves = "MCMC")), "local.moves must be")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",
                       amcmc.control = list(local = 1)), "local must be in")
   expect_error(bas.lm(Y ~ ., data = Hald, method = "AMCMC",

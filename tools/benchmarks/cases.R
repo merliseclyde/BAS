@@ -197,7 +197,7 @@ tier2_cases <- function() {
   cases
 }
 
-# the tier 2 cases ozone54, protein88 and Boston103 with heredity: the
+# the tier 2 cases ozone54, protein88, Boston103 and concrete91 with heredity: the
 # numeric variables standardized, each numeric main effect and its square as
 # poly(x, 2) (its square only with its linear term), and the pairwise
 # interactions x:z of the main effects (only with the linear terms of x and z,
@@ -252,5 +252,16 @@ heredity_cases <- function() {
                         paste(num, collapse = " - ")))
   add("Boston103h", f, bh[, c("y", vars)],
       "Boston103 with heredity: poly(x, 2) (not chas) and interactions (103; n = 506)")
+
+  # concrete91 with heredity: the 13 standardized variables (8 components and
+  # the logs of 5) and their pairwise interactions, each only with both of
+  # its main effects (no squares, as concrete91)
+  cc <- read.csv(file.path(bench_data_dir(), "concrete.csv"))
+  cx <- cc[, setdiff(names(cc), "strength")]
+  for (v in c("cement", "water", "coarse", "fine", "age")) cx[[paste0("lg", v)]] <- log(cx[[v]])
+  cx <- as.data.frame(scale(as.matrix(cx)))
+  add("concrete91h", as.formula(paste("y ~ (", paste(names(cx), collapse = " + "), ")^2")),
+      data.frame(y = cc$strength, cx),
+      "concrete91 with heredity: 13 variables and their interactions (91; n = 1030)")
   cases
 }

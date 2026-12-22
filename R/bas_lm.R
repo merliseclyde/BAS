@@ -649,38 +649,51 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' means; and \code{burnin}, the moves of the burnin iterations
 #' (\code{burnin.iterations}): \code{"coupled"} (the default), the coupled
 #' proposal from the start; \code{"add-delete-swap"}, the moves of
-#' \code{method = "MCMC"} (with \code{prob.rw}); or \code{"ASI"}, the
+#' \code{method = "MCMC"} (with \code{prob.rw}); \code{"ASI"}, the
 #' proposal of ASI (one chain: each indicator is flipped independently,
-#' with the scale adapted to an acceptance rate of 0.25).  The proposal
-#' learns from the models of the burnin whatever its moves, and the training
-#' iterations and the rest of the run use the coupled proposal; and
+#' with the scale adapted to an acceptance rate of 0.25); or \code{"PARNI"},
+#' the moves of \code{method = "PARNI"} (one chain, Hastings balancing,
+#' with the means of the chain's proposal as the estimates of the inclusion
+#' probabilities and omega adapted to an acceptance rate of 0.65; an
+#' iteration costs a marginal likelihood for each variable of its
+#' neighbourhood).  The proposal learns from the models of the burnin
+#' whatever its moves, and the training iterations and the rest of the run
+#' use the coupled proposal; \code{burnin.fraction}, in (0, 1], the fraction
+#' of \code{burnin.iterations} (over the chains) that use the moves of
+#' \code{burnin}, the rest of the burnin using each chain's coupled
+#' proposal (default 1), so that a short burnin with ASI's or PARNI's moves
+#' finds the region of high probability before the coupled proposal learns
+#' its dependence; \code{parni.size} (default \code{Inf}), with
+#' \code{burnin = "PARNI"}, the largest expected size of PARNI's
+#' neighbourhood, and so the number of marginal likelihoods an iteration
+#' costs: the probabilities of the neighbourhood are scaled down by a factor
+#' that does not depend on the model, which keeps the move reversible; and
 #' \code{local}, in [0, 1), the probability of a local move in place of the
 #' coupled proposal at each iteration after the burnin (not with importance
 #' sampling, whose draws are from the frozen proposal), so that the chain
 #' still moves where the proposal puts little mass on the current model, and
 #' the bias of a proposal that keeps learning from its own draws (a region
 #' it favours is visited more, and so favoured more) is corrected by moves
-#' that do not depend on it.  The default \code{NULL} is 0.3 for the full
-#' proposal, 0.1 with \code{active}, and 0 with importance sampling (where
-#' they would act in the training only, and made the frozen proposal worse
-#' in tests).  What decides the value is how the posterior is spread, not
-#' the size of p: local moves pay off where it is spread over many
-#' correlated predictors (near-duplicate spectra, polynomial and interaction
-#' terms), where the bias is largest; there 0.3 to 0.5 is about 1.5 times
-#' as efficient as 0, for the full proposal and with \code{active} alike.
-#' Where the learned proposal is already good (small p, low correlation)
-#' they cost up to about 10\% of the efficiency at 0.3 (20\% with
-#' add-delete-swap moves); 0 or 0.1 there.  With \code{active} and a sparse
-#' posterior (many predictors, a few that matter, little bias) they mostly
-#' spend iterations: 0.3 cost 13 to 38\% in simulations with p = 500, and
-#' 0.1, the default, about as much as it gained; with \code{active} and
-#' strongly correlated predictors, 0.3 gained 50\% over 0 (0.1: 27\%);
-#' \code{local.moves}, the local moves: \code{"ASI"} (the default), ASI's
+#' that do not depend on it.  The default \code{NULL} is 0.1, and 0 with
+#' importance sampling (where they would act in the training only, and made
+#' the frozen proposal worse in tests).  Local moves pay off where the
+#' posterior is spread over many correlated predictors (near-duplicate
+#' spectra, polynomial and interaction terms), where the bias is largest.
+#' With PARNI's moves (the default \code{local.moves}), 0.1 and 0.3 were
+#' equally efficient on average over the nine tier-2 benchmark cases (p of
+#' 41 to 103), about twice the efficiency of 0.3 with ASI's moves, and 0.1
+#' lost less where the learned proposal is already good;
+#' \code{local.moves}, the local moves: \code{"PARNI"} (the default), PARNI's
+#' move as with \code{burnin = "PARNI"} (from the means of the learned
+#' proposal, with omega continuing from the burnin's; it costs a marginal
+#' likelihood for each variable of its neighbourhood, see
+#' \code{parni.size}), \code{"ASI"}, ASI's
 #' proposal from the means of the learned proposal (each indicator flipped
 #' independently, more often the more uncertain its mean), with its own
 #' scale adapted to an acceptance rate of 0.25, or \code{"add-delete-swap"},
 #' the moves of \code{method = "MCMC"} (with \code{prob.rw}), which pick a
-#' variable uniformly and so cost more where the proposal is already good; \code{chains}, the number of chains
+#' variable uniformly and so cost more where the proposal is already good;
+#' \code{chains}, the number of chains
 #' (default 2), which run in turn, so that the iterations are totals over
 #' the chains, all from \code{initial_model}: in the burnin each chain
 #' learns its own proposal, and at its end their moments are pooled, with
@@ -737,11 +750,10 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' \code{burnin} and \code{q0} are \code{"ASI"} and \code{min(1/2, 10/p)}
 #' for every chain: with strongly correlated predictors the coupled burnin
 #' from \code{initprobs} can add a whole correlated block at once and stay
-#' there; and the default \code{local} is 0.1 (ASI's local moves, which,
-#' like the coupled proposal, flip every variable from its mean, not only
-#' those of the active set): use about 0.3 when many correlated predictors
-#' share the posterior mass, and 0 when a few predictors among many
-#' matter.  The active set is the hybrid's means of saving time at large p;
+#' there; and the local moves (PARNI's or ASI's), like the coupled proposal,
+#' flip every variable from its mean, not only those of the active set: use
+#' a \code{local} of about 0.3 when many correlated predictors share the
+#' posterior mass, and 0 when a few predictors among many matter.  The active set is the hybrid's means of saving time at large p;
 #' with p of about 100 the full proposal was the more efficient (1.8 times
 #' ASI's efficiency, against 1.0 to 1.5 with \code{active = 25}).  The
 #' active set is returned as \code{amcmc.active}, and the proposal means at
@@ -779,7 +791,7 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' term comes after the terms it requires, and then draws a term only with
 #' them and the columns of a factor together (with the hybrid, \code{active},
 #' a term in the active set whose parent is not is drawn freely, and rejected
-#' if it breaks the constraints); its local moves of ASI flip columns
+#' if it breaks the constraints); its local moves of PARNI and ASI flip columns
 #' independently and are rejected when they break them, and its add-delete-swap
 #' moves move whole terms.  ASI's proposals that break them are rejected
 #' (see \code{method}).  Not with \code{importance.sampling = TRUE} for
@@ -1771,7 +1783,9 @@ bas.lm <- function(formula,
                              if (is.null(amc$active)) 0 else amc$active,
                              amc$active.tol, amc$active.update, amc$batch.growth,
                              amc$delta.relative, amc$adapt == "train",
-                             amc$local.moves == "ASI")),
+                             match(amc$local.moves, c("add-delete-swap", "ASI", "PARNI")) - 1,
+                             amc$burnin.fraction,
+                             amc$parni.size)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -2023,10 +2037,11 @@ bas.lm <- function(formula,
   defaults <- list(zeta = 1, eps = 0.05, forget = FALSE, reorder = 0.1, RB = TRUE,
                    RB.all = FALSE, center = TRUE, defensive = 0,
                    defensive.delta = 0.1, burnin = "coupled", local = NULL,
-                   local.moves = "ASI",
+                   local.moves = "PARNI",
                    chains = 2L, q0 = NULL, chain.tol = 1, batch = NULL,
                    active = NULL, active.tol = 0.01, active.update = FALSE,
-                   batch.growth = 0, delta.relative = NULL, adapt = "always")
+                   batch.growth = 0, delta.relative = NULL, adapt = "always",
+                   burnin.fraction = 1, parni.size = Inf)
   unknown <- setdiff(names(control), names(defaults))
   if (length(unknown) > 0) {
     stop("unknown components of amcmc.control: ", paste(unknown, collapse = ", "))
@@ -2043,11 +2058,11 @@ bas.lm <- function(formula,
   if (!in01(out$chain.tol)) stop("amcmc.control$chain.tol must be in [0, 1]")
   # local moves: by default with the full proposal only, and not with
   # importance sampling (see the documentation)
-  if (is.null(out$local)) out$local <- if (IS) 0 else if (is.null(out$active)) 0.3 else 0.1
+  if (is.null(out$local)) out$local <- if (IS) 0 else 0.1
   if (!(in01(out$local) && out$local < 1)) stop("amcmc.control$local must be in [0, 1)")
   if (!(is.character(out$local.moves) && length(out$local.moves) == 1 &&
-        out$local.moves %in% c("add-delete-swap", "ASI"))) {
-    stop("amcmc.control$local.moves must be \"add-delete-swap\" or \"ASI\"")
+        out$local.moves %in% c("add-delete-swap", "ASI", "PARNI"))) {
+    stop("amcmc.control$local.moves must be \"add-delete-swap\", \"ASI\" or \"PARNI\"")
   }
   if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
     stop("amcmc.control$defensive.delta must be in [0, 0.5)")
@@ -2092,7 +2107,14 @@ bas.lm <- function(formula,
         out$adapt %in% c("always", "train"))) {
     stop("amcmc.control$adapt must be \"always\" or \"train\"")
   }
-  kernels <- c("coupled", "add-delete-swap", "ASI")
+  if (!(in01(out$burnin.fraction) && out$burnin.fraction > 0)) {
+    stop("amcmc.control$burnin.fraction must be in (0, 1]")
+  }
+  if (!(is.numeric(out$parni.size) && length(out$parni.size) == 1 &&
+        !is.na(out$parni.size) && out$parni.size > 0)) {
+    stop("amcmc.control$parni.size must be a positive number")
+  }
+  kernels <- c("coupled", "add-delete-swap", "ASI", "PARNI")
   if (!(is.character(out$burnin) && length(out$burnin) >= 1 &&
         length(out$burnin) <= out$chains && all(out$burnin %in% kernels))) {
     stop("amcmc.control$burnin must be one of ", paste0('"', kernels, '"', collapse = ", "),

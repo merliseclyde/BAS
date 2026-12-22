@@ -63,6 +63,92 @@
       \range{pages}{31}
       \keyw{Adaptive MCMC,Controlled Markov chain,MCMC,Stochastic approximation}
     \endentry
+    \entry{barb:berg:2004}{article}{}{}
+      \name{author}{2}{}{%
+        {{hash=17e7cb96da33282875e76f98e70796e4}{%
+           family={Barbieri},
+           familyi={B\bibinitperiod},
+           given={Maria\bibnamedelima Maddalena},
+           giveni={M\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=1a306c5ecfd75dd9c62ab028b202bce3}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={James\bibnamedelima O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+      }
+      \strng{namehash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{fullhash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{fullhashraw}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{bibnamehash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{authorbibnamehash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{authornamehash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{authorfullhash}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \strng{authorfullhashraw}{90fba0aaeccf4b670be5b2e3ec5b446a}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{The Annals of Statistics}
+      \field{number}{3}
+      \field{title}{Optimal predictive model selection}
+      \field{volume}{32}
+      \field{year}{2004}
+      \field{pages}{870\bibrangedash 897}
+      \range{pages}{28}
+      \verb{doi}
+      \verb 10.1214/009053604000000238
+      \endverb
+    \endentry
+    \entry{barb:berg:geor:rock:2021}{article}{}{}
+      \name{author}{4}{ul=2}{%
+        {{hash=17e7cb96da33282875e76f98e70796e4}{%
+           family={Barbieri},
+           familyi={B\bibinitperiod},
+           given={Maria\bibnamedelima Maddalena},
+           giveni={M\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=1a306c5ecfd75dd9c62ab028b202bce3}{%
+           family={Berger},
+           familyi={B\bibinitperiod},
+           given={James\bibnamedelima O.},
+           giveni={J\bibinitperiod\bibinitdelim O\bibinitperiod}}}%
+        {{hash=9aef0eb8a8f52665ab3b4fbad41f63d4}{%
+           family={George},
+           familyi={G\bibinitperiod},
+           given={Edward\bibnamedelima I.},
+           giveni={E\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+        {{hash=fb1b01032f1ef6fcba925f06ee95acb1}{%
+           family={Ročková},
+           familyi={R\bibinitperiod},
+           given={Veronika},
+           giveni={V\bibinitperiod}}}%
+      }
+      \strng{namehash}{870fed90da1c2e8cdfac53c31cac4dae}
+      \strng{fullhash}{cc659329b8baec20adb00aef7e0a9108}
+      \strng{fullhashraw}{cc659329b8baec20adb00aef7e0a9108}
+      \strng{bibnamehash}{cc659329b8baec20adb00aef7e0a9108}
+      \strng{authorbibnamehash}{cc659329b8baec20adb00aef7e0a9108}
+      \strng{authornamehash}{870fed90da1c2e8cdfac53c31cac4dae}
+      \strng{authorfullhash}{cc659329b8baec20adb00aef7e0a9108}
+      \strng{authorfullhashraw}{cc659329b8baec20adb00aef7e0a9108}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Bayesian Analysis}
+      \field{number}{4}
+      \field{title}{The median probability model and correlated variables}
+      \field{volume}{16}
+      \field{year}{2021}
+      \field{pages}{1085\bibrangedash 1112}
+      \range{pages}{28}
+      \verb{doi}
+      \verb 10.1214/20-BA1249
+      \endverb
+    \endentry
     \entry{baya:etal:2012}{article}{}{}
       \name{author}{4}{}{%
         {{hash=4ca0200f30d8d5cd8b5cf094209d1c54}{%
@@ -663,6 +749,42 @@
       \field{pages}{599\bibrangedash 607}
       \range{pages}{9}
     \endentry
+    \entry{geor:2010}{incollection}{}{}
+      \name{author}{1}{}{%
+        {{hash=9aef0eb8a8f52665ab3b4fbad41f63d4}{%
+           family={George},
+           familyi={G\bibinitperiod},
+           given={Edward\bibnamedelima I.},
+           giveni={E\bibinitperiod\bibinitdelim I\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Institute of Mathematical Statistics}%
+      }
+      \strng{namehash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{fullhash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{fullhashraw}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{bibnamehash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{authorbibnamehash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{authornamehash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{authorfullhash}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \strng{authorfullhashraw}{9aef0eb8a8f52665ab3b4fbad41f63d4}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Borrowing Strength: Theory Powering Applications -- A Festschrift for {L}awrence {D}. {B}rown}
+      \field{series}{IMS Collections}
+      \field{title}{Dilution priors: compensating for model space redundancy}
+      \field{volume}{6}
+      \field{year}{2010}
+      \field{pages}{158\bibrangedash 165}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1214/10-IMSCOLL611
+      \endverb
+    \endentry
     \entry{geor:mccu:1997}{article}{}{}
       \name{author}{2}{}{%
         {{hash=9aef0eb8a8f52665ab3b4fbad41f63d4}{%
@@ -1090,44 +1212,6 @@
       \field{labeltitlesource}{title}
       \field{title}{Finite {M}arkov Chains}
       \field{year}{1960}
-    \endentry
-    \entry{kief:wolf:1952}{article}{}{}
-      \name{author}{2}{}{%
-        {{hash=bdda7cd9d7ddec016e603e72e991b0a6}{%
-           family={Kiefer},
-           familyi={K\bibinitperiod},
-           given={Jack},
-           giveni={J\bibinitperiod}}}%
-        {{hash=eceb95ea076043485eacd43ae1e06c87}{%
-           family={Wolfowitz},
-           familyi={W\bibinitperiod},
-           given={Jacob},
-           giveni={J\bibinitperiod}}}%
-      }
-      \strng{namehash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{fullhash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{fullhashraw}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{bibnamehash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{authorbibnamehash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{authornamehash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{authorfullhash}{25cb840cad566f1f98bfcb41daf42211}
-      \strng{authorfullhashraw}{25cb840cad566f1f98bfcb41daf42211}
-      \field{sortinit}{K}
-      \field{sortinithash}{c02bf6bff1c488450c352b40f5d853ab}
-      \field{extradatescope}{labelyear}
-      \field{labeldatesource}{}
-      \field{labelnamesource}{author}
-      \field{labeltitlesource}{title}
-      \field{journaltitle}{The Annals of Mathematical Statistics}
-      \field{number}{3}
-      \field{title}{Stochastic Estimation of the Maximum of a Regression Function}
-      \field{volume}{23}
-      \field{year}{1952}
-      \field{pages}{462\bibrangedash 466}
-      \range{pages}{5}
-      \verb{doi}
-      \verb 10.1214/aoms/1177729392
-      \endverb
     \endentry
     \entry{kim:shep:chib:1998}{article}{}{}
       \name{author}{3}{}{%

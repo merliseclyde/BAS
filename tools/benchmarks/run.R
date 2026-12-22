@@ -5,6 +5,7 @@
 #   Rscript tools/benchmarks/run.R [--tier=1] [--lib=PATH] [--out=DIR] [--reps=10]
 #                                  [--cores=2] [--cases=a,b] [--methods=a,b]
 #                                  [--ref.iterations=2000000] [--heredity]
+#                                  [--ref.only=1]
 #                                  [--prior=jzs-bb11|jzs-bb1-19|ridge100-bern05]
 #
 # --heredity: the cases of heredity_cases() (ozone54h, protein84h,
@@ -86,6 +87,8 @@ only_cases <- opt("cases", NA)
 only_methods <- opt("methods", NA)
 tier <- as.integer(opt("tier", "1"))
 ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
+# --ref.only=1: compute the references of the cases and stop
+ref_only <- opt("ref.only", "0") == "1"
 # the samplers of the tier 2 reference, four runs each
 ref_methods <- strsplit(opt("ref.methods", "MCMC,AMCMC-RB"), ",")[[1]]
 heredity <- "--heredity" %in% args
@@ -129,13 +132,21 @@ model_masks <- function(which) {
 # BMA posterior mean of the slopes with model weights w:
 # sum_i w_i E[g/(1+g) | Y, M_i] beta_hat_i
 bma_slopes <- function(f, w) {
-  idx <- unlist(f$which)
-  b <- unlist(f$mle)
-  wt <- rep(w * f$shrinkage, lengths(f$which))
-  keep <- idx > 0
-  s <- rowsum(wt[keep] * b[keep], idx[keep])
   beta <- numeric(f$n.vars - 1)
-  beta[as.integer(rownames(s))] <- s[, 1]
+  # with coefficients = FALSE (the long references) the MLEs are not stored:
+  # they are computed again, 1e5 models at a time, for the models with weight
+  batches <- if (is.null(f$mle)) {
+    m <- which(w > 0); split(m, ceiling(seq_along(m) / 1e5))
+  } else list(seq_along(f$which))
+  for (m in batches) {
+    b <- if (is.null(f$mle)) unlist(BAS:::.refit.models(f, m)$mle) else unlist(f$mle[m])
+    idx <- unlist(f$which[m])
+    wt <- rep(w[m] * f$shrinkage[m], lengths(f$which[m]))
+    keep <- idx > 0
+    s <- rowsum(wt[keep] * b[keep], idx[keep])
+    j <- as.integer(rownames(s))
+    beta[j] <- beta[j] + s[, 1]
+  }
   beta
 }
 
@@ -188,16 +199,24 @@ reference_for <- function(case, file) {
     t0 <- proc.time()[["elapsed"]]
     f <- switch(sampler,
       "MCMC" = bas.lm(case$formula, data = case$data, method = "MCMC",
-                      MCMC.iterations = L, burnin.iterations = L / 10),
+                      MCMC.iterations = L, burnin.iterations = L / 10,
+                      coefficients = FALSE),
       "AMCMC-RB" = bas.lm(case$formula, data = case$data, method = "AMCMC",
                           MCMC.iterations = L, burnin.iterations = L / 20,
                           train.iterations = L / 20,
-                          amcmc.control = list(RB.all = TRUE)))
+                          amcmc.control = list(RB.all = TRUE),
+                          coefficients = FALSE))
     w <- f$freq / sum(f$freq)
+    # the run's best models (log posterior and the model), to check that
+    # every run found the same top models
+    lp <- f$logmarg + log(f$priorprobs)
+    top <- order(-lp)[seq_len(min(20, length(lp)))]
     list(pip = if (sampler == "AMCMC-RB") f$probne0.RB else f$probne0.MCMC,
          fitted = drop(X %*% bma_slopes(f, w)),
          sampler = sampler, cpu = proc.time()[["elapsed"]] - t0,
-         namesx = f$namesx)
+         namesx = f$namesx, n_models = length(lp),
+         top = data.frame(lp = lp[top], key = vapply(f$which[top], function(m)
+           paste(sort(m), collapse = ","), "")))
   }, mc.cores = cores, mc.preschedule = FALSE)
   pips <- sapply(runs, `[[`, "pip")
   colnames(pips) <- sapply(runs, `[[`, "sampler")
@@ -207,7 +226,9 @@ reference_for <- function(case, file) {
              sdy = sd(y), p = p, namesx = runs[[1]]$namesx, pips = pips,
              pip_sampler = sapply(split(seq_len(ncol(pips)), colnames(pips)),
                                   function(j) rowMeans(pips[, j, drop = FALSE])),
-             ref_iterations = L, ref_cpu = sapply(runs, `[[`, "cpu"))
+             ref_iterations = L, ref_cpu = sapply(runs, `[[`, "cpu"),
+             ref_n_models = sapply(runs, `[[`, "n_models"),
+             ref_top = lapply(runs, `[[`, "top"))
   saveRDS(tr, file)
   tr
 }
@@ -220,7 +241,7 @@ budget_models <- function(p, level) {
 # ---- the samplers ----------------------------------------------------------
 
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
-             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init", "PARNI", "PARNI-RB")
+             "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-asi-s", "AMCMC-parni", "AMCMC-parni-s", "AMCMC-parni-h", "AMCMC-parni-q", "AMCMC-parni-z5", "AMCMC-parni-hz5", "AMCMC-lparni", "AMCMC-lparni1", "AMCMC-lparni-z5", "AMCMC-old", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init", "PARNI", "PARNI-RB")
 
 # AMCMC[-r][-n<c>p][-l<d>|-a<d>]: the default AMCMC with amcmc.control$delta.relative =
 # 0.5 (-r), lambda = p + 1 + c p (-n<c>p), a prior worth c p observations,
@@ -277,6 +298,36 @@ run_sampler <- function(case, method, M, p) {
                                          amcmc.control = list(burnin = c(
                                            "AMCMC-ads" = "add-delete-swap",
                                            "AMCMC-asi" = "ASI")[[method]])),
+    # a short burnin with ASI's or PARNI's moves, then the coupled proposal
+    # for the rest of the burnin (amcmc.control$burnin.fraction): -s 1/4 of
+    # the burnin with ASI, 1/16 with PARNI (an iteration of PARNI costs
+    # about 10-20 of AMCMC's); AMCMC-parni the whole burnin with PARNI, -h
+    # half, -q a quarter; -z5 caps the expected size of PARNI's neighbourhood
+    # at 5 (amcmc.control$parni.size), so about 5 marginal likelihoods an
+    # iteration
+    "AMCMC-asi-s" = , "AMCMC-parni" = , "AMCMC-parni-s" = , "AMCMC-parni-h" = ,
+    "AMCMC-parni-q" = , "AMCMC-parni-z5" = , "AMCMC-parni-hz5" = ,
+    # PARNI's move as the local move after the burnin (local.moves =
+    # "PARNI"), with probability 0.3 (the default local) or 0.1 (-lparni1);
+    # -z5 with the expected neighbourhood at most 5 (parni.size)
+    # AMCMC-old: the defaults before 2026-12-21, ASI's local moves with
+    # probability 0.3
+    "AMCMC-lparni" = , "AMCMC-lparni1" = , "AMCMC-lparni-z5" = , "AMCMC-old" =
+      bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
+             burnin.iterations = max(1, M %/% 4), train.iterations = max(1, M %/% 4),
+             amcmc.control = switch(method,
+               "AMCMC-asi-s" = list(burnin = "ASI", burnin.fraction = 1 / 4),
+               "AMCMC-parni" = list(burnin = "PARNI"),
+               "AMCMC-parni-s" = list(burnin = "PARNI", burnin.fraction = 1 / 16),
+               "AMCMC-parni-h" = list(burnin = "PARNI", burnin.fraction = 1 / 2),
+               "AMCMC-parni-q" = list(burnin = "PARNI", burnin.fraction = 1 / 4),
+               "AMCMC-parni-z5" = list(burnin = "PARNI", parni.size = 5),
+               "AMCMC-parni-hz5" = list(burnin = "PARNI", burnin.fraction = 1 / 2,
+                                        parni.size = 5),
+               "AMCMC-lparni" = list(local.moves = "PARNI"),
+               "AMCMC-lparni1" = list(local.moves = "PARNI", local = 0.1),
+               "AMCMC-lparni-z5" = list(local.moves = "PARNI", parni.size = 5),
+               "AMCMC-old" = list(local.moves = "ASI", local = 0.3))),
     "AMCMC-ads-local" = bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                                burnin.iterations = max(1, M %/% 4),
                                train.iterations = max(1, M %/% 4),
@@ -334,6 +385,9 @@ estimators_for <- function(f, method, M) {
     "MCMC" = , "AMCMC" = , "AMCMC-4x" = , "AMCMC-noreorder" = ,
     "AMCMC-init0.1" = , "AMCMC-init10p" = ,
     "AMCMC-1ch" = , "AMCMC-2ch" = , "AMCMC-4ch" = , "AMCMC-2ch-same" = , "AMCMC-ads" = , "AMCMC-asi" = ,
+    "AMCMC-asi-s" = , "AMCMC-parni" = , "AMCMC-parni-s" = , "AMCMC-parni-h" = ,
+    "AMCMC-parni-q" = , "AMCMC-parni-z5" = , "AMCMC-parni-hz5" = ,
+    "AMCMC-lparni" = , "AMCMC-lparni1" = , "AMCMC-lparni-z5" = , "AMCMC-old" = ,
     "AMCMC-ads-local" = , "AMCMC-4x-ads" = list(freq = freq, renorm = renorm),
     "ASI" = , "ASI-init" = , "PARNI" = list(freq = freq, renorm = renorm),
     # RB: the Rao-Blackwellized PIPs, with the frequencies for the rest
@@ -405,6 +459,8 @@ run_task <- function(task, cases) {
                fit_rmse = sqrt(mean((drop(X %*% beta) - tr$fitted)^2)) / tr$sdy)
   })
   res <- do.call(rbind, rows)
+  # the estimates themselves, to score the run again against a new reference
+  attr(res, "pips") <- lapply(ests, `[[`, "pip")
   saveRDS(res, file)
   res
 }
@@ -421,6 +477,7 @@ for (k in names(cases)) {
   invisible(truth_for(cases[[k]]))
   message(sprintf("truth %-10s %.0f s", k, proc.time()[["elapsed"]] - t0))
 }
+if (ref_only) quit(save = "no")
 
 tasks <- expand.grid(seed = seq_len(reps), budget = 1:3, method = methods,
                      case = names(cases), stringsAsFactors = FALSE)

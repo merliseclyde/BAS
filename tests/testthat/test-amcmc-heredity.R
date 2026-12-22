@@ -97,7 +97,10 @@ test_that("importance sampling does not count a draw of prior 0 for a model", {
 test_that("the hybrid and batched chains with heredity agree with enumeration", {
   data(Hald)
   exact <- bas.lm(Y ~ .^2, data = Hald, force.heredity = TRUE, modelprior = uniform())
-  for (ctl in list(list(active = 4), list(chains = 2, batch = 1), list(local = 0))) {
+  # PARNI's moves in the burnin: a flip that breaks heredity has weight 0
+  for (ctl in list(list(active = 4), list(chains = 2, batch = 1), list(local = 0),
+                   list(burnin = "PARNI", burnin.fraction = 0.5),
+                   list(active = 4, local.moves = "PARNI"))) {
     set.seed(4)
     f <- bas.lm(Y ~ .^2, data = Hald, force.heredity = TRUE, modelprior = uniform(),
                 method = "AMCMC", MCMC.iterations = 20000, amcmc.control = ctl)
