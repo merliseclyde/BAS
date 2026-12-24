@@ -94,7 +94,7 @@ static inline double amc_clamp(double b, double delta) {
    rel > 0 (delta.relative) min(delta, rel min(mu, 1 - mu)), so that a
    variable almost always in (or out of) the model is not flipped with
    probability delta in every proposal; mu >= kappa > 0 keeps it positive */
-static inline double amc_bound(double mu, double delta, double rel) {
+double amc_bound(double mu, double delta, double rel) {
   if (rel <= 0.0) return delta;
   double d = rel * ((mu < 1.0 - mu) ? mu : 1.0 - mu);
   return (d < delta) ? d : delta;

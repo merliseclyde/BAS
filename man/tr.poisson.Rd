@@ -28,6 +28,15 @@ variable inclusion indicator independent Bernoulli distributions with
 probability w, and then taking a limit as p goes to infinity and w goes to
 zero, such that p*w converges to lambda.  The Truncated version assigns zero
 probability to all models of size M > trunc.
+
+This is a prior on the model size: the size k has the Poisson(lambda)
+probability truncated to 0, ..., trunc (renormalized), and it is spread
+evenly over the \eqn{\binom{q}{k}}{choose(q, k)} models of size k, so that
+a model of size k has probability \eqn{P(k)/\binom{q}{k}}{P(k)/choose(q, k)}.
+Here q is the number of variables that may be included or not and the
+size counts only those: the intercept and the variables in
+\code{include.always} are not counted (as in every model prior).  Compare
+\code{\link{tr.power.prior}}, a prior on the models.
 }
 \examples{
 tr.poisson(10, 50)

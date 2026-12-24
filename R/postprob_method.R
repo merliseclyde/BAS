@@ -8,7 +8,7 @@
 
 .postprob.methods.allowed <- function(method) {
   switch(method,
-         "MCMC" = , "ASI" = , "PARNI" = c("MC.freq", "normalize.ML"),
+         "MCMC" = , "ASI" = , "PARNI" = , "TGS" = c("MC.freq", "normalize.ML"),
          "AMCMC" = c("MC.freq", "normalize.ML", .q.postprob.methods),
          "MCMC+BAS" = c("normalize.ML", "BFPS"),
          "normalize.ML")   # BAS, deterministic

@@ -39,6 +39,7 @@ bas.lm(
   tree.prob = c("independent", "dependent"),
   asi.control = list(),
   parni.control = list(),
+  tgs.control = list(),
   amcmc.control = list(),
   FPS = NULL,
   force.heredity = FALSE,
@@ -280,6 +281,30 @@ probabilities are the frequencies after the burnin.  \code{burnin.iterations}
 and \code{MCMC.iterations} are totals over the chains.  With
 \code{force.heredity = TRUE} a flip to a model that breaks heredity has
 probability 0, and the chains start as ASI's.
+\item "TGS" weighted tempered Gibbs sampling (wTGS) of Zanella and Roberts
+(2019, Section 4.3): at each iteration, with \eqn{c_j} the conditional
+probability that variable \eqn{j} is in the model given the others, a
+variable is chosen with probability proportional to
+\eqn{(c_j + k/p)/p(\gamma_j \mid \gamma_{-j}, Y)} (the denominator the
+conditional probability of its current value) and flipped, and the model
+is given the weight \eqn{1/Z}, \eqn{Z} the sum of these over the
+variables.  Every iteration moves; an iteration costs the conditionals of
+all the variables (as ASI's Rao-Blackwellization).  The estimates of the
+inclusion probabilities, \code{probne0}, are the weighted averages of
+the conditionals (Rao-Blackwellized; \code{probne0.RB}), and
+\code{probne0.MCMC} the weighted frequencies; \code{freq} holds the
+weights of the models (summing to the number of iterations counted), so
+that \code{postprob.method = "MC.freq"} gives the weighted frequencies of
+the models.  When one value of \eqn{\gamma_j} gives a model of prior
+probability 0 (a truncated model prior, or with \code{force.heredity} a
+flip that breaks heredity) variable \eqn{j} is not flipped, and its
+conditional probability is 0 or 1.  With \code{force.heredity} the
+starting models are reduced to their largest submodels that satisfy it;
+not with factors under heredity (their columns enter the model together,
+which one flip at a time cannot do).  See \code{tgs.control}.  Not with
+the ridge priors with a prior on \eqn{g}; an error if the chain reaches a model
+whose \eqn{X'X} is singular (collinear columns, or with \eqn{p \ge n} a
+model prior not truncated below the rank of \eqn{X}).
 }}
 
 \item{update}{number of iterations between potential updates of the sampling
@@ -529,6 +554,16 @@ conditionals after the burnin (\code{probne0.RB}; default FALSE); and
 \code{start}, "prior" (default) or "initial", as for ASI.  Ignored with
 the other methods.}
 
+\item{tgs.control}{a list of settings for \code{method = "TGS"}:
+\code{k}, the weight of the uniform part of the choice of variable,
+\eqn{\eta_j = c_j + k/p} (default 5, as Zanella and Roberts); \code{nchains},
+the number of chains, run in turn and pooled (default 1;
+\code{burnin.iterations} and \code{MCMC.iterations} are totals over the
+chains); \code{keep.models}, FALSE to store only the chains' initial
+models (for long runs that need only the inclusion probabilities;
+default TRUE); and \code{start}, "prior" (default) or "initial", as for
+ASI.  Ignored with the other methods.}
+
 \item{amcmc.control}{a list of settings for \code{method = "AMCMC"}:
 \code{zeta}, in [0, 1], the weight of the antithetic coupling of the
 proposal with the current model (default 1; smaller values make smaller
@@ -586,7 +621,7 @@ its dependence; \code{parni.size} (default \code{Inf}), with
 neighbourhood, and so the number of marginal likelihoods an iteration
 costs: the probabilities of the neighbourhood are scaled down by a factor
 that does not depend on the model, which keeps the move reversible; and
-\code{local}, in [0, 1), the probability of a local move in place of the
+\code{local}, in [0, 1) (one for each of \code{local.moves}), the probability of a local move in place of the
 coupled proposal at each iteration after the burnin (not with importance
 sampling, whose draws are from the frozen proposal), so that the chain
 still moves where the proposal puts little mass on the current model, and
@@ -611,6 +646,8 @@ independently, more often the more uncertain its mean), with its own
 scale adapted to an acceptance rate of 0.25, or \code{"add-delete-swap"},
 the moves of \code{method = "MCMC"} (with \code{prob.rw}), which pick a
 variable uniformly and so cost more where the proposal is already good;
+or \code{c("PARNI", "ASI")}, both, with \code{local} one probability for
+each (default 0.05 each; a single value is split equally);
 \code{chains}, the number of chains
 (default 2), which run in turn, so that the iterations are totals over
 the chains, all from \code{initial_model}: in the burnin each chain
@@ -636,13 +673,15 @@ in earlier versions, which costs several times as much per iteration for
 iterations at iteration t (and at the powers of 2), so that the cost of
 computing the factor again, O(n^3), vanishes per iteration as the
 adaptation settles (default 0: every \code{batch} iterations; not with
-\code{active}); \code{delta.relative}, r in [0, 0.5]: with r > 0 the
+\code{active}); \code{delta.relative}, r >= 0: with r > 0 the
 conditional probabilities of the coupled proposal are bounded to
 [d_j, 1 - d_j], d_j = min(\code{delta}, r min(m_j, 1 - m_j)), with m_j
 the proposal's mean of variable j, rather than to [\code{delta}, 1 -
 \code{delta}], so that a variable almost always in (or out of) the model
 is not flipped with probability \code{delta} in every proposal (default
-\code{NULL}: 0.5 with \code{active}, else 0, the bound \code{delta});
+\code{NULL}: 0.5 with \code{active}, else 4, so that the bound is
+smaller than \code{delta} only for the variables whose mean is below
+\code{delta}/4; 0 is the bound \code{delta});
 \code{adapt}, \code{"always"} (the default) to adapt the proposal
 throughout the run, or \code{"train"} to fix it after the burnin and
 training iterations, so that the rest of the run is a Metropolis-Hastings
@@ -806,6 +845,9 @@ inclusion probabilities, the averages over the iterations counted of the
 conditional probabilities of each variable given the others}
 \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 proposals that changed the model, and the final scale of the proposal}
+\item{ess, n.singular}{with \code{method = "TGS"}, the effective sample
+size of the weights, \eqn{(\sum w)^2/\sum w^2}, and the number of
+iterations at a model with a singular \eqn{X'X}}
 \item{accept, omega, n.evals, esjd}{with \code{method = "PARNI"}, the mean
 acceptance probability of the proposals that changed the model, the final
 \eqn{\omega}, the number of marginal likelihoods computed, and the mean

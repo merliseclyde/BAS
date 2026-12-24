@@ -82,19 +82,27 @@ test_that("amcmc.control$batch.growth: rarer refactors, the same posterior", {
 
 test_that("amcmc.control$delta.relative: a bound relative to the means", {
   d <- .uscrime()
-  for (r in list(-0.1, 0.6, NA, "a", c(0.1, 0.2))) {
+  for (r in list(-0.1, Inf, NA, "a", c(0.1, 0.2))) {
     expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
                         amcmc.control = list(delta.relative = r)), "delta.relative")
   }
   skip_on_cran()
   ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
-  # 0 is the default (the bound delta)
+  # 4 is the default of the full proposal
   set.seed(5)
   f0 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000)
   set.seed(5)
   f1 <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 5000,
-               amcmc.control = list(delta.relative = 0))
+               amcmc.control = list(delta.relative = 4))
   expect_equal(f1$probne0, f0$probne0)
+  # 0 (the bound delta) and 4 against enumeration, full proposal
+  for (r in c(0, 4)) {
+    set.seed(6)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                burnin.iterations = 2000, train.iterations = 2000,
+                amcmc.control = list(delta.relative = r))
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  }
   # batched and batch = 1, ASI's burnin (its scale uses the same bound), and
   # the hybrid
   for (ctl in list(list(), list(batch = 1), list(burnin = "ASI"), list(active = 5))) {
@@ -259,6 +267,33 @@ test_that("amcmc.control$local: the defaults and the local moves", {
                            amcmc.control = list(local = 0, local.moves = "add-delete-swap"))
   expect_identical(a$probne0, b$probne0)
   for (lm in list("asi", NA, c("ASI", "add-delete-swap")))
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(local.moves = lm)), "local.moves")
+})
+
+test_that("amcmc.control$local.moves = c(\"PARNI\", \"ASI\"): both kinds of local move", {
+  skip_on_cran()
+  ctl <- BAS:::.amcmc.control
+  expect_equal(ctl(list(local.moves = c("PARNI", "ASI")))$local, c(0.05, 0.05))
+  expect_equal(ctl(list(local.moves = c("PARNI", "ASI"), local = 0.3))$local, c(0.15, 0.15))
+  expect_equal(ctl(list(local.moves = c("PARNI", "ASI")), IS = TRUE)$local, c(0, 0))
+  d <- .uscrime()
+  ex <- bas.lm(y ~ ., data = d, method = "BAS", n.models = 2^15)
+  # against enumeration, the full proposal (either order, unequal weights)
+  # and the hybrid
+  for (ac in list(list(local.moves = c("PARNI", "ASI")),
+                  list(local.moves = c("ASI", "PARNI"), local = c(0.3, 0.1)),
+                  list(local.moves = c("PARNI", "ASI"), local = 0.5, active = 5L))) {
+    set.seed(3)
+    f <- bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 40000,
+                amcmc.control = ac)
+    expect_lt(max(abs(f$probne0 - ex$probne0)), 0.03)
+  }
+  for (l in list(c(0.6, 0.5), c(0.1, NA), c(0.1, 0.1, 0.1), -0.1))
+    expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
+                        amcmc.control = list(local.moves = c("PARNI", "ASI"), local = l)),
+                 "local")
+  for (lm in list(c("PARNI", "PARNI"), c("PARNI", "add-delete-swap")))
     expect_error(bas.lm(y ~ ., data = d, method = "AMCMC", MCMC.iterations = 100,
                         amcmc.control = list(local.moves = lm)), "local.moves")
 })

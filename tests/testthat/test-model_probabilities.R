@@ -27,22 +27,52 @@ test_that("truncated priors normalization", {
   expect_equal(1, sum(exp(log_prior[bas_out$size])))
   expect_equal(bas_out$priorprobs, exp(log_prior[bas_out$size]))
   
-  ### truncated power prior
-
-  # power
+  ### truncated power prior (Yang, Wainwright and Jordan 2016): a prior on
+  ### the models, P(gamma) proportional to p^(-kappa |gamma|)
   kappa = 2
-  
-  # get log prior
-  # uses (p+1)^(-kappa*|gamma|) instead of p^(-kappa*|gamma|) 
-  log_prior = (-kappa*c(0:p))*log(trunc +1) - (log1mexp((trunc+1)*kappa*log(trunc+1)) - log1mexp(kappa*log(trunc+1))) - 
-               lchoose(p, 0:p)
-  
-  #get BAS output
-  bas_out = bas.lm(y~X, modelprior = tr.power.prior(kappa = kappa, trunc = p-1))
-  
-  #check prior
-  expect_equal(1,sum(bas_out$priorprobs))
-  expect_equal(1, sum(exp(log_prior[bas_out$size])))
+  log_prior = -kappa * (0:trunc) * log(p)
+  log_prior = log_prior - log(sum(choose(p, 0:trunc) * exp(log_prior)))
+
+  bas_out = bas.lm(y~X, modelprior = tr.power.prior(kappa = kappa, trunc = trunc))
+  expect_equal(1, sum(bas_out$priorprobs))
   expect_equal(bas_out$priorprobs, exp(log_prior[bas_out$size]))
-  
+  # every model of the same size has the same probability, and the ratio of
+  # the probabilities of sizes k + 1 and k is p^-kappa
+  expect_equal(diff(log(bas_out$priorprobs[order(bas_out$size)][c(1, 2)])),
+               -kappa * log(p))
+})
+
+test_that("truncated power prior: YWJ's prior on models, p without the intercept and include.always", {
+  set.seed(97)
+  p <- 6; n <- 30
+  X <- matrix(rnorm(n * p), n, p)
+  y <- X[, 1] - X[, 2] + rnorm(n)
+  d <- data.frame(y = y, X)
+  kappa <- 1.5
+  # without truncation it is Bernoulli(1 / (1 + p^kappa))
+  a <- bas.lm(y ~ ., data = d, modelprior = tr.power.prior(kappa, p))
+  b <- bas.lm(y ~ ., data = d, modelprior = Bernoulli(1 / (1 + p^kappa)))
+  key <- function(o) sapply(o$which, paste, collapse = ",")
+  expect_equal(a$priorprobs[order(key(a))], b$priorprobs[order(key(b))])
+  expect_equal(a$probne0, b$probne0)
+  # truncation: zero above trunc, renormalized below
+  tr <- 2
+  a <- bas.lm(y ~ ., data = d, modelprior = tr.power.prior(kappa, tr))
+  k <- a$size - 1
+  lp <- -kappa * (0:tr) * log(p)
+  lZ <- log(sum(choose(p, 0:tr) * exp(lp)))
+  expect_equal(sum(a$priorprobs), 1)
+  expect_equal(a$priorprobs, ifelse(k <= tr, exp(-kappa * k * log(p) - lZ), 0))
+  # include.always: q = p - 2 free variables, sizes count only those
+  a <- bas.lm(y ~ ., data = d, include.always = ~ X1 + X2,
+              modelprior = tr.power.prior(kappa, tr))
+  q <- p - 2; k <- a$size - 3
+  lp <- -kappa * (0:tr) * log(q)
+  lZ <- log(sum(choose(q, 0:tr) * exp(lp)))
+  expect_equal(sum(a$priorprobs), 1)
+  expect_equal(a$priorprobs, exp(-kappa * k * log(q) - lZ))
+  # a single free variable: uniform over the two models
+  a <- bas.lm(y ~ ., data = d[, 1:3], include.always = ~ X1,
+              modelprior = tr.power.prior(kappa, 1))
+  expect_equal(a$priorprobs, c(0.5, 0.5))
 })

@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  21 DEC 2026 15:06
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.11.29)  23 DEC 2026 12:35
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -586,30 +586,30 @@ Package uniquecounter Info: New unique counter `rerunfilecheck' on input line 28
 \c@remark=\count432
 \@quotelevel=\count433
 \@quotereset=\count434
-LaTeX Font Info:    Trying to load font information for T1+lmr on input line 130.
+LaTeX Font Info:    Trying to load font information for T1+lmr on input line 154.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmr.fd
 File: t1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 ) (./coupling.aux)
 \openout1 = `coupling.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 130.
-LaTeX Font Info:    ... okay on input line 130.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 154.
+LaTeX Font Info:    ... okay on input line 154.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty
 Package: epstopdf-base 2020-01-24 v2.11 Base part for package epstopdf
 Package epstopdf-base Info: Redefining graphics rule for `.eps' on input line 485.
@@ -663,52 +663,52 @@ Package biblatex Info: Automatic encoding selection.
 Package biblatex Info: Trying to load bibliographic data...
 Package biblatex Info: ... file 'coupling.bbl' found.
  (./coupling.bbl)
-Package biblatex Info: Reference section=0 on input line 130.
-Package biblatex Info: Reference segment=0 on input line 130.
-Package hyperref Info: Link coloring OFF on input line 130.
+Package biblatex Info: Reference section=0 on input line 154.
+Package biblatex Info: Reference segment=0 on input line 154.
+Package hyperref Info: Link coloring OFF on input line 154.
  (./coupling.out) (./coupling.out)
 \@outlinefile=\write4
 \openout4 = `coupling.out'.
 
-LaTeX Font Info:    Trying to load font information for OT1+lmr on input line 136.
+LaTeX Font Info:    Trying to load font information for OT1+lmr on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/ot1lmr.fd
 File: ot1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-LaTeX Font Info:    Trying to load font information for OML+lmm on input line 136.
+LaTeX Font Info:    Trying to load font information for OML+lmm on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/omllmm.fd
 File: omllmm.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-LaTeX Font Info:    Trying to load font information for OMS+lmsy on input line 136.
+LaTeX Font Info:    Trying to load font information for OMS+lmsy on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/omslmsy.fd
 File: omslmsy.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-LaTeX Font Info:    Trying to load font information for OMX+lmex on input line 136.
+LaTeX Font Info:    Trying to load font information for OMX+lmex on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/omxlmex.fd
 File: omxlmex.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <12> on input line 136.
+(Font)              <12> on input line 160.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <8> on input line 136.
+(Font)              <8> on input line 160.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <6> on input line 136.
-LaTeX Font Info:    Trying to load font information for U+msa on input line 136.
+(Font)              <6> on input line 160.
+LaTeX Font Info:    Trying to load font information for U+msa on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/amsfonts/umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
 )
-LaTeX Font Info:    Trying to load font information for U+msb on input line 136.
+LaTeX Font Info:    Trying to load font information for U+msb on input line 160.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/amsfonts/umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <10> on input line 143.
+(Font)              <10> on input line 167.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <7> on input line 143.
+(Font)              <7> on input line 167.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <5> on input line 143.
+(Font)              <5> on input line 167.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <10.95> on input line 177.
-LaTeX Font Info:    Trying to load font information for T1+lmss on input line 188.
+(Font)              <10.95> on input line 202.
+LaTeX Font Info:    Trying to load font information for T1+lmss on input line 202.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmss.fd
 File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -720,7 +720,7 @@ File: t1lmss.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [2]
 
 [3]
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 334.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 338.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -728,7 +728,7 @@ File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [4]
 
 [5]
-LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 478.
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 505.
  (/Users/clyde/Library/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
 File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
@@ -736,18 +736,18 @@ File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 [6{/Users/clyde/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
 
 [7]
-Underfull \hbox (badness 1194) in paragraph at lines 657--662
+
+[8]
+Underfull \hbox (badness 1194) in paragraph at lines 684--689
 [][]\T1/lmr/bx/n/10.95 Proposition 1 \T1/lmr/m/n/10.95 (Re-versibil-ity)\T1/lmr/bx/n/10.95 . []\T1/lmr/m/it/10.95 If $\OML/lmm/m/it/10.95 J$ \T1/lmr/m/it/10.95 is sym-met-ric, $\OML/lmm/m/it/10.95 K[]$ \T1/lmr/m/it/10.95 is $\OML/lmm/m/it/10.95 q$\T1/lmr/m/it/10.95 -reversible: $\OML/lmm/m/it/10.95 q\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OT1/lmr/m/n/10.95 )\OML/lmm/m/it/10.95 K[]\OT1/lmr/m/n/10.95 (\OML/lmm/b/it/10.95 ^^M\OML/lmm/m/it/10.95 ; \OML/lmm/b/it/10.95 ^^M[]\OT1/lmr/m/n/10.95 ) =
  []
 
 
 
-[8]
-LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
-(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 776.
-
-
 [9]
+LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
+(Font)              Font shape `T1/lmss/m/sl' tried instead on input line 803.
+
 
 [10]
 
@@ -760,16 +760,16 @@ LaTeX Font Info:    Font shape `T1/lmss/m/it' in size <10.95> not available
 [14]
 
 [15]
-LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <14.4> on input line 1336.
-
 
 [16]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 1392.
+(Font)              <14.4> on input line 1369.
 
 
 [17]
+LaTeX Font Info:    External font `lmex10' loaded for size
+(Font)              <9> on input line 1427.
+
 
 [18]
 
@@ -780,32 +780,13 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 [21]
 
 [22]
-pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
-<to be read again> 
-                   \relax 
-l.1830 ...$\zeta$ drawn afresh at each iteration.}
-                                                  \label{tab:exact}
-pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
-<to be read again> 
-                   \relax 
-l.1830 ...$\zeta$ drawn afresh at each iteration.}
-                                                  \label{tab:exact}
+LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10.95> not available
+(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 1901.
 
-[23
 
-]
+[23]
 
 [24]
-pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
-<to be read again> 
-                   \relax 
-l.1946 ... replicates (50 for $n = 1000$, SNR 1).}
-                                                  \label{tab:cases}
-pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
-<to be read again> 
-                   \relax 
-l.1946 ... replicates (50 for $n = 1000$, SNR 1).}
-                                                  \label{tab:cases}
 
 [25]
 
@@ -813,30 +794,66 @@ l.1946 ... replicates (50 for $n = 1000$, SNR 1).}
 
 [27]
 
-[28] (./coupling.aux)
+[28]
+pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.2241 ...$\zeta$ drawn afresh at each iteration.}
+                                                  \label{tab:exact}
+pdfTeX warning (ext4): destination with the same identifier (name{table.1}) has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.2241 ...$\zeta$ drawn afresh at each iteration.}
+                                                  \label{tab:exact}
+
+[29
+
+]
+
+[30]
+pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.2357 ... replicates (50 for $n = 1000$, SNR 1).}
+                                                  \label{tab:cases}
+pdfTeX warning (ext4): destination with the same identifier (name{table.2}) has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.2357 ... replicates (50 for $n = 1000$, SNR 1).}
+                                                  \label{tab:cases}
+
+[31]
+
+[32]
+
+[33]
+
+[34]
+
+[35] (./coupling.aux)
  ***********
 LaTeX2e <2024-11-01> patch level 1
 L3 programming layer <2024-11-02>
  ***********
 Package rerunfilecheck Info: File `coupling.out' has not changed.
-(rerunfilecheck)             Checksum: E29A9D8C4176DE5F728951BFA884643B;5231.
+(rerunfilecheck)             Checksum: 2A6C73224D5F60E8CE618008BCE5639F;5432.
 Package logreq Info: Writing requests to 'coupling.run.xml'.
 \openout1 = `coupling.run.xml'.
 
  ) 
 Here is how much of TeX's memory you used:
- 19408 strings out of 475290
- 337244 string characters out of 5768235
- 1181380 words of memory out of 5000000
- 41833 multiletter control sequences out of 15000+600000
- 701095 words of font info for 136 fonts, out of 8000000 for 9000
+ 19494 strings out of 475290
+ 339532 string characters out of 5768235
+ 1183068 words of memory out of 5000000
+ 41897 multiletter control sequences out of 15000+600000
+ 701732 words of font info for 138 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
  66i,10n,81p,1163b,1587s stack positions out of 10000i,1000n,20000p,200000b,200000s
-</Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmss10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsso10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on coupling.pdf (28 pages, 618816 bytes).
+</Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmib7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmss10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsso10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy6.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtk10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt9.pfb></Users/clyde/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
+Output written on coupling.pdf (35 pages, 695928 bytes).
 PDF statistics:
- 748 PDF objects out of 1000 (max. 8388607)
- 648 compressed objects within 7 object streams
- 178 named destinations out of 1000 (max. 500000)
- 217 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 860 PDF objects out of 1000 (max. 8388607)
+ 746 compressed objects within 8 object streams
+ 198 named destinations out of 1000 (max. 500000)
+ 225 words of extra memory for PDF output out of 10000 (max. 10000000)
 

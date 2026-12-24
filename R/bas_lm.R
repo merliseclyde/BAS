@@ -382,6 +382,30 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' and \code{MCMC.iterations} are totals over the chains.  With
 #' \code{force.heredity = TRUE} a flip to a model that breaks heredity has
 #' probability 0, and the chains start as ASI's.
+#' \item "TGS" weighted tempered Gibbs sampling (wTGS) of Zanella and Roberts
+#' (2019, Section 4.3): at each iteration, with \eqn{c_j} the conditional
+#' probability that variable \eqn{j} is in the model given the others, a
+#' variable is chosen with probability proportional to
+#' \eqn{(c_j + k/p)/p(\gamma_j \mid \gamma_{-j}, Y)} (the denominator the
+#' conditional probability of its current value) and flipped, and the model
+#' is given the weight \eqn{1/Z}, \eqn{Z} the sum of these over the
+#' variables.  Every iteration moves; an iteration costs the conditionals of
+#' all the variables (as ASI's Rao-Blackwellization).  The estimates of the
+#' inclusion probabilities, \code{probne0}, are the weighted averages of
+#' the conditionals (Rao-Blackwellized; \code{probne0.RB}), and
+#' \code{probne0.MCMC} the weighted frequencies; \code{freq} holds the
+#' weights of the models (summing to the number of iterations counted), so
+#' that \code{postprob.method = "MC.freq"} gives the weighted frequencies of
+#' the models.  When one value of \eqn{\gamma_j} gives a model of prior
+#' probability 0 (a truncated model prior, or with \code{force.heredity} a
+#' flip that breaks heredity) variable \eqn{j} is not flipped, and its
+#' conditional probability is 0 or 1.  With \code{force.heredity} the
+#' starting models are reduced to their largest submodels that satisfy it;
+#' not with factors under heredity (their columns enter the model together,
+#' which one flip at a time cannot do).  See \code{tgs.control}.  Not with
+#' the ridge priors with a prior on \eqn{g}; an error if the chain reaches a model
+#' whose \eqn{X'X} is singular (collinear columns, or with \eqn{p \ge n} a
+#' model prior not truncated below the rank of \eqn{X}).
 #' }
 #' @param update number of iterations between potential updates of the sampling
 #' probabilities for method "BAS" or "MCMC+BAS". If NULL do not update, otherwise the
@@ -611,6 +635,15 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' conditionals after the burnin (\code{probne0.RB}; default FALSE); and
 #' \code{start}, "prior" (default) or "initial", as for ASI.  Ignored with
 #' the other methods.
+#' @param tgs.control a list of settings for \code{method = "TGS"}:
+#' \code{k}, the weight of the uniform part of the choice of variable,
+#' \eqn{\eta_j = c_j + k/p} (default 5, as Zanella and Roberts); \code{nchains},
+#' the number of chains, run in turn and pooled (default 1;
+#' \code{burnin.iterations} and \code{MCMC.iterations} are totals over the
+#' chains); \code{keep.models}, FALSE to store only the chains' initial
+#' models (for long runs that need only the inclusion probabilities;
+#' default TRUE); and \code{start}, "prior" (default) or "initial", as for
+#' ASI.  Ignored with the other methods.
 #' @param amcmc.control a list of settings for \code{method = "AMCMC"}:
 #' \code{zeta}, in [0, 1], the weight of the antithetic coupling of the
 #' proposal with the current model (default 1; smaller values make smaller
@@ -668,7 +701,7 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' neighbourhood, and so the number of marginal likelihoods an iteration
 #' costs: the probabilities of the neighbourhood are scaled down by a factor
 #' that does not depend on the model, which keeps the move reversible; and
-#' \code{local}, in [0, 1), the probability of a local move in place of the
+#' \code{local}, in [0, 1) (one for each of \code{local.moves}), the probability of a local move in place of the
 #' coupled proposal at each iteration after the burnin (not with importance
 #' sampling, whose draws are from the frozen proposal), so that the chain
 #' still moves where the proposal puts little mass on the current model, and
@@ -693,6 +726,8 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' scale adapted to an acceptance rate of 0.25, or \code{"add-delete-swap"},
 #' the moves of \code{method = "MCMC"} (with \code{prob.rw}), which pick a
 #' variable uniformly and so cost more where the proposal is already good;
+#' or \code{c("PARNI", "ASI")}, both, with \code{local} one probability for
+#' each (default 0.05 each; a single value is split equally);
 #' \code{chains}, the number of chains
 #' (default 2), which run in turn, so that the iterations are totals over
 #' the chains, all from \code{initial_model}: in the burnin each chain
@@ -718,13 +753,15 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' iterations at iteration t (and at the powers of 2), so that the cost of
 #' computing the factor again, O(n^3), vanishes per iteration as the
 #' adaptation settles (default 0: every \code{batch} iterations; not with
-#' \code{active}); \code{delta.relative}, r in [0, 0.5]: with r > 0 the
+#' \code{active}); \code{delta.relative}, r >= 0: with r > 0 the
 #' conditional probabilities of the coupled proposal are bounded to
 #' [d_j, 1 - d_j], d_j = min(\code{delta}, r min(m_j, 1 - m_j)), with m_j
 #' the proposal's mean of variable j, rather than to [\code{delta}, 1 -
 #' \code{delta}], so that a variable almost always in (or out of) the model
 #' is not flipped with probability \code{delta} in every proposal (default
-#' \code{NULL}: 0.5 with \code{active}, else 0, the bound \code{delta});
+#' \code{NULL}: 0.5 with \code{active}, else 4, so that the bound is
+#' smaller than \code{delta} only for the variables whose mean is below
+#' \code{delta}/4; 0 is the bound \code{delta});
 #' \code{adapt}, \code{"always"} (the default) to adapt the proposal
 #' throughout the run, or \code{"train"} to fix it after the burnin and
 #' training iterations, so that the rest of the run is a Metropolis-Hastings
@@ -876,6 +913,9 @@ normalize.n.models <- function(n.models, p, initprobs, method, bigmem) {
 #' conditional probabilities of each variable given the others}
 #' \item{accept, zeta}{with \code{method = "ASI"}, the acceptance rate of the
 #' proposals that changed the model, and the final scale of the proposal}
+#' \item{ess, n.singular}{with \code{method = "TGS"}, the effective sample
+#' size of the weights, \eqn{(\sum w)^2/\sum w^2}, and the number of
+#' iterations at a model with a singular \eqn{X'X}}
 #' \item{accept, omega, n.evals, esjd}{with \code{method = "PARNI"}, the mean
 #' acceptance probability of the proposals that changed the model, the final
 #' \eqn{\omega}, the number of marginal likelihoods computed, and the mean
@@ -1156,6 +1196,7 @@ bas.lm <- function(formula,
                    tree.prob = c("independent", "dependent"),
                    asi.control = list(),
                    parni.control = list(),
+                   tgs.control = list(),
                    amcmc.control = list(),
                    FPS = NULL,
                    force.heredity = FALSE,
@@ -1240,7 +1281,8 @@ bas.lm <- function(formula,
     )
   }
 
-  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI"))) {
+  if (!(method %in% c("BAS", "deterministic", "MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI",
+                      "TGS"))) {
     stop(paste("No available sampling method:", method))
   }
 
@@ -1262,7 +1304,7 @@ bas.lm <- function(formula,
   # hyperparameters) given the model, handle the single-model case here
   # instead of switching methods.
   single.model <- !is.null(n.models) && n.models == 1
-  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI")) {
+  if (single.model && method %in% c("MCMC", "MCMC+BAS", "AMCMC", "ASI", "PARNI", "TGS")) {
     method <- "BAS"
     call$method <- "BAS"   # so that methods for the object use the BAS output
     importance.sampling <- FALSE  # only used with method = "AMCMC"
@@ -1291,6 +1333,7 @@ bas.lm <- function(formula,
   tree.prob <- match.arg(tree.prob)
   asi <- .asi.control(asi.control)
   parni <- .parni.control(parni.control)
+  tgs <- .tgs.control(tgs.control)
   amc <- .amcmc.control(amcmc.control, isTRUE(importance.sampling))
   if (method == "AMCMC" && !is.null(amc$active) && isTRUE(importance.sampling)) {
     stop("amcmc.control$active is not implemented with importance.sampling = TRUE")
@@ -1300,7 +1343,9 @@ bas.lm <- function(formula,
   # fine for training the proposal of AMCMC, not as estimates
   if (prior %in% c("ridge-half-cauchy", "ridge-hyper-g") &&
       ((method == "ASI" && asi$RB) || (method == "PARNI" && parni$RB) ||
-       (method == "AMCMC" && amc$RB.all))) {
+       (method == "AMCMC" && amc$RB.all) || method == "TGS")) {
+    if (method == "TGS")
+      stop("method = \"TGS\" is not available with prior = \"", prior, "\"")
     stop("the Rao-Blackwellized estimates (asi.control$RB, parni.control$RB, ",
          "amcmc.control$RB.all) ",
          "are not available with prior = \"", prior, "\"")
@@ -1311,6 +1356,10 @@ bas.lm <- function(formula,
   }
   if (length(asi.control) > 0 && method != "ASI") {
     warning("asi.control is only used with method = \"ASI\"; it is ignored",
+            call. = FALSE)
+  }
+  if (length(tgs.control) > 0 && method != "TGS") {
+    warning("tgs.control is only used with method = \"TGS\"; it is ignored",
             call. = FALSE)
   }
   if (length(parni.control) > 0 && method != "PARNI") {
@@ -1477,7 +1526,7 @@ bas.lm <- function(formula,
 
   if (is.null(n.models)) {
     n.models <- min(2^p, 2^16)
-    if (method %in% c("MCMC", "ASI", "PARNI")) n.models <- min(n.models, n.models.init)
+    if (method %in% c("MCMC", "ASI", "PARNI", "TGS")) n.models <- min(n.models, n.models.init)
     # AMCMC: a floor on the conditionals that does not grow with p
   if (method == "AMCMC" && missing(delta)) delta <- min(0.025, 1 / max(1, p - 1))
   if (method == "AMCMC" & !importance.sampling)  n.models = min(n.models, n.models.init) 
@@ -1526,8 +1575,8 @@ bas.lm <- function(formula,
   # at most one new model to bestmodel, and there are at most 2^p models
   # (ASI and PARNI: K chains each run ceiling(iterations / K) steps, after
   # storing their K initial models)
-  n.models.max <- if (single.model) 1L else if (method %in% c("ASI", "PARNI")) {
-    K <- if (method == "ASI") asi$nchains else parni$nchains
+  n.models.max <- if (single.model) 1L else if (method %in% c("ASI", "PARNI", "TGS")) {
+    K <- switch(method, ASI = asi$nchains, PARNI = parni$nchains, TGS = tgs$nchains)
     as.integer(min(2^p, K * (ceiling(as.numeric(burnin.iterations) / K) +
                                ceiling(as.numeric(MCMC.iterations) / K) + 1),
                    .Machine$integer.max))
@@ -1542,7 +1591,7 @@ bas.lm <- function(formula,
   # large p: the samplers MCMC, ASI and AMCMC keep X'X lazily (its columns as
   # they are needed) when the dense p x p matrices would take more than
   # getOption("BAS.xtx.mb", 512) MB; ZS-full needs the full model's R^2
-  if (prior == "ZS-full" && n > p && method %in% c("MCMC", "ASI", "PARNI", "AMCMC") &&
+  if (prior == "ZS-full" && n > p && method %in% c("MCMC", "ASI", "PARNI", "TGS", "AMCMC") &&
       16 * as.numeric(p)^2 > getOption("BAS.xtx.mb", 512) * 2^20) {
     stop("prior = \"ZS-full\" is not available with p this large; ",
          "use \"ZS-null\" or \"JZS\"", call. = FALSE)
@@ -1620,6 +1669,13 @@ bas.lm <- function(formula,
       parents <- matrix(1, 1, 1)
       force.heredity <- FALSE
     }
+  }
+  # wTGS flips one column at a time: the columns of a factor, which under
+  # heredity enter and leave the model together, could never move
+  if (force.heredity && method == "TGS" &&
+      any(parents == 1 & t(parents) == 1 & row(parents) != col(parents))) {
+    stop("method = 'TGS' with force.heredity flips one column at a time: ",
+         "it cannot move the columns of a factor, which enter the model together")
   }
   
 
@@ -1788,14 +1844,18 @@ bas.lm <- function(formula,
       Rcontrol = as.numeric(c(amc$zeta, amc$eps, amc$forget, amc$reorder, amc$RB,
                              amc$RB.all, amc$center, amc$defensive,
                              amc$defensive.delta, amc$burnin.code[1],
-                             1.0 - prob.rw, amc$local, amc$chains,
+                             1.0 - prob.rw, sum(amc$local), amc$chains,
                              .amcmc.q0(amc, p), amc$burnin.code, amc$batch,
                              if (is.null(amc$active)) 0 else amc$active,
                              amc$active.tol, amc$active.update, amc$batch.growth,
                              amc$delta.relative, amc$adapt == "train",
-                             match(amc$local.moves, c("add-delete-swap", "ASI", "PARNI")) - 1,
+                             if (length(amc$local.moves) == 2) 3 else
+                               match(amc$local.moves, c("add-delete-swap", "ASI", "PARNI")) - 1,
                              amc$burnin.fraction,
-                             amc$parni.size)),
+                             amc$parni.size,
+                             # with both PARNI's and ASI's moves, the share of PARNI's
+                             if (sum(amc$local) > 0)
+                               sum(amc$local[amc$local.moves == "PARNI"]) / sum(amc$local) else 0)),
       as.integer(burnin.iterations),
       as.integer(MCMC.iterations),
       as.numeric(lambda),
@@ -1867,6 +1927,32 @@ bas.lm <- function(formula,
       Rbarker = as.integer(parni$balance == "barker"),
       RRB = as.integer(parni$RB),
       Rstart = as.integer(parni$start == "initial"),
+      Rparents = parents
+    ),
+    "TGS" = .Call(
+      C_tgs_lm,
+      Yvec,
+      X,
+      sqrt(weights),
+      prob,
+      RnModels = as.integer(n.models),
+      incint = as.integer(int),
+      alpha = as.numeric(alpha),
+      method = as.integer(method.num),
+      modelprior = modelprior,
+      Rbestmodel = as.integer(bestmodel),
+      as.integer(burnin.iterations),
+      as.integer(MCMC.iterations),
+      Rthin = as.integer(thin),
+      Rpivot = pivot,
+      Rtol = tol,
+      Rexpand = as.numeric(expand),
+      RnModelsMax = as.integer(n.models.max),
+      RcacheMB = as.numeric(MCMC.cache),
+      Rnchains = as.integer(tgs$nchains),
+      Rk = as.numeric(tgs$k),
+      Rkeep = as.integer(tgs$keep.models),
+      Rstart = as.integer(tgs$start == "initial"),
       Rparents = parents
     ),
     "deterministic" = .Call(
@@ -1993,7 +2079,17 @@ bas.lm <- function(formula,
   }
   
   use.freq <- postprob.method == "MC.freq"
-  if (method %in% c("MCMC", "AMCMC", "ASI", "PARNI")) {
+  if (method == "TGS") {
+    # the weighted (importance) estimates: the Rao-Blackwellized inclusion
+    # probabilities, and the weights of the models in freq
+    result$n.models <- length(result$postprobs)
+    result$postprobs.MCMC <- if (sum(result$freq) > 0) result$freq / sum(result$freq) else
+      rep(NA_real_, length(result$freq))
+    if (use.freq) {
+      result$probne0 <- result$probne0.RB
+      result$postprobs <- result$postprobs.MCMC
+    }
+  } else if (method %in% c("MCMC", "AMCMC", "ASI", "PARNI")) {
     # number of unique models kept above (n.Unique counts any models that
     # were dropped, so that df below had the wrong length; issue #110)
     result$n.models <- length(result$postprobs)
@@ -2068,12 +2164,22 @@ bas.lm <- function(formula,
   if (!in01(out$chain.tol)) stop("amcmc.control$chain.tol must be in [0, 1]")
   # local moves: by default with the full proposal only, and not with
   # importance sampling (see the documentation)
-  if (is.null(out$local)) out$local <- if (IS) 0 else 0.1
-  if (!(in01(out$local) && out$local < 1)) stop("amcmc.control$local must be in [0, 1)")
   if (!(is.character(out$local.moves) && length(out$local.moves) == 1 &&
-        out$local.moves %in% c("add-delete-swap", "ASI", "PARNI"))) {
-    stop("amcmc.control$local.moves must be \"add-delete-swap\", \"ASI\" or \"PARNI\"")
+        out$local.moves %in% c("add-delete-swap", "ASI", "PARNI")) &&
+      !(is.character(out$local.moves) && length(out$local.moves) == 2 &&
+        setequal(out$local.moves, c("ASI", "PARNI")))) {
+    stop("amcmc.control$local.moves must be \"add-delete-swap\", \"ASI\", \"PARNI\" or c(\"PARNI\", \"ASI\")")
   }
+  # local: one probability, or one for each kind of local move (with both
+  # PARNI's and ASI's: default 0.05 each)
+  if (is.null(out$local))
+    out$local <- if (IS) 0 else rep(0.1 / length(out$local.moves), length(out$local.moves))
+  if (!(is.numeric(out$local) && length(out$local) %in% c(1, length(out$local.moves)) &&
+        !anyNA(out$local) && all(out$local >= 0) && sum(out$local) < 1)) {
+    stop("amcmc.control$local must be in [0, 1), one for each of local.moves (their sum in [0, 1))")
+  }
+  if (length(out$local) == 1 && length(out$local.moves) == 2)
+    out$local <- rep(out$local / 2, 2)
   if (!(in01(out$defensive.delta) && out$defensive.delta < 0.5)) {
     stop("amcmc.control$defensive.delta must be in [0, 0.5)")
   }
@@ -2108,10 +2214,10 @@ bas.lm <- function(formula,
     stop("amcmc.control$batch.growth is not used with active")
   }
   # the relative bound: by default with the hybrid only
-  if (is.null(out$delta.relative)) out$delta.relative <- if (is.null(out$active)) 0 else 0.5
+  if (is.null(out$delta.relative)) out$delta.relative <- if (is.null(out$active)) 4 else 0.5
   if (!(is.numeric(out$delta.relative) && length(out$delta.relative) == 1 &&
-        !is.na(out$delta.relative) && out$delta.relative >= 0 && out$delta.relative <= 0.5)) {
-    stop("amcmc.control$delta.relative must be in [0, 0.5]")
+        !is.na(out$delta.relative) && out$delta.relative >= 0 && is.finite(out$delta.relative))) {
+    stop("amcmc.control$delta.relative must be a finite number >= 0")
   }
   if (!(is.character(out$adapt) && length(out$adapt) == 1 &&
         out$adapt %in% c("always", "train"))) {
@@ -2208,6 +2314,35 @@ bas.lm <- function(formula,
   }
   if (!(is.logical(out$RB) && length(out$RB) == 1 && !is.na(out$RB))) {
     stop("parni.control$RB must be TRUE or FALSE")
+  }
+  out$nchains <- as.integer(out$nchains)
+  out
+}
+
+# settings of weighted tempered Gibbs sampling (method = "TGS"): k = 5 as
+# Zanella and Roberts (2019)
+.tgs.control <- function(control) {
+  if (!is.list(control)) stop("tgs.control must be a list")
+  defaults <- list(k = 5, nchains = 1L, keep.models = TRUE, start = "prior")
+  unknown <- setdiff(names(control), names(defaults))
+  if (length(unknown) > 0) {
+    stop("unknown components of tgs.control: ", paste(unknown, collapse = ", "))
+  }
+  out <- utils::modifyList(defaults, control)
+  if (!(is.numeric(out$k) && length(out$k) == 1 && !is.na(out$k) && out$k > 0)) {
+    stop("tgs.control$k must be positive")
+  }
+  if (!(is.numeric(out$nchains) && length(out$nchains) == 1 && !is.na(out$nchains) &&
+        out$nchains >= 1)) {
+    stop("tgs.control$nchains must be a positive integer")
+  }
+  if (!(is.logical(out$keep.models) && length(out$keep.models) == 1 &&
+        !is.na(out$keep.models))) {
+    stop("tgs.control$keep.models must be TRUE or FALSE")
+  }
+  if (!(is.character(out$start) && length(out$start) == 1 &&
+        out$start %in% c("prior", "initial"))) {
+    stop("tgs.control$start must be \"prior\" or \"initial\"")
   }
   out$nchains <- as.integer(out$nchains)
   out

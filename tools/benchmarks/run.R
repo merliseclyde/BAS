@@ -60,6 +60,9 @@
 # posterior (tier 2: against the reference, for the PIPs and fitted values
 # only):
 #   pip_rmse, pip_max   marginal inclusion probabilities (not the intercept)
+#   pip_rmse_imp, pip_rmse_unimp  pip_rmse over the variables with a true
+#                       (reference) PIP above 0.01, and over the rest (as
+#                       Liang, Livingstone and Griffin; NA if there are none)
 #   tv                  total variation distance of the model probabilities,
 #                       with probability 0 for the models not sampled
 #   l1_sampled          sum of |error| over the models sampled
@@ -91,6 +94,8 @@ ref_iterations <- as.numeric(opt("ref.iterations", "2e6"))
 ref_only <- opt("ref.only", "0") == "1"
 # the samplers of the tier 2 reference, four runs each
 ref_methods <- strsplit(opt("ref.methods", "MCMC,AMCMC-RB"), ",")[[1]]
+# --ref.chains: the runs of each reference method (default 4)
+ref_chains <- as.integer(opt("ref.chains", "4"))
 heredity <- "--heredity" %in% args
 if (heredity) tier <- 2L
 # --prior: the priors of every call to bas.lm(), the references included
@@ -131,6 +136,9 @@ model_masks <- function(which) {
 
 # BMA posterior mean of the slopes with model weights w:
 # sum_i w_i E[g/(1+g) | Y, M_i] beta_hat_i
+# RMSE over a subset of the variables (NA if empty)
+rmse_sub <- function(e, keep) if (any(keep)) sqrt(mean(e[keep]^2)) else NA
+
 bma_slopes <- function(f, w) {
   beta <- numeric(f$n.vars - 1)
   # with coefficients = FALSE (the long references) the MLEs are not stored:
@@ -182,8 +190,9 @@ truth_for <- function(case) {
 
 # the reference for tier 2: the average of four long runs of each of
 # ref_methods (MCMC: frequencies; AMCMC-RB: AMCMC with RB.all = TRUE, its
-# Rao-Blackwellized PIPs), of the PIPs and the BMA fitted values (weighted by
-# the frequencies); pips holds the runs, to show how well they agree
+# Rao-Blackwellized PIPs; TGS: wTGS, bas.lm(method = "TGS"), its
+# Rao-Blackwellized PIPs, no models kept, so no fitted values), of the PIPs
+# and the BMA fitted values (weighted by the frequencies); pips holds the runs, to show how well they agree
 # (pip_sampler: the average of each sampler's runs).  (ASI is not used: from
 # models drawn with the prior inclusion probability 0.5 a chain can be
 # trapped at a large model, and from the null model, on tecator, at the null
@@ -192,7 +201,7 @@ reference_for <- function(case, file) {
   X <- centered_X(case)
   p <- ncol(X)
   L <- ref_iterations
-  jobs <- expand.grid(r = 1:4, sampler = ref_methods, stringsAsFactors = FALSE)
+  jobs <- expand.grid(r = seq_len(ref_chains), sampler = ref_methods, stringsAsFactors = FALSE)
   runs <- parallel::mclapply(seq_len(nrow(jobs)), function(k) {
     r <- jobs$r[k]; sampler <- jobs$sampler[k]
     set.seed(1000 + r)
@@ -205,14 +214,19 @@ reference_for <- function(case, file) {
                           MCMC.iterations = L, burnin.iterations = L / 20,
                           train.iterations = L / 20,
                           amcmc.control = list(RB.all = TRUE),
-                          coefficients = FALSE))
+                          coefficients = FALSE),
+      "TGS" = bas.lm(case$formula, data = case$data, method = "TGS",
+                     MCMC.iterations = L, burnin.iterations = L / 100,
+                     tgs.control = list(keep.models = FALSE), coefficients = FALSE))
     w <- f$freq / sum(f$freq)
     # the run's best models (log posterior and the model), to check that
     # every run found the same top models
     lp <- f$logmarg + log(f$priorprobs)
     top <- order(-lp)[seq_len(min(20, length(lp)))]
-    list(pip = if (sampler == "AMCMC-RB") f$probne0.RB else f$probne0.MCMC,
-         fitted = drop(X %*% bma_slopes(f, w)),
+    list(pip = switch(sampler, "AMCMC-RB" = f$probne0.RB, "TGS" = f$probne0,
+                      f$probne0.MCMC),
+         fitted = if (sampler == "TGS") rep(NA_real_, nrow(X)) else drop(X %*% bma_slopes(f, w)),
+         ess = if (sampler == "TGS") f$ess else NA,
          sampler = sampler, cpu = proc.time()[["elapsed"]] - t0,
          namesx = f$namesx, n_models = length(lp),
          top = data.frame(lp = lp[top], key = vapply(f$which[top], function(m)
@@ -228,6 +242,7 @@ reference_for <- function(case, file) {
                                   function(j) rowMeans(pips[, j, drop = FALSE])),
              ref_iterations = L, ref_cpu = sapply(runs, `[[`, "cpu"),
              ref_n_models = sapply(runs, `[[`, "n_models"),
+             ref_ess = sapply(runs, `[[`, "ess"),
              ref_top = lapply(runs, `[[`, "top"))
   saveRDS(tr, file)
   tr
@@ -243,21 +258,29 @@ budget_models <- function(p, level) {
 methods <- c("BAS", "MCMC", "MCMC+BAS", "MCMC+BAS-dep", "MCMC+BAS-dep-2M",
              "AMCMC", "AMCMC-4x", "AMCMC-RB", "AMCMC-noreorder", "AMCMC-init0.1", "AMCMC-init10p", "AMCMC-1ch", "AMCMC-2ch", "AMCMC-4ch", "AMCMC-2ch-same", "AMCMC-ads", "AMCMC-asi", "AMCMC-asi-s", "AMCMC-parni", "AMCMC-parni-s", "AMCMC-parni-h", "AMCMC-parni-q", "AMCMC-parni-z5", "AMCMC-parni-hz5", "AMCMC-lparni", "AMCMC-lparni1", "AMCMC-lparni-z5", "AMCMC-old", "AMCMC-ads-local", "AMCMC-4x-ads", "AMCMC-IS", "ASI", "ASI-RB", "ASI-init", "PARNI", "PARNI-RB")
 
-# AMCMC[-r][-n<c>p][-l<d>|-a<d>]: the default AMCMC with amcmc.control$delta.relative =
-# 0.5 (-r), lambda = p + 1 + c p (-n<c>p), a prior worth c p observations,
-# and amcmc.control$local = d / 10 (-l<d>), with local.moves = "ASI" (-a<d>)
-amcmc_variant <- function(method) grepl("^AMCMC(-r)?(-n[0-9]+p)?(-[la][0-9])?$", method) && method != "AMCMC"
+# AMCMC[-H<k>][-r[f<d>]][-n<c>p][-l<d>|-a<d>]: the default AMCMC (-H<k>: the hybrid,
+# amcmc.control$active = k) with amcmc.control$delta.relative =
+# 0.5 (-r; -R<k>: delta.relative = k, -R0 the bound delta), lambda = p + 1 + c p (-n<c>p), a prior worth c p observations,
+# and amcmc.control$local = d / 10 (-l<d>), with local.moves = "ASI" (-a<d>), or
+# with both PARNI's and ASI's moves, d / 20 each (-m<d>)
+amcmc_variant <- function(method) grepl("^AMCMC(-H[0-9]+)?(-r|-R[0-9]+)?(-n[0-9]+p)?(-[lam][0-9])?$", method) && method != "AMCMC"
 
 run_sampler <- function(case, method, M, p) {
   f <- case$formula
   d <- case$data
   if (amcmc_variant(method)) {
     ctl <- if (grepl("-r", method)) list(delta.relative = 0.5) else list()
+    rr <- regmatches(method, regexpr("(?<=-R)[0-9]+", method, perl = TRUE))
+    if (length(rr)) ctl$delta.relative <- as.numeric(rr)
+    hk <- regmatches(method, regexpr("(?<=-H)[0-9]+", method, perl = TRUE))
+    if (length(hk)) ctl$active <- as.integer(hk)
     # -l<d> | -a<d>: amcmc.control$local = d / 10 (-a: ASI's local moves)
-    lc <- regmatches(method, regexpr("(?<=-[la])[0-9]$", method, perl = TRUE))
+    lc <- regmatches(method, regexpr("(?<=-[lam])[0-9]$", method, perl = TRUE))
     if (length(lc)) ctl$local <- as.numeric(lc) / 10
     if (grepl("-a[0-9]$", method)) ctl$local.moves <- "ASI"
-    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-[la][0-9])?$)", method, perl = TRUE))
+    # -m<d>: both PARNI's and ASI's moves, d / 20 each
+    if (grepl("-m[0-9]$", method)) ctl$local.moves <- c("PARNI", "ASI")
+    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-[lam][0-9])?$)", method, perl = TRUE))
     lam <- if (length(n0)) p + 1 + as.numeric(n0) * p else NULL
     return(bas.lm(f, data = d, method = "AMCMC", MCMC.iterations = 2 * M,
                   burnin.iterations = max(1, M %/% 4),
@@ -450,6 +473,8 @@ run_task <- function(task, cases) {
                n_models = f$n.models,
                pip_rmse = sqrt(mean((v$pip - tr$pip)[-1]^2)),
                pip_max = max(abs(v$pip - tr$pip)[-1]),
+               pip_rmse_imp = rmse_sub((v$pip - tr$pip)[-1], tr$pip[-1] > 0.01),
+               pip_rmse_unimp = rmse_sub((v$pip - tr$pip)[-1], tr$pip[-1] <= 0.01),
                tv = if (exact) 0.5 * (l1 + 1 - sampled_true) else NA,
                l1_sampled = l1,
                missing_est = v$missing,
@@ -490,7 +515,7 @@ bad <- vapply(results, function(r) inherits(r, "try-error"), NA)
 if (any(bad)) message(sum(bad), " runs failed in mclapply")
 results <- do.call(rbind, lapply(results[!bad], function(r) {
   cols <- c("case", "method", "budget", "M", "seed", "cpu", "cpu_time", "estimator", "error",
-            "n_models", "pip_rmse", "pip_max", "tv", "l1_sampled", "missing_est",
+            "n_models", "pip_rmse", "pip_max", "pip_rmse_imp", "pip_rmse_unimp", "tv", "l1_sampled", "missing_est",
             "missing_true", "logC_est", "logC_err", "fit_rmse")
   for (cc in setdiff(cols, names(r))) r[[cc]] <- NA
   r[, cols]

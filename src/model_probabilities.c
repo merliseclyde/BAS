@@ -191,18 +191,40 @@ double trunc_poisson(int modeldim, int p, double *hyper) {
   return(prior);
 }
 
+/* the truncated power prior of Yang, Wainwright and Jordan (2016) on the
+   models: P(gamma) proportional to q^(-kappa |gamma|) for |gamma| <= trunc,
+   0 above, with q the number of variables not always included and |gamma|
+   the number of them in the model (modeldim and p count the intercept and
+   the variables always included, which are subtracted by the caller except
+   for the intercept: so q = p - 1, |gamma| = modeldim - 1).  A prior on the
+   models, not on the model size: the size has probability proportional to
+   choose(q, k) q^(-kappa k).  The normalizing constant, a sum over the
+   sizes 0 to min(trunc, q), is kept for the last (q, kappa, trunc). */
 double trunc_power_prior(int modeldim, int p, double *hyper) {
-  /* modeldim and p include the intercept so subtract 1 from each */
+  static int last_q = -1;
+  static double last_kappa = 0.0, last_trunc = 0.0, logZ = 0.0;
+  int q = p - 1, k = modeldim - 1;
+  double kappa = hyper[0], trunc = hyper[1];
 
-  double prior = 0.0;
-  if ((double) (modeldim -1) <= hyper[1]) {
-    prior = -((double) modeldim - 1.0)*((double) hyper[0])*log((double) hyper[1]+1) -
-                  (log1mexp((double)(hyper[1]+1)*(double) hyper[0]*log((double) (hyper[1]+1))) - log1mexp((double) hyper[0]*log( (double) (hyper[1]+1)))) -
-                  lchoose((double) p-1, (double) modeldim - 1);
+  if ((double) k > trunc || k > q) return R_NegInf;
+  if (q <= 1) {
+    /* one free variable (or none): q^(-kappa k) = 1, so uniform */
+    double kmax = fmin2(trunc, (double) q);
+    return -log(kmax + 1.0);
+  }
+  double logq = log((double) q);
+  if (last_q < 0 || q != last_q || kappa != last_kappa || trunc != last_trunc) {
+    int kmax = (int) fmin2(trunc, (double) q);
+    double mx = R_NegInf, sum = 0.0, *lw = (double *) R_alloc(kmax + 1, sizeof(double));
+    for (int j = 0; j <= kmax; j++) {
+      lw[j] = lchoose((double) q, (double) j) - kappa * j * logq;
+      if (lw[j] > mx) mx = lw[j];
     }
-  else {prior = R_NegInf;}
-
-  return(prior);
+    for (int j = 0; j <= kmax; j++) sum += exp(lw[j] - mx);
+    logZ = mx + log(sum);
+    last_q = q; last_kappa = kappa; last_trunc = trunc;
+  }
+  return -kappa * k * logq - logZ;
 }
 
 

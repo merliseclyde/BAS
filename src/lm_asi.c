@@ -49,7 +49,10 @@ static inline double inv_logit(double x) {
    cache, the hash table of the log marginal likelihoods of the models
    visited, from which the marginal likelihoods of the model and its
    neighbours are taken when there and to which those computed are added
-   (ASI passes NULL). */
+   (ASI passes NULL).  asi_conditionals_lo() also returns, if lodds is
+   not NULL, the log odds log p(gamma_j = 1 | .) - log p(gamma_j = 0 | .)
+   (+-Inf when one of the two models has prior probability 0), which TGS
+   needs where cond rounds to 0 or 1. */
 int asi_conditionals(int *model, int pm, struct Var *vars, int n,
                             int p, int nobs, XtXmat *XtX, double *XtY,
                             double yty, double SSY, double alpha, int method,
@@ -58,6 +61,20 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
                             int *S, int *posS, double *A, double *b,
                             double *beta, double *w, double *cond,
                             model_cache *cache)
+{
+  return asi_conditionals_lo(model, pm, vars, n, p, nobs, XtX, XtY, yty, SSY, alpha,
+                             method, RSquareFull, modelprior, noInclusionIs1, bernoulli,
+                             hyper, S, posS, A, b, beta, w, cond, NULL, cache);
+}
+
+int asi_conditionals_lo(int *model, int pm, struct Var *vars, int n,
+                        int p, int nobs, XtXmat *XtX, double *XtY,
+                        double yty, double SSY, double alpha, int method,
+                        double RSquareFull, SEXP modelprior,
+                        int noInclusionIs1, int bernoulli, double *hyper,
+                        int *S, int *posS, double *A, double *b,
+                        double *beta, double *w, double *cond, double *lodds,
+                        model_cache *cache)
 {
   int k = 0, i, j, l, info = 0, inc = 1;
   double one = 1.0, zero = 0.0;
@@ -184,6 +201,7 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n,
     }
     if (!cached) model_cache_insert_flip(cache, i, lmj);
     cond[i] = R_FINITE(diff) ? inv_logit(diff) : ((diff > 0) ? 1.0 : 0.0);
+    if (lodds != NULL) lodds[i] = diff;
   }
   return 1;
 }

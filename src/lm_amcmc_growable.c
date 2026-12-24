@@ -368,7 +368,10 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
      with omega continuing from the burnin's (0 add-delete-swap, 1 ASI,
      2 PARNI) */
   int lkind = (int) REAL(Rcontrol)[20 + 2 * K];
-  int lasi = (lkind == 1), lparni = (lkind == 2);
+  /* 3: both PARNI's and ASI's moves, PARNI's with probability pfrac among
+     the local moves (local.moves = c("PARNI", "ASI")) */
+  int lasi = (lkind == 1 || lkind == 3), lparni = (lkind == 2 || lkind == 3);
+  double pfrac = REAL(Rcontrol)[23 + 2 * K];
   /* burnin.fraction: the burnin kernel (add-delete-swap, ASI or PARNI) is
      used for the first bfrac x burnin iterations (over the chains), and
      each chain's coupled proposal for the rest of the burnin */
@@ -894,7 +897,8 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
        3 PARNI's move */
     int lmove = 0;
     if (!frozen && n > 0 && m >= burn && plocalmix > 0.0 && unif_rand() < plocalmix)
-      lmove = lparni ? 3 : (lasi ? 2 : 1);
+      lmove = (lparni && lasi) ? ((unif_rand() < pfrac) ? 3 : 2) :
+        (lparni ? 3 : (lasi ? 2 : 1));
 
     if (frozen) {
       if (defensive > 0.0 && unif_rand() < defensive) {
@@ -1070,7 +1074,7 @@ SEXP amcmc_grow(SEXP Y, SEXP X, SEXP Rweights, SEXP Rprobinit, SEXP RnModels,
       asi_lz += 2.0 / pow((double) (m + 1), 0.55) * ((double) accepted - 0.25);
       double z = asi_a + (1.0 - 2.0 * asi_a) / (1.0 + exp(-asi_lz)), expec = 0.0;
       for (i = 0; i < n; i++) {
-        double dlt = (drel > 0.0) ? fmin2(delta, drel * fmin2(mu[i], 1.0 - mu[i])) : delta;
+        double dlt = amc_bound(mu[i], delta, drel);
         double pr = fmin2(fmax2(mu[i], dlt), 1.0 - dlt);
         expec += 2.0 * pr * (1.0 - pr) * z * fmin2(1.0 / pr, 1.0 / (1.0 - pr));
       }

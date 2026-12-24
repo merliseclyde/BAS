@@ -3,7 +3,8 @@
 # g = 100, on the centred, unscaled predictors, a flat intercept,
 # p(sigma^2) ~ 1/sigma^2, and independent inclusion with probability
 # h = 0.05: ridge_fixed(100, scaled.X = FALSE), Bernoulli(0.05)) for
-# add-delete-swap MCMC (ADS), CABS (AMCMC, two chains) and ASI; --methods=
+# add-delete-swap MCMC (ADS), CABS (AMCMC, two chains), ASI and PARNI (burnin
+# M/2, as ASI); --methods=
 # also takes CABS-H, the hybrid (amcmc.control$active = --active, default 100), and
 # CABS-G, CABS with amcmc.control$batch.growth = --growth (default 1/8; the
 # same seeds as CABS, so the two are paired); and CABS variants named
@@ -23,8 +24,9 @@
 #   # repeated runs at one budget (cached; rerun to add reps)
 #   Rscript tools/benchmarks/gls-pips.R --case=tecator100 --M=16384 --reps=200 \
 #     --cores=8 --lib=<lib> --out=<dir>
-#   # reference: --ref.chains runs of --ref.method (ADS or ASI) with
-#   # --ref.iterations iterations each
+#   # reference: --ref.chains runs of --ref.method (ADS, ASI or TGS, weighted
+#   # tempered Gibbs sampling with its Rao-Blackwellized PIPs) with
+#   # --ref.iterations iterations each (burnin: a tenth; TGS a hundredth)
 #   Rscript tools/benchmarks/gls-pips.R --reference --case=tecator100 \
 #     --ref.method=ADS --ref.iterations=1e8 --ref.chains=8 --cores=8 \
 #     --lib=<lib> --out=<dir>
@@ -132,10 +134,20 @@ get.case <- function(name) {
   cs[[1]]
 }
 
-prior <- switch(beta.opt,
+kappa <- as.numeric(opt("kappa", 2))
+# the number of candidate predictors of a case
+case.p <- function(case)
+  if (!is.null(case$p)) case$p else ncol(model.matrix(case$formula, case$data)) - 1
+# the prior on the coefficients; ywj: the g-prior with g = p^3 of Yang,
+# Wainwright and Jordan (2016, Section 3.4.1); jzs: Zellner-Siow ("JZS")
+if (!beta.opt %in% c("gls", "hg-scaled", "ywj", "jzs")) stop("--beta must be gls, hg-scaled, ywj or jzs")
+case.prior <- function(case) switch(beta.opt,
   "gls" = ridge_fixed(g, scaled.X = FALSE),
   "hg-scaled" = ridge_hyper_g(a.hg, scaled.X = TRUE),
-  stop("--beta must be gls or hg-scaled"))
+  "ywj" = "g-prior",
+  "jzs" = "JZS")
+# its g (bas.lm's alpha; NULL for the ridge priors, which carry their own)
+case.alpha <- function(case) if (beta.opt == "ywj") case.p(case)^3 else NULL
 # the model prior for a case with p predictors
 model.prior <- function(case) {
   p <- if (!is.null(case$p)) case$p else ncol(model.matrix(case$formula, case$data)) - 1
@@ -147,13 +159,21 @@ model.prior <- function(case) {
     "bb5" = beta.binomial(1, (p - 5) / 5),
     # p > n: the truncated counterpart of Bernoulli(10/p) (10 expected)
     "tp10" = tr.poisson(10, n - 1),
-    stop("--gamma must be bern, h10p, tp10, bb or bb5"))
+    # YWJ's sparsity prior, pi(gamma) proportional to p^(-kappa |gamma|) for
+    # |gamma| <= s0 = 100 (--kappa, default 2): tr.power.prior, a prior on
+    # the models since BAS 2.0.0's issue-#97 version was replaced
+    # (2026-12-23; before, this was Bernoulli(1 / (1 + p^kappa)), the same
+    # up to the truncation)
+    "ywj" = tr.power.prior(kappa, 100),
+    stop("--gamma must be bern, h10p, tp10, ywj, bb or bb5"))
 }
 prior.lab <- paste0(
   switch(beta.opt, "gls" = sprintf("ridge, g = %g, unscaled X", g),
+         "ywj" = "g-prior, g = p^3", "jzs" = "Zellner-Siow (JZS)",
          "hg-scaled" = sprintf("ridge, hyper-g (a = %g) on g, scaled X", a.hg)),
   "; ", switch(gamma.opt, "bern" = sprintf("Bernoulli(%g)", h), "h10p" = "Bernoulli(10/p)",
                "tp10" = "truncated Poisson(10), at most n - 1",
+               "ywj" = sprintf("p^(-%g |gamma|)", kappa),
                "bb" = "beta-binomial(1, 1)",
                "bb5" = "beta-binomial(1, (p - 5)/5)"))
 tm.cpu <- function(t0) {
@@ -168,44 +188,49 @@ run.file <- function(case.name, method, M, rep) {
 one.run <- function(case, method, rep) {
   file <- run.file(case$name, method, M, rep)
   if (file.exists(file)) return(readRDS(file))
-  base <- sub("-G$", "", sub("^CABS(-H)?(-r)?(-n[0-9]+p)?(-[la][0-9])?$", "CABS\\1", method))
-  set.seed(1000 * rep + match(base, c("ADS", "CABS", "ASI", "CABS-H")))
+  base <- sub("-G$", "", sub("^CABS(-H)?(-r)?(-n[0-9]+p)?(-[lam][0-9])?$", "CABS\\1", method))
+  set.seed(1000 * rep + match(base, c("ADS", "CABS", "ASI", "CABS-H", "PARNI")))
   mp <- model.prior(case)
   f <- case$formula
   d <- case$data
   t0 <- proc.time()
-  if (grepl("^CABS(-H)?(-r)?(-n[0-9]+p)?(-[la][0-9])?$", method) && !method %in% c("CABS", "CABS-H")) {
+  if (grepl("^CABS(-H)?(-r)?(-n[0-9]+p)?(-[lam][0-9])?$", method) && !method %in% c("CABS", "CABS-H")) {
     pv <- if (!is.null(case$p)) case$p else ncol(model.matrix(f, d)) - 1
     ctl <- if (grepl("-r", method)) list(delta.relative = as.numeric(opt("rel", 0.5))) else list()
     if (grepl("^CABS-H", method)) ctl$active <- as.integer(opt("active", 100))
-    lc <- regmatches(method, regexpr("(?<=-[la])[0-9]$", method, perl = TRUE))
+    lc <- regmatches(method, regexpr("(?<=-[lam])[0-9]$", method, perl = TRUE))
     if (length(lc)) ctl$local <- as.numeric(lc) / 10
     if (grepl("-a[0-9]$", method)) ctl$local.moves <- "ASI"
-    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-[la][0-9])?$)", method, perl = TRUE))
+    # -m<d>: both PARNI's and ASI's moves, d / 20 each
+    if (grepl("-m[0-9]$", method)) ctl$local.moves <- c("PARNI", "ASI")
+    n0 <- regmatches(method, regexpr("[0-9]+(?=p(-[lam][0-9])?$)", method, perl = TRUE))
     lam <- if (length(n0)) pv + 1 + as.numeric(n0) * pv else NULL
-    fit <- bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+    fit <- bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "AMCMC",
                   MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                   train.iterations = max(1, M %/% 4), coefficients = FALSE,
                   lambda = lam, amcmc.control = ctl)
   } else fit <- switch(method,
-    "ADS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "MCMC",
+    "ADS" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "MCMC",
                    MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                    coefficients = FALSE),
-    "CABS" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+    "CABS" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "AMCMC",
                     MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                     train.iterations = max(1, M %/% 4), coefficients = FALSE),
-    "CABS-G" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+    "CABS-G" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "AMCMC",
                       MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                       train.iterations = max(1, M %/% 4), coefficients = FALSE,
                       amcmc.control = list(batch.growth = as.numeric(opt("growth", 1/8)))),
     # the hybrid: an active set of at most --active variables (default 100)
-    "CABS-H" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "AMCMC",
+    "CABS-H" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "AMCMC",
                       MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 4),
                       train.iterations = max(1, M %/% 4), coefficients = FALSE,
                       amcmc.control = list(active = as.integer(opt("active", 100)))),
-    "ASI" = bas.lm(f, data = d, prior = prior, modelprior = mp, method = "ASI",
+    "ASI" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "ASI",
                    MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 2),
                    coefficients = FALSE),
+    "PARNI" = bas.lm(f, data = d, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp, method = "PARNI",
+                     MCMC.iterations = 2 * M, burnin.iterations = max(1, M %/% 2),
+                     coefficients = FALSE),
     stop("unknown method ", method)
   )
   res <- list(case = case$name, method = method, rep = rep, M = M,
@@ -258,11 +283,15 @@ if (mode == "reference") {
     set.seed(777 + k)
     mp <- model.prior(case)
     t0 <- proc.time()
-    fit <- bas.lm(case$formula, data = case$data, prior = prior, modelprior = mp,
-                  method = c(ADS = "MCMC", ASI = "ASI")[[ref.method]],
+    tgs <- ref.method == "TGS"
+    fit <- bas.lm(case$formula, data = case$data, prior = case.prior(case), alpha = case.alpha(case), modelprior = mp,
+                  method = c(ADS = "MCMC", ASI = "ASI", TGS = "TGS")[[ref.method]],
                   MCMC.iterations = ref.iterations,
-                  burnin.iterations = ref.iterations / 10, coefficients = FALSE)
-    r <- list(pip = fit$probne0[-1], cpu = tm.cpu(t0), iterations = ref.iterations)
+                  burnin.iterations = ref.iterations / if (tgs) 100 else 10,
+                  coefficients = FALSE,
+                  tgs.control = if (tgs) list(keep.models = FALSE) else list())
+    r <- list(pip = fit$probne0[-1], cpu = tm.cpu(t0), iterations = ref.iterations,
+              pip.freq = if (tgs) fit$probne0.MCMC[-1], ess = if (tgs) fit$ess)
     saveRDS(r, file)
     r
   }, mc.cores = min(cores, ref.chains), mc.preschedule = FALSE)

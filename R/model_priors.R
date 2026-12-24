@@ -111,6 +111,13 @@ beta.binomial <- function(alpha = 1.0, beta = 1.0) {
 #' lead to a uniform distribution over model size.  The Truncated version
 #' assigns zero probability to all models of size > trunc.
 #'
+#' Like the beta-binomial, this is a prior on the model size, spread evenly
+#' over the models of each size.  The probabilities of the models up to size
+#' trunc are those of the beta-binomial (not renormalized after the
+#' truncation; posterior probabilities are unaffected).  The size and the
+#' number of variables do not count the intercept or the variables in
+#' \code{include.always}.
+#'
 #' @aliases tr.beta.binomial tr.Beta.Binomial
 #' @param alpha parameter in the beta prior distribution
 #' @param beta parameter in the beta prior distribution
@@ -144,21 +151,39 @@ tr.beta.binomial <- function(alpha = 1.0, beta = 1.0, trunc) {
 
 #' Truncated Power Prior Distribution for Models
 #'
-#' Creates an object representing the prior distribution on models for BAS
-#' using a truncated Distribution on the Model Size where the probability of
-#' gamma proportional to  p^-kappa |gamma| where gamma is the vector of model indicators
-#' and |gamma| is the model size.  
+#' Creates an object representing the truncated power prior on models of
+#' Yang, Wainwright and Jordan (2016), a prior on the models themselves:
+#' \deqn{p(\gamma) \propto q^{-\kappa |\gamma|} \quad \textrm{for } |\gamma| \le
+#' \textrm{trunc},}{p(gamma) proportional to q^(-kappa |gamma|) for |gamma| <= trunc,}
+#' and 0 for larger models, where \eqn{\gamma} is the vector of inclusion
+#' indicators, \eqn{|\gamma|} the number of variables in the model and q the
+#' number of variables that may be included or not.  Every model of the same
+#' size has the same probability, \eqn{q^{-\kappa k}/Z}{q^(-kappa k)/Z}, and the
+#' size k has probability proportional to
+#' \eqn{\binom{q}{k} q^{-\kappa k}}{choose(q, k) q^(-kappa k)} (about
+#' Poisson with mean \eqn{q^{1-\kappa}}{q^(1 - kappa)} for \eqn{\kappa \ge 1}).
+#' Without truncation it is \code{Bernoulli(1/(1 + q^kappa))}.
 #'
-#' The Truncated version
-#' assigns zero probability to all models of size > trunc.
+#' The other truncated priors, \code{\link{tr.poisson}} and
+#' \code{\link{tr.beta.binomial}}, are distributions on the model size
+#' (spread evenly over the models of each size); this one is defined on the
+#' models.
+#'
+#' In every model prior the intercept and the variables in
+#' \code{include.always} are not counted: q is the number of the other
+#' variables and \eqn{|\gamma|} the number of them in the model.
 #'
 #' @aliases tr.power.prior tr.Power.Prior
 #' @param kappa parameter in the prior distribution that controls sparsity
-#' @param trunc parameter that determines truncation in the distribution i.e.
-#' P(gamma; alpha, beta, trunc) = 0 if |gamma| > trunc.
+#' (larger is sparser; Yang et al. use kappa > 1 for their theory)
+#' @param trunc the largest model size with positive probability:
+#' P(gamma) = 0 if |gamma| > trunc.
 #' @return returns an object of class "prior", with the family and
 #' hyperparameters.
 #' @author Merlise Clyde
+#' @references Yang, Y., Wainwright, M. J. and Jordan, M. I. (2016) On the
+#' computational complexity of high-dimensional Bayesian variable selection.
+#' \emph{Annals of Statistics} 44, 2497--2532.
 #' @seealso \code{\link{bas.lm}}, \code{\link{Bernoulli}},\code{\link{uniform}}
 #' @examples
 #'
@@ -192,6 +217,15 @@ tr.power.prior <- function(kappa = 2, trunc) {
 #' probability w, and then taking a limit as p goes to infinity and w goes to
 #' zero, such that p*w converges to lambda.  The Truncated version assigns zero
 #' probability to all models of size M > trunc.
+#'
+#' This is a prior on the model size: the size k has the Poisson(lambda)
+#' probability truncated to 0, ..., trunc (renormalized), and it is spread
+#' evenly over the \eqn{\binom{q}{k}}{choose(q, k)} models of size k, so that
+#' a model of size k has probability \eqn{P(k)/\binom{q}{k}}{P(k)/choose(q, k)}.
+#' Here q is the number of variables that may be included or not and the
+#' size counts only those: the intercept and the variables in
+#' \code{include.always} are not counted (as in every model prior).  Compare
+#' \code{\link{tr.power.prior}}, a prior on the models.
 #'
 #' @aliases tr.Poisson tr.poisson
 #' @param lambda parameter in the Poisson distribution representing expected

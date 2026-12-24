@@ -33,6 +33,13 @@ int heredity_ok(const int *model, SEXP Rparents) {
    heredity. */
 void heredity_conditionals(const int *model, const struct Var *vars, int n,
                            SEXP Rparents, double *cond) {
+  heredity_conditionals_lo(model, vars, n, Rparents, cond, NULL);
+}
+
+/* the same, and (lodds not NULL) the log odds of gamma_j = 1 set to +Inf or
+   -Inf for the flips that break heredity (wTGS gives them probability 0) */
+void heredity_conditionals_lo(const int *model, const struct Var *vars, int n,
+                              SEXP Rparents, double *cond, double *lodds) {
   if (!has_heredity(Rparents)) return;
   int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
   const double *P = REAL(Rparents);
@@ -40,12 +47,28 @@ void heredity_conditionals(const int *model, const struct Var *vars, int n,
     int j = vars[i].index;
     if (model[j] == 1) {
       for (int a = 0; a < p; a++)
-        if (a != j && model[a] == 1 && P[a + (size_t) p * j] == 1.0) { cond[i] = 1.0; break; }
+        if (a != j && model[a] == 1 && P[a + (size_t) p * j] == 1.0) {
+          cond[i] = 1.0; if (lodds) lodds[i] = R_PosInf; break;
+        }
     } else {
       for (int b = 0; b < p; b++)
-        if (b != j && model[b] != 1 && P[j + (size_t) p * b] == 1.0) { cond[i] = 0.0; break; }
+        if (b != j && model[b] != 1 && P[j + (size_t) p * b] == 1.0) {
+          cond[i] = 0.0; if (lodds) lodds[i] = R_NegInf; break;
+        }
     }
   }
+}
+
+/* 1 if two columns require each other (the levels of a factor under
+   heredity, which enter and leave together) */
+int heredity_has_blocks(SEXP Rparents) {
+  if (!has_heredity(Rparents)) return 0;
+  int p = INTEGER(getAttrib(Rparents, R_DimSymbol))[0];
+  const double *P = REAL(Rparents);
+  for (int a = 0; a < p; a++)
+    for (int b = a + 1; b < p; b++)
+      if (P[a + (size_t) p * b] == 1.0 && P[b + (size_t) p * a] == 1.0) return 1;
+  return 0;
 }
 
 /* Drops from the model the columns that require a column not in it

@@ -8,24 +8,39 @@
 tr.power.prior(kappa = 2, trunc)
 }
 \arguments{
-\item{kappa}{parameter in the prior distribution that controls sparsity}
+\item{kappa}{parameter in the prior distribution that controls sparsity
+(larger is sparser; Yang et al. use kappa > 1 for their theory)}
 
-\item{trunc}{parameter that determines truncation in the distribution i.e.
-P(gamma; alpha, beta, trunc) = 0 if |gamma| > trunc.}
+\item{trunc}{the largest model size with positive probability:
+P(gamma) = 0 if |gamma| > trunc.}
 }
 \value{
 returns an object of class "prior", with the family and
 hyperparameters.
 }
 \description{
-Creates an object representing the prior distribution on models for BAS
-using a truncated Distribution on the Model Size where the probability of
-gamma proportional to  p^-kappa |gamma| where gamma is the vector of model indicators
-and |gamma| is the model size.
+Creates an object representing the truncated power prior on models of
+Yang, Wainwright and Jordan (2016), a prior on the models themselves:
+\deqn{p(\gamma) \propto q^{-\kappa |\gamma|} \quad \textrm{for } |\gamma| \le
+\textrm{trunc},}{p(gamma) proportional to q^(-kappa |gamma|) for |gamma| <= trunc,}
+and 0 for larger models, where \eqn{\gamma} is the vector of inclusion
+indicators, \eqn{|\gamma|} the number of variables in the model and q the
+number of variables that may be included or not.  Every model of the same
+size has the same probability, \eqn{q^{-\kappa k}/Z}{q^(-kappa k)/Z}, and the
+size k has probability proportional to
+\eqn{\binom{q}{k} q^{-\kappa k}}{choose(q, k) q^(-kappa k)} (about
+Poisson with mean \eqn{q^{1-\kappa}}{q^(1 - kappa)} for \eqn{\kappa \ge 1}).
+Without truncation it is \code{Bernoulli(1/(1 + q^kappa))}.
 }
 \details{
-The Truncated version
-assigns zero probability to all models of size > trunc.
+The other truncated priors, \code{\link{tr.poisson}} and
+\code{\link{tr.beta.binomial}}, are distributions on the model size
+(spread evenly over the models of each size); this one is defined on the
+models.
+
+In every model prior the intercept and the variables in
+\code{include.always} are not counted: q is the number of the other
+variables and \eqn{|\gamma|} the number of them in the model.
 }
 \examples{
 
@@ -38,6 +53,11 @@ crime.bic <- bas.lm(y ~ .,
   modelprior = tr.power.prior(2, 8),
   initprobs = "eplogp"
 )
+}
+\references{
+Yang, Y., Wainwright, M. J. and Jordan, M. I. (2016) On the
+computational complexity of high-dimensional Bayesian variable selection.
+\emph{Annals of Statistics} 44, 2497--2532.
 }
 \seealso{
 \code{\link{bas.lm}}, \code{\link{Bernoulli}},\code{\link{uniform}}

@@ -484,6 +484,7 @@ typedef struct amc_hered {
 amc_hered *amc_hered_build(const struct Var *vars, int n, int p, const int *model,
                            SEXP Rparents);
 void amc_hered_order(int *ord, int lo, int hi, const amc_hered *H, int *work);
+double amc_bound(double mu, double delta, double rel);
 void amc_conditionals(const double *x, const double *mu, const double *R, const int *ord,
                       int n, int kdep, double delta, double rel, double *pr, double *z,
                       amc_hered *H);
@@ -534,6 +535,12 @@ int asi_conditionals(int *model, int pm, struct Var *vars, int n, int p, int nob
                      int noInclusionIs1, int bernoulli, double *hyper, int *S,
                      int *posS, double *A, double *b, double *beta, double *w,
                      double *cond, model_cache *cache);
+int asi_conditionals_lo(int *model, int pm, struct Var *vars, int n, int p, int nobs,
+                        XtXmat *XtX, double *XtY, double yty, double SSY, double alpha,
+                        int method, double RSquareFull, SEXP modelprior,
+                        int noInclusionIs1, int bernoulli, double *hyper, int *S,
+                        int *posS, double *A, double *b, double *beta, double *w,
+                        double *cond, double *lodds, model_cache *cache);
 
 double asi_logprior(int *model, int pm, int p, SEXP modelprior,
                     int noInclusionIs1, SEXP Rparents);
@@ -553,6 +560,9 @@ double GetNextModelCandidate(int pmodel_old, int n, int n_sure, int *model, stru
 int has_heredity(SEXP Rparents);
 int heredity_repair(int *model, int pmodel, SEXP Rparents);
 int heredity_ok(const int *model, SEXP Rparents);
+int heredity_has_blocks(SEXP Rparents);
+void heredity_conditionals_lo(const int *model, const struct Var *vars, int n,
+                              SEXP Rparents, double *cond, double *lodds);
 void heredity_conditionals(const int *model, const struct Var *vars, int n,
                            SEXP Rparents, double *cond);
 double heredity_proposal(int *model, struct Var *vars, int n, double problocal,

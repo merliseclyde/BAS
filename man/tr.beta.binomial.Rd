@@ -31,6 +31,13 @@ Marginalizing over w leads to the number of included
 predictors having a beta-binomial distribution. The default hyperparameters
 lead to a uniform distribution over model size.  The Truncated version
 assigns zero probability to all models of size > trunc.
+
+Like the beta-binomial, this is a prior on the model size, spread evenly
+over the models of each size.  The probabilities of the models up to size
+trunc are those of the beta-binomial (not renormalized after the
+truncation; posterior probabilities are unaffected).  The size and the
+number of variables do not count the intercept or the variables in
+\code{include.always}.
 }
 \examples{
 
